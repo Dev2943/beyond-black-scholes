@@ -31,7 +31,9 @@ def _bsm_mp(i: dict[str, object]) -> float:
 EURO = [
     b
     for b in REG
-    if b.status == "independently_reproduced" and b.inputs.get("exercise") == "european"
+    if b.status == "independently_reproduced"
+    and b.inputs.get("exercise") == "european"
+    and b.model == "black-scholes-merton"
 ]
 
 
@@ -40,3 +42,28 @@ def test_reproduced_european_references_hold(b: Benchmark) -> None:
     assert b.value is not None
     assert b.tolerance_abs is not None
     assert math.isclose(_bsm_mp(b.inputs), b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+def _merton_series_mp(i: dict[str, object], n_terms: int = 60) -> float:
+    with mp.workdps(50):
+        S, K, T, r, q, s = (mp.mpf(str(i[k])) for k in ("S", "K", "T", "r", "q", "sigma"))
+        lam, mu, d = (mp.mpf(str(i[k])) for k in ("lambda", "mu_J", "delta_J"))
+        kappa = mp.exp(mu + d**2 / 2) - 1
+        total = mp.mpf(0)
+        for n in range(n_terms):
+            w = mp.exp(-lam * T) * (lam * T) ** n / mp.factorial(n)
+            Fn = S * mp.exp((r - q - lam * kappa) * T) * (1 + kappa) ** n
+            v = mp.sqrt(s**2 * T + n * d**2)
+            d1 = (mp.log(Fn / K) + v**2 / 2) / v
+            total += w * mp.exp(-r * T) * (Fn * mp.ncdf(d1) - K * mp.ncdf(d1 - v))
+        return float(total)
+
+
+MERTON = [b for b in REG if b.status == "independently_reproduced" and b.model.startswith("merton")]
+
+
+@pytest.mark.parametrize("b", MERTON, ids=[b.id for b in MERTON])
+def test_reproduced_merton_references_hold(b: Benchmark) -> None:
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    assert math.isclose(_merton_series_mp(b.inputs), b.value, abs_tol=b.tolerance_abs, rel_tol=0)

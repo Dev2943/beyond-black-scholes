@@ -64,7 +64,11 @@ extend-exclude = ["docs/phase0/audit-scripts"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "NPY", "PT"]
 # Mathematical notation (S, K, T, sigma) is clearer than snake_case here.
-ignore = ["N802", "N803", "N806"]
+ignore = ["N802", "N803", "N806", "N815"]
+
+[tool.ruff.lint.per-file-ignores]
+# Research scripts keep the papers' notation (muJ, dJ) and the `ql` alias used across QuantLib docs.
+"scripts/**" = ["N813", "N816"]
 
 # ----------------------------------------------------------------------- mypy
 [tool.mypy]

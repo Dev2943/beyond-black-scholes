@@ -1,0 +1,51 @@
+{
+  "old_commit": "5e4a74b418ff5d2d8110e05b01ffa9d0165b0a53",
+  "old_files_unchanged": true,
+  "old_file_sha256": {
+    "black_scholes.py": "156d2e0eed45063eaf0cf98b49106a623a8e618bbc8bd29f0d55365ede4bb591",
+    "greeks.py": "afa271e2ebc0080ebe2088d3d284770f21388c1027a27ceb5329f644e739a182",
+    "implied_vol.py": "93f087213f0533c61d114ae4132e95d18073391b30d5ff0f014d55c753fab066",
+    "plot_convergence.py": "9d393d1144ec1c45a5e12ecdbe454d3b6c22b9e0a56746bb0f3ea5df57df5081",
+    "test_greeks.py": "70b3659e03dd09cb36360281dab5839681fb98bc3d6dc426f821c47187330bc0",
+    "test_implied_vol.py": "5004aec72dfcf8a07fa41c0f86c586cf566f66bf048c5ff4a98e391fe3865741",
+    "test_pricer.py": "cefd29ec2b1288baf1d71d5e61554c81393e694877e1581850acf6b4de810dcf",
+    "vol_smile.py": "8e474c01a79010a99fe9d39634b031517e113628d84b26c3a7889fa6b1fd0170"
+  },
+  "cases": {
+    "n": 16,
+    "status_counts": {
+      "BOUNDARY_SOLUTION": 3,
+      "SUCCESS": 13
+    },
+    "false_success": 0,
+    "success_rel_error": {
+      "max": 2.4054832200211726e-15,
+      "p99": 2.333318723420537e-15,
+      "p95": 2.044660737017996e-15,
+      "median": 2.220446049250313e-16
+    },
+    "old_newton_wrong_silently_gt_1e-6": 9,
+    "old_newton_raised": 0,
+    "old_bisection_wrong_silently_gt_1e-6": 9,
+    "old_bisection_raised": 2
+  },
+  "grid": {
+    "n": 792,
+    "status_counts": {
+      "BOUNDARY_SOLUTION": 263,
+      "NOT_IDENTIFIABLE": 7,
+      "SUCCESS": 522
+    },
+    "false_success": 0,
+    "success_rel_error": {
+      "max": 2.5096036743166295e-06,
+      "p99": 9.892001346003863e-07,
+      "p95": 9.251783228414446e-11,
+      "median": 6.661338147750939e-16
+    },
+    "old_newton_wrong_silently_gt_1e-6": 418,
+    "old_newton_raised": 0,
+    "old_bisection_wrong_silently_gt_1e-6": 251,
+    "old_bisection_raised": 181
+  }
+}

@@ -67,16 +67,23 @@ notes = "QuantLib not used: T = 0.5 is not an integer number of days under Actua
 id = "merton-jd-perplexity-11.6617"
 model = "merton-1976-jump-diffusion"
 quantity = "price"
-inputs = {}
-value = 11.6617
-status = "provisional"
-tolerance_abs = 1e-4
-tolerance_justification = "Quoted to 4 decimals in the research blueprint; tolerance applies only once inputs are known."
-sources = ["Perplexity research blueprint (not yet provided to this project); value NOT verified"]
-reproductions = []
-revision = 1
-history = [{ revision = 1, date = "2026-12-21", change = "recorded as provisional", reason = "correction 1: must be reproduced independently before use" }]
-notes = "BLOCKED: parameter conventions (lambda, jump mean as log-jump mean or mean jump size, compensator form, r, q, T) are not available until the research documents are supplied. Plan: reproduce with (a) the Poisson-weighted BSM mixture, (b) characteristic-function integration, (c) Monte Carlo with exact jump simulation; promote only if all agree."
+inputs = { S = 100.0, K = 100.0, T = 1.0, r = 0.05, q = 0.0, sigma = 0.20, lambda = 0.50, mu_J = -0.10, delta_J = 0.15, jump_convention = "ln J ~ N(mu_J, delta_J^2); kappa = exp(mu_J + delta_J^2/2) - 1; drift r - q - lambda*kappa", right = "C", exercise = "european" }
+value = 11.661674787503717
+status = "independently_reproduced"
+tolerance_abs = 1e-12
+tolerance_justification = "Two 50-digit methods with different mathematics (Poisson mixture series, Lewis Fourier integral) agree to 2.4e-49, and the series truncation bound is 3.2e-101. The value is the correctly rounded float64 of that result. 1e-12 leaves room only for float64 evaluation error (the float64 series built on amopt's BSM differs by 1.3e-14), not for a convention error: a 1% change in lambda moves the price by about 1e-3."
+sources = ["Merton (1976), J. Financial Economics 3(1-2):125-144 - formula checked numerically (V-NUM), text not yet read (V-META)", "Candidate value 11.661674787503742 from the ChatGPT consolidated review; Perplexity Part 2 quoted 11.6617 with MC 11.6595 +/- 0.0117"]
+reproductions = [
+  { method = "Poisson-lognormal mixture series, mpmath 50 digits, 60 terms", value = 11.661674787503717, date = "2026-12-21" },
+  { method = "Lewis (2001) single-integral Fourier formula, mpmath 50 digits", value = 11.661674787503717, date = "2026-12-21" },
+  { method = "Poisson mixture series in float64 on amopt.pricing.bsm, 60 terms", value = 11.661674787503705, date = "2026-12-21" },
+]
+revision = 2
+history = [
+  { revision = 1, date = "2026-12-21", change = "recorded as provisional", reason = "correction 1: must be reproduced independently before use" },
+  { revision = 2, date = "2026-12-21", change = "inputs and conventions added; value 11.6617 -> 11.661674787503717; tolerance 1e-4 -> 1e-12; status provisional -> independently_reproduced", reason = "Phase 1B research script scripts/phase1ab/merton_benchmark.py; inputs supplied in the Phase 1A/1B approval" },
+]
+notes = "The candidate 11.661674787503742 differs from the 50-digit value by +2.4e-14 (about 14 ulps), i.e. agrees to 14 significant digits but is not correctly rounded; consistent with float64 evaluation error in its source. QuantLib 1.40 Python bindings do not expose JumpDiffusionEngine; BatesEngine in the Merton limit gives 11.6616722695 (xi=1e-3), 11.6616747627 (xi=1e-4), 11.6616747881 (xi=1e-5): converging, but a limit, so not listed as a reproduction. Monte Carlo (4e6 exact paths, control variate, seed 20261221): 11.66148 +/- 0.00338, i.e. -0.06 standard errors. The id keeps the historical name for lock continuity."
 
 [[benchmark]]
 id = "american-put-S36-K40-T1-r6-s20"
