@@ -1,0 +1,191 @@
+{
+ "hardware": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "logical_cpus": 2,
+  "platform": "Linux-6.18.44-fc-v3140-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "blas_threads_env": {
+   "OMP_NUM_THREADS": null,
+   "OPENBLAS_NUM_THREADS": "1",
+   "MKL_NUM_THREADS": null
+  }
+ },
+ "scalar_latency_us": {
+  "bsm_price": {
+   "median_s": 179.30901949989675,
+   "min_s": 163.01367849996495
+  },
+  "bsm_greeks": {
+   "median_s": 142.97342949998892,
+   "min_s": 139.81376650008315
+  }
+ },
+ "vectorised_throughput": {
+  "n=100 near-money": {
+   "price_Mopt_per_s": 0.3734458351354531,
+   "greeks_Mopt_per_s": 0.6448309496714633,
+   "naive_textbook_call_Mopt_per_s": 9.058807968671362
+  },
+  "n=100 tail-heavy": {
+   "price_Mopt_per_s": 0.43236484329221864,
+   "greeks_Mopt_per_s": 0.6180708463759184,
+   "naive_textbook_call_Mopt_per_s": 8.38822729087891
+  },
+  "n=1000 near-money": {
+   "price_Mopt_per_s": 1.2034683476229322,
+   "greeks_Mopt_per_s": 3.8869080773211704,
+   "naive_textbook_call_Mopt_per_s": 24.881501848088515
+  },
+  "n=1000 tail-heavy": {
+   "price_Mopt_per_s": 1.0514642875679276,
+   "greeks_Mopt_per_s": 3.704232585816516,
+   "naive_textbook_call_Mopt_per_s": 21.430553756612184
+  },
+  "n=10000 near-money": {
+   "price_Mopt_per_s": 1.5562464425297329,
+   "greeks_Mopt_per_s": 6.3689217003646865,
+   "naive_textbook_call_Mopt_per_s": 22.16157338613737
+  },
+  "n=10000 tail-heavy": {
+   "price_Mopt_per_s": 1.4735082736753122,
+   "greeks_Mopt_per_s": 5.427159514016811,
+   "naive_textbook_call_Mopt_per_s": 18.02852653470528
+  },
+  "n=100000 near-money": {
+   "price_Mopt_per_s": 1.4783200447856057,
+   "greeks_Mopt_per_s": 6.421082932316431,
+   "naive_textbook_call_Mopt_per_s": 20.889417066105477
+  },
+  "n=100000 tail-heavy": {
+   "price_Mopt_per_s": 1.5736691660798299,
+   "greeks_Mopt_per_s": 4.3944112405574245,
+   "naive_textbook_call_Mopt_per_s": 15.22434287213017
+  }
+ },
+ "iv_near_money_2000": {
+  "brent": {
+   "latency_us": {
+    "median": 122.47050017322181,
+    "p95": 210.02804994623148,
+    "max": 557.3910002567573
+   },
+   "iterations": {
+    "median": 9.0,
+    "p95": 11.0,
+    "max": 12,
+    "histogram": {
+     "0": 56,
+     "6": 10,
+     "7": 162,
+     "8": 537,
+     "9": 490,
+     "10": 506,
+     "11": 237,
+     "12": 2
+    }
+   },
+   "success_share": 0.965,
+   "max_rel_error": 3.7456296036926177e-07
+  },
+  "bisection": {
+   "latency_us": {
+    "median": 475.68700006195286,
+    "p95": 761.2468001752858,
+    "max": 2086.727999994764
+   },
+   "iterations": {
+    "median": 52.0,
+    "p95": 53.0,
+    "max": 54,
+    "histogram": {
+     "0": 56,
+     "42": 1,
+     "43": 1,
+     "44": 1,
+     "45": 1,
+     "46": 4,
+     "47": 8,
+     "48": 15,
+     "49": 31,
+     "50": 55,
+     "51": 471,
+     "52": 661,
+     "53": 651,
+     "54": 44
+    }
+   },
+   "success_share": 0.965,
+   "max_rel_error": 3.745629595115137e-07
+  },
+  "newton": {
+   "latency_us": {
+    "median": 124.59650019991386,
+    "p95": 451.7038500807757,
+    "max": 1371.7749998249928
+   },
+   "iterations": {
+    "median": 6.0,
+    "p95": 31.049999999999955,
+    "max": 56,
+    "histogram": {
+     "0": 56,
+     "3": 1,
+     "4": 61,
+     "5": 496,
+     "6": 443,
+     "7": 342,
+     "8": 211,
+     "9": 191,
+     "10": 11,
+     "11": 7,
+     "12": 17,
+     "13": 5,
+     "14": 6,
+     "15": 7,
+     "16": 5,
+     "17": 4,
+     "18": 2,
+     "19": 3,
+     "21": 8,
+     "22": 3,
+     "25": 4,
+     "26": 1,
+     "27": 2,
+     "28": 7,
+     "29": 1,
+     "30": 5,
+     "31": 1,
+     "32": 7,
+     "33": 7,
+     "34": 5,
+     "35": 13,
+     "36": 12,
+     "37": 11,
+     "38": 4,
+     "39": 3,
+     "40": 1,
+     "41": 2,
+     "42": 2,
+     "43": 3,
+     "44": 1,
+     "45": 1,
+     "46": 1,
+     "47": 2,
+     "48": 3,
+     "49": 4,
+     "50": 1,
+     "51": 6,
+     "52": 2,
+     "53": 5,
+     "54": 2,
+     "55": 1,
+     "56": 1
+    }
+   },
+   "success_share": 0.965,
+   "max_rel_error": 3.7456296036926177e-07
+  }
+ }
+}

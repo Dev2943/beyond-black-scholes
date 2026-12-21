@@ -1,0 +1,67 @@
+{
+ "inputs": {
+  "S": 100.0,
+  "K": 100.0,
+  "T": 1.0,
+  "r": 0.05,
+  "q": 0.0,
+  "sigma": 0.2,
+  "lambda": 0.5,
+  "mu_J": -0.1,
+  "delta_J": 0.15
+ },
+ "kappa": {
+  "computed_mp": "-0.08492568644084765654",
+  "candidate": -0.08492568644084764,
+  "diff": -2.0135092904182904e-17
+ },
+ "M1_series_float64_60_terms": 11.661674787503705,
+ "M2_series_mp50_60_terms": "11.66167478750371745436543",
+ "M2_truncation_bound_60_terms": "3.2357e-101",
+ "M2_series_mp50_40_terms": "11.66167478750371745436543",
+ "M2_truncation_bound_40_terms": "2.0492e-60",
+ "M3_lewis_fourier_mp50": "11.66167478750371745436543",
+ "M3_validation_on_bsm": {
+  "K=80": {
+   "lewis": 24.588835443927753,
+   "bsm_closed_form": 24.58883544392775
+  },
+  "K=100": {
+   "lewis": 10.450583572185568,
+   "bsm_closed_form": 10.450583572185554
+  },
+  "K=125": {
+   "lewis": 2.3242744660152295,
+   "bsm_closed_form": 2.3242744660152237
+  }
+ },
+ "M4_quantlib": {
+  "ran": true,
+  "engine": "BatesEngine (Heston + lognormal jumps), Merton limit xi -> 0",
+  "JumpDiffusionEngine_available": false,
+  "xi=0.001,order=144": 11.66167226954093,
+  "xi=0.001,order=192": 11.661672269535053,
+  "xi=0.0001,order=144": 11.661674765936958,
+  "xi=0.0001,order=192": 11.661674762678217,
+  "xi=1e-05,order=144": 11.661674788102232,
+  "xi=1e-05,order=192": 11.661674788102339
+ },
+ "M5_monte_carlo": {
+  "paths": 4000000.0,
+  "plain": 11.666180926471545,
+  "plain_se": 0.008265475708408085,
+  "control_variate": 11.661479657065986,
+  "control_variate_se": 0.003379666255462737,
+  "seed": 20261221.0
+ },
+ "candidate": 11.661674787503742,
+ "diff_M2_minus_candidate": -2.4413656754233883e-14,
+ "diff_M3_minus_M2": 2.352032944881132e-49,
+ "diff_M1_minus_M2": -1.2889836873171377e-14,
+ "perplexity_part2": {
+  "value": 11.6617,
+  "mc": 11.6595,
+  "mc_se": 0.0117
+ },
+ "runtime_s": 1.1334815230000004
+}

@@ -94,3 +94,17 @@
 | Arbitrage-free surface conditions (calendar, butterfly; SVI/SSVI) | `UNVERIFIED` | Phase 4 |
 
 Correction 10, recorded here: a European implied-volatility surface does not determine the dynamics needed for American optimal stopping (many dynamics fit the same marginals and give different early-exercise values). Every American price must name its dynamic model: BSM with term structure, local volatility, Heston, and so on.
+
+---
+
+## Phase 1A/1B status update (2026-12-21)
+
+| Entry | Old status | New status | Evidence |
+|---|---|---|---|
+| R1 BSM price | `V-NUM` | `V-NUM`, extended to all five Greeks with conventions pinned | docs/phase1ab/03-greeks-verification.md (80-digit FD ≤ 6e-15) |
+| R2 IV inversion | `V-META` | **`V-NUM` for amopt's formulation** (normalised OTM, ln s, Brent). Jäckel's algorithm itself is still `V-META`, not implemented | docs/phase1ab/05-iv-regression.md |
+| R9 Merton series | `UNVERIFIED`, no inputs | **`V-NUM`** (series = Lewis to 2.4e-49). The paper's text is still `V-META`: no citation claim beyond the register's | docs/phase1ab/09-benchmark-register.md |
+| **R11 (new)** kernel identities (K1) b = ½e^{−x²/2s²−s²/8}[erfcx(a) − erfcx(a+h)] and (K2) D = (2/√π)∫e^{−u²−2au}(1−e^{−2hu})du | — | `V-NUM`; my own derivation, not checked against literature | docs/phase1ab/mathematics.md §1.2; kernel study, 6,000 points |
+| **R12 (new)** Lewis (2001) single-integral call formula | — | `V-NUM` (reproduces BSM at λ = 0 and the Merton series). The citation is **unverified**: written from memory | merton_benchmark.py |
+| R3 CRR | `V-META` / `V-NUM` (European) | unchanged; specification in docs/phase1ab/06-crr-spec.md | — |
+| R4–R8, R10 | unchanged | unchanged | blockers B-2 to B-5 |
