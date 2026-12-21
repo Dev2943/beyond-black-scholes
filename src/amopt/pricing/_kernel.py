@@ -75,6 +75,8 @@ _LOG_SQRT_PI: Final = math.log(SQRT_PI)
 #: ln h = ln s - ln sqrt 2 is used instead of ln(s / sqrt 2): for subnormal s the division
 #: rounds to few significant bits (Phase 1C domain sweep).
 _LOG_SQRT2: Final = 0.5 * math.log(2.0)
+_LOG_SQRT2_PI: Final = _LOG_SQRT2 + _LOG_SQRT_PI  # ln(sqrt 2 sqrt pi)
+_LOG_4_OVER_SQRT_2PI: Final = _LOG_4_OVER_SQRT_PI - _LOG_SQRT2  # ln(4/sqrt(pi)) - ln(sqrt 2)
 
 
 def _one_minus_exp_ratio(z: FloatArray) -> FloatArray:
@@ -132,14 +134,10 @@ def log_norm_otm(x: FloatArray, s: FloatArray) -> tuple[FloatArray, NDArray[np.i
             # 1 - e^{-hw/a} = (hw/a) * ratio(hw/a); h/a is taken out of the integral analytically
             integrand = np.exp(-w - (w / (2.0 * aw)) ** 2) * w * _one_minus_exp_ratio(hw * w / aw)
             integral = integrand @ _W_WEIGHTS
-            out[q_w] = (
-                gauss_log[q_w]
-                + np.log(integral)
-                + np.log(s[q_w])
-                - _LOG_SQRT2
-                - 2.0 * np.log(a[q_w])
-                - _LOG_SQRT_PI
-            )
+            # sum the O(1)-to-O(1e3) terms first, then add the (possibly huge) Gaussian
+            # exponent once: one rounding at the |ln b| scale instead of five
+            log_d = np.log(integral) + np.log(s[q_w]) - 2.0 * np.log(a[q_w]) - _LOG_SQRT2_PI
+            out[q_w] = gauss_log[q_w] + log_d
             regime[q_w] = KERNEL_QUAD_W
         if q_u.any():
             au, hu = a[q_u][:, None], h[q_u][:, None]
@@ -147,13 +145,8 @@ def log_norm_otm(x: FloatArray, s: FloatArray) -> tuple[FloatArray, NDArray[np.i
             # 1 - e^{-2hu} = 2hu * ratio(2hu); the factor 2h is taken out analytically
             integrand = np.exp(-u * u - 2.0 * au * u) * u * _one_minus_exp_ratio(2.0 * hu * u)
             integral = integrand @ _U_WEIGHTS
-            out[q_u] = (
-                gauss_log[q_u]
-                + np.log(integral)
-                + np.log(s[q_u])
-                - _LOG_SQRT2
-                + _LOG_4_OVER_SQRT_PI
-            )
+            log_d = np.log(integral) + np.log(s[q_u]) + _LOG_4_OVER_SQRT_2PI
+            out[q_u] = gauss_log[q_u] + log_d
             regime[q_u] = KERNEL_QUAD_U
     return out, regime
 
@@ -187,21 +180,15 @@ def log_norm_otm_scalar(x: float, s: float) -> float:
             integral = float(integrand @ _W_WEIGHTS)
         if integral <= 0.0 or not math.isfinite(gauss_log):
             return -math.inf
-        return (
-            gauss_log
-            + math.log(integral)
-            + math.log(s)
-            - _LOG_SQRT2
-            - 2.0 * math.log(a)
-            - _LOG_SQRT_PI
-        )
+        log_d = math.log(integral) + math.log(s) - 2.0 * math.log(a) - _LOG_SQRT2_PI
+        return gauss_log + log_d
     with np.errstate(under="ignore"):
         u = _U_NODES
         integrand = np.exp(-u * u - 2.0 * a * u) * u * _one_minus_exp_ratio(2.0 * h * u)
         integral = float(integrand @ _U_WEIGHTS)
     if integral <= 0.0:
         return -math.inf
-    return gauss_log + math.log(integral) + math.log(s) - _LOG_SQRT2 + _LOG_4_OVER_SQRT_PI
+    return gauss_log + (math.log(integral) + math.log(s) + _LOG_4_OVER_SQRT_2PI)
 
 
 def dlog_norm_otm_ds_scalar(x: float, s: float, log_b: float) -> float:
