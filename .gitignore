@@ -1,0 +1,40 @@
+# --- proprietary / licensed data: NEVER commit (ADR-0006, data/licences.toml) ---
+data/*
+!data/README.md
+!data/licences.toml
+!data/synthetic/
+data/synthetic/*
+!data/synthetic/.gitkeep
+artifacts/
+results/
+*.parquet
+*.duckdb
+*.feather
+*.h5
+*.sas7bdat
+
+# --- secrets / credentials ---
+.env
+.env.*
+!.env.example
+secrets/
+*.pgpass
+.pgpass
+*.pem
+*.key
+wrds*.cfg
+
+# --- Python / tooling ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+.DS_Store

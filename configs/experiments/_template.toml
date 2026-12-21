@@ -1,0 +1,18 @@
+# Experiment configuration convention (Task 0.6).
+# One file per experiment; never edit a file after its manifest is written -
+# copy it to a new id instead. The canonical hash of this file's contents is
+# stored in the manifest (amopt.core.manifest).
+
+[experiment]
+id = "phase0-template"          # unique, no '/'; becomes the manifest filename
+phase = 0
+question = "One sentence: what does this experiment test?"
+root_seed = 20261221            # every random stream derives from this (amopt.core.seeds)
+datasets = ["synthetic"]        # ids from data/licences.toml; checked with require_use()
+
+[evaluation]
+# Split dates are fixed BEFORE looking at results. The locked holdout is never
+# used for architecture selection or retuning (correction 11).
+train_end = "YYYY-MM-DD"
+validation_end = "YYYY-MM-DD"
+holdout_locked = true

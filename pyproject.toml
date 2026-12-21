@@ -1,0 +1,83 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "amopt"
+version = "0.0.0"
+description = "Beyond Black-Scholes: American options pricing, volatility modelling and predictive research engine (Phase 0 skeleton)"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = { text = "Proprietary - all rights reserved (decide before publishing; see docs/adr/0006)" }
+authors = [{ name = "Dev Golakiya" }]
+# Phase 0 runtime dependencies are deliberately minimal. Data, forecasting and
+# API libraries are added in the phase that first needs them (docs/roadmap.md),
+# so the lock file never pins packages that no code imports.
+dependencies = [
+    "numpy>=2.1,<3",
+    "scipy>=1.14,<2",
+]
+
+[project.optional-dependencies]
+# QuantLib is an independent REFERENCE implementation, never a runtime
+# dependency of amopt.pricing (ADR-0003).
+reference = ["QuantLib==1.40"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<10",
+    "hypothesis>=6.112,<7",
+    "ruff>=0.8,<1",
+    "mypy>=1.13,<2",
+    "mpmath>=1.3,<2",
+    "scipy-stubs>=1.14",
+    "QuantLib==1.40",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/amopt"]
+
+# --------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not benchmark and not slow"]
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+    "unit: fast, isolated tests of one function or type",
+    "property: Hypothesis property-based tests of mathematical invariants",
+    "integration: tests crossing package boundaries or touching files",
+    "reference: comparisons against an independent implementation (e.g. QuantLib)",
+    "benchmark: numerical benchmark-register checks and timings (run explicitly)",
+    "slow: anything over ~5 s; excluded from the default run",
+]
+
+# ----------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# Audit probes are kept byte-for-byte as they were run (docs/phase0/01-bs-audit.md).
+extend-exclude = ["docs/phase0/audit-scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "NPY", "PT"]
+# Mathematical notation (S, K, T, sigma) is clearer than snake_case here.
+ignore = ["N802", "N803", "N806"]
+
+# ----------------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["QuantLib", "QuantLib.*", "mpmath", "mpmath.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Test helpers call untyped mpmath/QuantLib functions; library code stays fully strict.
+module = ["test_quantlib_smoke", "test_register_evaluation"]
+disallow_untyped_calls = false
