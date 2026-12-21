@@ -192,3 +192,142 @@ def test_residual_matches_public_pricer(K: float, call: bool) -> None:
     assert res.status is IVStatus.SUCCESS
     public = P(100, K, 0.7, 0.03, 0.01, res.iv, call)
     assert abs((public - price) - res.residual) <= 8 * 2.2e-16 * (100 + K)
+
+
+# ---- audit finding 2: deterministic prices (T = 0, S = 0) --------------------------------
+
+from amopt.pricing.iv import BoundKind  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("args", "call"),
+    [
+        ((-1.0, 100, 100, 0, 0.05, 0), True),  # audit: below the intrinsic value 0
+        ((1.0, 100, 100, 0, 0.05, 0), True),  # audit: above the intrinsic value 0
+        ((999.0, 0, 100, 1, 0.05, 0), True),  # audit: zero spot call is worth 0
+        ((4.0, 105, 100, 0, 0.05, 0), True),  # expired ITM call worth 5
+        ((6.0, 95, 100, 0, 0.05, 0), False),  # expired ITM put worth 5
+        ((90.0, 0, 100, 1, 0.05, 0), False),  # zero spot put worth 95.12
+    ],
+)
+def test_deterministic_price_mismatch_is_out_of_bounds(args: tuple[float, ...], call: bool) -> None:
+    res = implied_vol(*args, is_call=call)
+    assert res.status is IVStatus.PRICE_OUT_OF_BOUNDS
+    assert math.isfinite(res.deterministic_price)
+
+
+@pytest.mark.parametrize(
+    ("args", "call", "det"),
+    [
+        ((0.0, 100, 100, 0, 0.05, 0), True, 0.0),
+        ((5.0, 105, 100, 0, 0.05, 0), True, 5.0),
+        ((5.0, 95, 100, 0, 0.05, 0), False, 5.0),
+        ((0.0, 90, 100, 0, 0.05, 0), True, 0.0),
+        ((0.0, 0, 100, 1, 0.05, 0), True, 0.0),
+        ((100 * math.exp(-0.05), 0, 100, 1, 0.05, 0), False, 100 * math.exp(-0.05)),
+    ],
+)
+def test_deterministic_price_match_is_not_identifiable(
+    args: tuple[float, ...], call: bool, det: float
+) -> None:
+    res = implied_vol(*args, is_call=call)
+    assert res.status is IVStatus.NOT_IDENTIFIABLE
+    assert res.deterministic_price == pytest.approx(det)
+    assert res.precision_interval == (0.0, math.inf)
+    assert res.precision_interval_kinds == (BoundKind.ZERO, BoundKind.INFINITY)
+    assert res.numerically_identifiable is False
+    assert math.isnan(res.iv)
+
+
+def test_deterministic_with_band() -> None:
+    # band contains the deterministic value; the point price matches it
+    res = implied_vol(5.0, 105, 100, 0, 0.05, 0, is_call=True, price_lower=4.9, price_upper=5.1)
+    assert res.status is IVStatus.NOT_IDENTIFIABLE
+    assert res.interval_kinds == (BoundKind.ZERO, BoundKind.INFINITY)
+    assert res.economically_identifiable is False
+    # point price inconsistent: rejected whatever the band says
+    res = implied_vol(5.05, 105, 100, 0, 0.05, 0, is_call=True, price_lower=4.9, price_upper=5.1)
+    assert res.status is IVStatus.PRICE_OUT_OF_BOUNDS
+
+
+def test_deterministic_tolerance_is_one_rounding_not_more() -> None:
+    det = 105.0 - 100.0
+    assert implied_vol(det, 105, 100, 0, 0, 0, is_call=True).status is IVStatus.NOT_IDENTIFIABLE
+    off = det + 1e-9
+    assert implied_vol(off, 105, 100, 0, 0, 0, is_call=True).status is IVStatus.PRICE_OUT_OF_BOUNDS
+
+
+# ---- audit finding 5: search limits are not mathematical boundaries -----------------------
+
+
+def test_search_cap_is_not_infinite_volatility() -> None:
+    price = P(100, 100, 1, 0.0, 0.0, 3.0, True)
+    res = implied_vol(price, 100, 100, 1, 0.0, 0.0, is_call=True, sigma_max=2.0)
+    assert res.status is IVStatus.BRACKET_EXHAUSTED
+    assert "sigma_max" in res.reason
+    assert res.converged is False
+    assert math.isnan(res.iv)
+
+
+def test_band_edge_beyond_cap_is_reported_as_cap() -> None:
+    mid = P(100, 100, 1, 0.0, 0.0, 0.5, True)
+    hi = P(100, 100, 1, 0.0, 0.0, 3.0, True)
+    res = implied_vol(mid, 100, 100, 1, 0.0, 0.0, is_call=True, price_upper=hi, sigma_max=2.0)
+    assert res.status is IVStatus.SUCCESS
+    assert res.interval is not None
+    assert res.interval_kinds is not None
+    assert res.interval[1] == 2.0  # the cap itself, never inf
+    assert res.interval_kinds[1] is BoundKind.SEARCH_CAP
+    assert res.economically_identifiable is None  # only partly bounded
+
+
+def test_band_reaching_true_upper_bound_is_infinity() -> None:
+    mid = P(100, 100, 1, 0.0, 0.0, 0.5, True)
+    res = implied_vol(mid, 100, 100, 1, 0.0, 0.0, is_call=True, price_upper=100.0)
+    assert res.interval is not None
+    assert res.interval_kinds is not None
+    assert math.isinf(res.interval[1])
+    assert res.interval_kinds[1] is BoundKind.INFINITY
+
+
+def test_upper_boundary_precision_edge_beyond_cap() -> None:
+    price = P(100, 100, 10, 0.0, 0.0, 6.0, True)  # equals S to float precision
+    res = implied_vol(price, 100, 100, 10, 0.0, 0.0, is_call=True, sigma_max=2.0)
+    assert res.status is IVStatus.BOUNDARY_SOLUTION
+    assert math.isinf(res.iv)
+    assert res.precision_interval_kinds is not None
+    lo_kind = res.precision_interval_kinds[0]
+    assert lo_kind in (BoundKind.SEARCH_CAP, BoundKind.FINITE)
+    if lo_kind is BoundKind.SEARCH_CAP:
+        assert res.precision_interval[0] == 2.0
+
+
+def test_four_questions_are_reported_separately() -> None:
+    mid = P(100, 105, 0.5, 0.03, 0.01, 0.25, True)
+    ok = implied_vol(
+        mid, 100, 105, 0.5, 0.03, 0.01, is_call=True, price_lower=mid - 0.05, price_upper=mid + 0.05
+    )
+    assert (ok.converged, ok.numerically_identifiable, ok.economically_identifiable) == (
+        True,
+        True,
+        True,
+    )
+    assert ok.interval_kinds == (BoundKind.FINITE, BoundKind.FINITE)
+    deep = P(100, 10, 1, 0.05, 0.0, 0.2, True)
+    lost = implied_vol(deep, 100, 10, 1, 0.05, 0.0, is_call=True)
+    assert lost.numerically_identifiable is False
+    wide = implied_vol(
+        mid, 100, 105, 0.5, 0.03, 0.01, is_call=True, price_lower=0.0, price_upper=100.0
+    )
+    assert wide.converged is True
+    assert wide.numerically_identifiable is True
+    assert wide.economically_identifiable is False
+    assert wide.status is IVStatus.NOT_IDENTIFIABLE
+
+
+def test_out_of_domain_status() -> None:
+    assert implied_vol(5.0, 100, 100, 1, 1000.0, 0, is_call=True).status is IVStatus.OUT_OF_DOMAIN
+    assert (
+        implied_vol(5.0, 100, 100, 1e300, 0.0, 0.0, is_call=True, sigma_max=10.0).status
+        is IVStatus.OUT_OF_DOMAIN
+    )

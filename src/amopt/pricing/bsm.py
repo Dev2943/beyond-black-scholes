@@ -22,11 +22,26 @@ Regimes, evaluated element-wise in this order:
    This is *not* intrinsic value unless r = q = 0.
 5. ``NORMAL``: the closed form, evaluated through the normalised OTM kernel plus put-call parity.
 
-Greeks carry a per-element status that separates three cases:
-- **exactly zero:** ``EXACT_LIMIT`` with value 0. Example: gamma away from the kink at expiry.
-- **undefined:** ``UNDEFINED`` with NaN. Examples: delta at the expiry kink; theta at an ATM expiry
-  with sigma > 0, where it diverges.
-- **positive but below float64 range:** ``UNDERFLOW``.
+``OUT_OF_DOMAIN`` (regime and status) marks finite, mathematically valid inputs outside the
+supported **numerical domain** (ADR-0010):
+- |rT|, |qT| and |ln(S/K)| <= 700;
+- ln S - qT and ln K - rT <= ln(1e300);
+- sigma * sqrt(T) finite and <= 1e150.
+
+Every exponential and product inside the closed forms is then finite. Inside the domain, any
+non-finite result is reported as ``NUMERICAL_FAILURE`` and never as OK. None has been observed
+in testing.
+
+Greek statuses:
+- ``ANALYTIC``: closed-form value in the interior.
+- ``EXACT_LIMIT``: an exact value or one-sided limit at a degenerate point, e.g. gamma away from
+  the kink at expiry.
+- ``UNDEFINED``: NaN, at a *true* mathematical kink or divergence (e.g. delta at S = K, T = 0).
+- ``UNRESOLVED_KINK``: NaN. The inputs are not at a kink mathematically, but float64 cannot tell
+  which side of it they are on, so a one-sided value would be a guess.
+- ``UNDERFLOW``: positive but below the float64 normal range.
+- ``OVERFLOW``: finite mathematically but beyond float64 range; the value is +-inf. Example:
+  gamma for sigma*sqrt(T) ~ 1e-320 at the money.
 """
 
 from __future__ import annotations
@@ -47,6 +62,11 @@ Int8Array = NDArray[np.int8]
 
 #: Largest |exponent| accepted for rT, qT and ln(S/K); exp(700) ~ 1e304 is still finite.
 MAX_EXPONENT: Final = 700.0
+#: Largest ln(S e^{-qT}) and ln(K e^{-rT}); leaves 8 decades of headroom for Greeks.
+MAX_LOG_SCALE: Final = math.log(1e300)
+#: Largest total volatility sigma*sqrt(T). The kernel is accurate for any finite s (tested to
+#: 1e8 against mpmath); beyond ~40 every price equals its upper bound in float64.
+MAX_TOTAL_VOL: Final = 1e150
 _EPS: Final = float(np.finfo(np.float64).eps)
 
 
@@ -56,6 +76,7 @@ class Regime(IntEnum):
     ZERO_SPOT = 2
     ZERO_VOL = 3
     INVALID = 4
+    OUT_OF_DOMAIN = 5
 
 
 class PriceStatus(IntEnum):
@@ -63,6 +84,10 @@ class PriceStatus(IntEnum):
     INVALID_INPUT = 1
     #: The true price is positive but below the smallest normal float64 (it may be subnormal or 0).
     UNDERFLOW = 2
+    #: Finite, valid inputs outside the supported numerical domain (see module docstring).
+    OUT_OF_DOMAIN = 3
+    #: Non-finite result inside the domain. A defect guard: never observed in testing.
+    NUMERICAL_FAILURE = 4
 
 
 class GreekStatus(IntEnum):
@@ -75,6 +100,13 @@ class GreekStatus(IntEnum):
     INVALID_INPUT = 3
     #: Mathematically non-zero, but smaller than float64 can represent; value is 0 or subnormal.
     UNDERFLOW = 4
+    OUT_OF_DOMAIN = 5
+    #: Finite mathematically but larger than float64 can represent; value is +-inf.
+    OVERFLOW = 6
+    #: Non-finite value inside the domain where a finite one was expected (defect guard).
+    NUMERICAL_FAILURE = 7
+    #: Not a true kink, but float64 rounding of ln(F/K) cannot resolve which side it is on.
+    UNRESOLVED_KINK = 8
 
 
 class InputIssue(IntFlag):
@@ -86,6 +118,17 @@ class InputIssue(IntFlag):
     NEGATIVE_VOL = 16
     CARRY_OUT_OF_RANGE = 32
     MONEYNESS_OUT_OF_RANGE = 64
+    TOTAL_VOL_OUT_OF_RANGE = 128
+    SCALE_OUT_OF_RANGE = 256
+
+
+#: Issues that mean "valid but outside the numerical domain", not "invalid input".
+DOMAIN_ISSUES: Final = (
+    InputIssue.CARRY_OUT_OF_RANGE
+    | InputIssue.MONEYNESS_OUT_OF_RANGE
+    | InputIssue.TOTAL_VOL_OUT_OF_RANGE
+    | InputIssue.SCALE_OUT_OF_RANGE
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +172,7 @@ class _Prepared:
     issues: NDArray[np.int16]
     x: FloatArray  # ln(F/K), valid where S > 0
     x_err: FloatArray  # rounding-error bound of x
+    true_kink: NDArray[np.bool_]  # F = K exactly (S == K and r == q)
     s: FloatArray  # sigma * sqrt(T)
     df_r: FloatArray  # e^{-rT}
     df_q: FloatArray  # e^{-qT}
@@ -195,6 +239,14 @@ def _prepare(
     with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
         lm = np.where(valid & (S_ > 0), log_moneyness(S_, K_), 0.0)
     issues[valid & (np.abs(lm) > MAX_EXPONENT)] |= InputIssue.MONEYNESS_OUT_OF_RANGE
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        s_raw = np.where(valid, v_ * np.sqrt(np.where(valid, T_, 0.0)), 0.0)
+        log_sq = np.where(valid & (S_ > 0), np.log(np.where(S_ > 0, S_, 1.0)) - q_ * T_, -np.inf)
+        log_kq = np.where(valid, np.log(np.where(K_ > 0, K_, 1.0)) - r_ * T_, -np.inf)
+    issues[valid & ~(s_raw <= MAX_TOTAL_VOL)] |= InputIssue.TOTAL_VOL_OUT_OF_RANGE
+    issues[valid & ((log_sq > MAX_LOG_SCALE) | (log_kq > MAX_LOG_SCALE))] |= (
+        InputIssue.SCALE_OUT_OF_RANGE
+    )
     valid = issues == 0
 
     with np.errstate(invalid="ignore", over="ignore", under="ignore"):
@@ -202,8 +254,19 @@ def _prepare(
         rv = np.where(valid, r_, 0.0)
         qv = np.where(valid, q_, 0.0)
         s = np.where(valid, v_ * np.sqrt(np.maximum(Tv, 0.0)), 0.0)
-        x = lm + (rv - qv) * Tv
-        x_err = 4.0 * _EPS * (1.0 + np.abs(lm) + np.abs((rv - qv) * Tv))
+        carry = (rv - qv) * Tv
+        x = lm + carry
+        # Rounding bound of x (mathematics.md section 3.1): lm carries <= 2 eps relative error
+        # (exact S - K, one division, log1p), plus eps/2 absolute outside the near-money branch;
+        # the carry product <= eps relative; the sum eps/2 relative. Doubled for margin.
+        ratio = np.where(valid, S_ / np.where(K_ > 0, K_, 1.0), 1.0)
+        far = ~((ratio > 0.5) & (ratio < 2.0))
+        x_err = 2.0 * _EPS * (2.0 * np.abs(lm) + np.abs(carry) + 0.5 * np.abs(x)) + np.where(
+            far, _EPS, 0.0
+        )
+        # A true kink F = K needs ln(S/K) = -(r - q)T exactly. For float inputs ln(S/K) is
+        # transcendental unless S = K, so it happens only when S == K and r == q.
+        true_kink = (S_ == K_) & (rv == qv)
         df_r = np.exp(-rv * Tv)
         df_q = np.exp(-qv * Tv)
 
@@ -211,8 +274,12 @@ def _prepare(
     regime[valid & (s == 0)] = Regime.ZERO_VOL
     regime[valid & (S_ == 0) & (Tv > 0)] = Regime.ZERO_SPOT
     regime[valid & (Tv == 0)] = Regime.EXPIRY
+    domain_only = (issues != 0) & ((issues & ~np.int16(DOMAIN_ISSUES)) == 0)
     regime[~valid] = Regime.INVALID
-    return _Prepared(S_, K_, T_, r_, q_, v_, call, regime, issues, x, x_err, s, df_r, df_q)
+    regime[domain_only] = Regime.OUT_OF_DOMAIN
+    return _Prepared(
+        S_, K_, T_, r_, q_, v_, call, regime, issues, x, x_err, true_kink, s, df_r, df_q
+    )
 
 
 def _forward_intrinsic(p: _Prepared, m: NDArray[np.bool_]) -> FloatArray:
@@ -238,9 +305,9 @@ def bsm_price(
     """
     p = _prepare(S, K, T, r, q, sigma, is_call)
     price = np.full(p.S.shape, np.nan)
-    status = np.where(p.regime == Regime.INVALID, PriceStatus.INVALID_INPUT, PriceStatus.OK).astype(
-        np.int8
-    )
+    status = np.full(p.S.shape, PriceStatus.OK, dtype=np.int8)
+    status[p.regime == Regime.INVALID] = PriceStatus.INVALID_INPUT
+    status[p.regime == Regime.OUT_OF_DOMAIN] = PriceStatus.OUT_OF_DOMAIN
 
     m = p.regime == Regime.EXPIRY
     if m.any():
@@ -275,6 +342,9 @@ def bsm_price(
         under[m] = value < np.finfo(np.float64).tiny
         status[under] = PriceStatus.UNDERFLOW
 
+    # Defect guard: inside the domain every price is finite; never report a non-finite one as OK.
+    bad = (status == PriceStatus.OK) & ~np.isfinite(price)
+    status[bad] = PriceStatus.NUMERICAL_FAILURE
     return PriceResult(price=price, status=status, regime=p.regime, input_issues=p.issues)
 
 
@@ -293,6 +363,8 @@ def bsm_greeks(
     shape = p.S.shape
     out = {k: np.full(shape, np.nan) for k in ("delta", "gamma", "vega", "theta", "rho")}
     st = {k: np.full(shape, GreekStatus.INVALID_INPUT, dtype=np.int8) for k in out}
+    for k in st:
+        st[k][p.regime == Regime.OUT_OF_DOMAIN] = GreekStatus.OUT_OF_DOMAIN
 
     def put(name: str, mask: NDArray[np.bool_], value: ArrayLike, status: ArrayLike) -> None:
         out[name][mask] = value
@@ -338,25 +410,32 @@ def bsm_greeks(
     if m.any():
         c, S_, K_, T_ = p.call[m], p.S[m], p.K[m], p.T[m]
         r_, q_, dr, dq, x = p.r[m], p.q[m], p.df_r[m], p.df_q[m], p.x[m]
-        # |x| within its rounding error: the side of the kink cannot be resolved in float64,
-        # so the one-sided derivatives are reported as undefined rather than guessed.
-        kink = np.abs(x) <= p.x_err[m]
+        # Three cases (mathematics.md section 3.1):
+        #   true kink (F = K exactly)           -> UNDEFINED for delta/gamma/rho; vega one-sided;
+        #                                          theta defined (= 0, because r == q there);
+        #   |x| within rounding, not a true kink -> UNRESOLVED_KINK for every Greek (NaN);
+        #   side resolved                        -> exact one-sided values.
+        kink = p.true_kink[m]
+        unres = ~kink & (np.abs(x) <= p.x_err[m])
         itm = np.where(c, x > 0.0, x < 0.0)
         sign = np.where(c, 1.0, -1.0)
-        put("delta", m, np.where(kink, nan, np.where(itm, sign * dq, 0.0)), np.where(kink, U, E))
-        put("gamma", m, np.where(kink, nan, 0.0), np.where(kink, U, E))
-        put(
-            "rho",
-            m,
-            np.where(kink, nan, np.where(itm, sign * K_ * T_ * dr, 0.0)),
-            np.where(kink, U, E),
-        )
+        UR = GreekStatus.UNRESOLVED_KINK
+
+        def code(defined_at_kink: bool) -> NDArray[np.int8]:
+            at_kink = E if defined_at_kink else U
+            return np.where(unres, UR, np.where(kink, at_kink, E)).astype(np.int8)
+
+        def val(at_kink: ArrayLike, resolved: ArrayLike) -> FloatArray:
+            return np.where(unres, nan, np.where(kink, at_kink, resolved))
+
+        put("delta", m, val(nan, np.where(itm, sign * dq, 0.0)), code(False))
+        put("gamma", m, val(nan, 0.0), code(False))
+        put("rho", m, val(nan, np.where(itm, sign * K_ * T_ * dr, 0.0)), code(False))
         # Right derivative in sigma at sigma = 0: S e^{-qT} sqrt(T) phi(0) at the kink, 0 elsewhere.
-        put("vega", m, np.where(kink, S_ * dq * np.sqrt(T_) / SQRT_2PI, 0.0), E)
+        put("vega", m, val(S_ * dq * np.sqrt(T_) / SQRT_2PI, 0.0), code(True))
         theta_itm = sign * (q_ * S_ * dq - r_ * K_ * dr)
-        # At the kink V(T) = max(g(T), 0) with g'(T) = S e^{-qT} (r - q); differentiable iff r = q.
-        theta = np.where(kink, np.where(r_ == q_, 0.0, nan), np.where(itm, theta_itm, 0.0))
-        put("theta", m, theta, np.where(kink & (r_ != q_), U, E))
+        # At the true kink r == q, so V(T) = S e^{-qT} * max(+-(1 - 1), 0) = 0 for all T: theta 0.
+        put("theta", m, val(0.0, np.where(itm, theta_itm, 0.0)), code(True))
 
     # ---- interior ---------------------------------------------------------------------
     m = p.regime == Regime.NORMAL
@@ -384,6 +463,12 @@ def bsm_greeks(
         put("vega", m, vega, np.where(vega == 0.0, UF, A))
         put("theta", m, theta, A)
         put("rho", m, rho, np.where(rho == 0.0, UF, A))
+
+    # Defect / range guard: a non-finite Greek is never reported as ANALYTIC or EXACT_LIMIT.
+    for k in out:
+        ok = np.isin(st[k], (GreekStatus.ANALYTIC, GreekStatus.EXACT_LIMIT, GreekStatus.UNDERFLOW))
+        st[k][ok & np.isinf(out[k])] = GreekStatus.OVERFLOW
+        st[k][ok & np.isnan(out[k])] = GreekStatus.NUMERICAL_FAILURE
 
     return GreeksResult(
         delta=out["delta"],

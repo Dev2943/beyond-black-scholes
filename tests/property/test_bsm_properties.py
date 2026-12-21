@@ -9,11 +9,11 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from hypothesis import assume, given
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from amopt.pricing._kernel import log_norm_otm, log_norm_otm_scalar
-from amopt.pricing.bsm import PriceStatus, bsm_greeks, bsm_price
+from amopt.pricing.bsm import GreekStatus, PriceStatus, bsm_greeks, bsm_price
 
 EPS = float(np.finfo(np.float64).eps)
 
@@ -160,3 +160,35 @@ def test_price_status_ok_or_underflow(
     res = bsm_price(S, S * math.exp(m), T, r, q, v, is_call=call)
     assert int(res.status) in (PriceStatus.OK, PriceStatus.UNDERFLOW)
     assert float(res.price) >= 0.0
+
+
+@settings(max_examples=300)
+@given(
+    st.floats(1e-3, 1e5),
+    st.floats(-0.3, 0.3),
+    st.floats(-0.3, 0.3),
+    st.floats(1e-3, 30.0),
+    st.integers(-40, 40),
+    st.booleans(),
+)
+def test_zero_vol_kink_side_resolution_is_never_wrong(
+    S: float, r: float, q: float, T: float, ulps: int, call: bool
+) -> None:
+    """When the zero-vol Greeks claim a side of F = K, exact arithmetic must agree."""
+    import mpmath as mp
+
+    K = S * math.exp((r - q) * T)
+    for _ in range(abs(ulps)):
+        K = float(np.nextafter(K, np.inf if ulps > 0 else -np.inf))
+    assume(K > 0)
+    g = bsm_greeks(S, K, T, r, q, 0.0, is_call=call)
+    with mp.workdps(60):
+        x_true = mp.log(mp.mpf(S) / mp.mpf(K)) + (mp.mpf(r) - mp.mpf(q)) * mp.mpf(T)
+    st_ = int(g.delta_status)
+    if st_ == GreekStatus.EXACT_LIMIT:
+        itm = (x_true > 0) if call else (x_true < 0)
+        assert (float(g.delta) != 0.0) == bool(itm)
+    elif st_ == GreekStatus.UNDEFINED:
+        assert x_true == 0  # only a true kink may be UNDEFINED
+    else:
+        assert st_ == GreekStatus.UNRESOLVED_KINK
