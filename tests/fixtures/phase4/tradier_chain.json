@@ -1,0 +1,71 @@
+{
+ "_fixture_note": "HAND-WRITTEN FIXTURE in the provider's documented response shape. Every value is invented for tests; this is NOT market data (dataset sample_fixtures, provenance sample).",
+ "options": {
+  "option": [
+   {
+    "symbol": "SPY270115C00590000",
+    "description": "fixture",
+    "exch": "Z",
+    "type": "option",
+    "last": 18.200000000000003,
+    "change": 0.0,
+    "volume": 1234,
+    "bid": 18.1,
+    "ask": 18.3,
+    "underlying": "SPY",
+    "strike": 590.0,
+    "bidsize": 35,
+    "bidexch": "C",
+    "bid_date": 1797885866000,
+    "asksize": 40,
+    "askexch": "X",
+    "ask_date": 1797885870000,
+    "open_interest": 5000,
+    "contract_size": 100,
+    "expiration_date": "2027-01-15",
+    "expiration_type": "standard",
+    "option_type": "call",
+    "root_symbol": "SPY",
+    "trade_date": 1797885810000,
+    "greeks": {
+     "delta": 0.5,
+     "gamma": 0.01,
+     "mid_iv": 0.17,
+     "updated_at": "fixture"
+    }
+   },
+   {
+    "symbol": "SPY270115P00600000",
+    "description": "fixture",
+    "exch": "Z",
+    "type": "option",
+    "last": 10.875,
+    "change": 0.0,
+    "volume": 1234,
+    "bid": 10.8,
+    "ask": 10.95,
+    "underlying": "SPY",
+    "strike": 600.0,
+    "bidsize": 35,
+    "bidexch": "C",
+    "bid_date": 1797885866000,
+    "asksize": 40,
+    "askexch": "X",
+    "ask_date": 1797885870000,
+    "open_interest": 8700,
+    "contract_size": 100,
+    "expiration_date": "2027-01-15",
+    "expiration_type": "standard",
+    "option_type": "put",
+    "root_symbol": "SPY",
+    "trade_date": 1797885810000,
+    "greeks": {
+     "delta": 0.5,
+     "gamma": 0.01,
+     "mid_iv": 0.17,
+     "updated_at": "fixture"
+    }
+   }
+  ]
+ }
+}

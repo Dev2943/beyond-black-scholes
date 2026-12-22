@@ -22,6 +22,11 @@ dependencies = [
 # QuantLib is an independent REFERENCE implementation, never a runtime
 # dependency of amopt.pricing (ADR-0003).
 reference = ["QuantLib==1.40"]
+# Phase 4 market-data layer (docs/adr/0021). pyarrow: Parquet storage and
+# predicate-pushdown queries; exchange_calendars: an actual exchange calendar
+# (XNYS holidays, early closes, DST via tz database). Optional so the pricing
+# core stays numpy/scipy only.
+data = ["pyarrow>=18,<24", "exchange_calendars>=4.6,<5"]
 
 [dependency-groups]
 dev = [
@@ -33,6 +38,8 @@ dev = [
     "scipy-stubs>=1.14",
     "QuantLib==1.40",
 ]
+# The data extra, as a group so `uv sync --all-groups` (CI) installs and tests it.
+data = ["pyarrow>=18,<24", "exchange_calendars>=4.6,<5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/amopt"]
@@ -79,6 +86,12 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 module = ["QuantLib", "QuantLib.*", "mpmath", "mpmath.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Phase 4 data layer: these ship without type information; calls are wrapped in typed helpers.
+module = ["pyarrow", "pyarrow.*", "exchange_calendars", "exchange_calendars.*", "pandas",
+          "pandas.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

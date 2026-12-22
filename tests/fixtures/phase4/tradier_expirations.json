@@ -1,0 +1,8 @@
+{
+ "_fixture_note": "HAND-WRITTEN FIXTURE in the provider's documented response shape. Every value is invented for tests; this is NOT market data (dataset sample_fixtures, provenance sample).",
+ "expirations": {
+  "date": [
+   "2027-01-15"
+  ]
+ }
+}

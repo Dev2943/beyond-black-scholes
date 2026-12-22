@@ -40,6 +40,10 @@ class DatasetLicence:
     permitted: frozenset[Purpose]
     retain_until: date | None
     status: str  # "available" | "pending" | "not_approved"
+    #: what the rows are: "observed" market data, "sample" (format only) or "synthetic".
+    #: The Parquet store refuses rows whose provenance differs (Phase 4).
+    provenance: str | None = None
+    notes: str = ""
 
 
 def load_registry(path: Path) -> dict[str, DatasetLicence]:
@@ -50,6 +54,9 @@ def load_registry(path: Path) -> dict[str, DatasetLicence]:
             raise ValueError(f"{ds_id}: branch must be A, B or C")
         if d["status"] not in {"available", "pending", "not_approved"}:
             raise ValueError(f"{ds_id}: unknown status {d['status']!r}")
+        prov = d.get("provenance")
+        if prov is not None and prov not in {"observed", "sample", "synthetic"}:
+            raise ValueError(f"{ds_id}: unknown provenance {prov!r}")
         out[ds_id] = DatasetLicence(
             dataset_id=ds_id,
             branch=d["branch"],
@@ -58,6 +65,8 @@ def load_registry(path: Path) -> dict[str, DatasetLicence]:
             permitted=frozenset(Purpose(p) for p in d.get("permitted", [])),
             retain_until=d.get("retain_until"),
             status=d["status"],
+            provenance=prov,
+            notes=d.get("notes", ""),
         )
     return out
 

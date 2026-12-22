@@ -1,0 +1,135 @@
+{
+  "datasets": {
+    "synthetic_chains": {
+      "collection_log": {
+        "conflicts": 0,
+        "duplicates": 0,
+        "runs": 0,
+        "status": {}
+      },
+      "fingerprint": "85d506d355255aeced5b8e173e4022ade0bbb688ea237fdc5ea0f9e891457662",
+      "licence_status": "available",
+      "provenance": {
+        "synthetic": 600
+      },
+      "registered_provenance": "synthetic",
+      "underlyings": {
+        "SPX": {
+          "clock_checks": {
+            "published_before_event": 0,
+            "quote_after_retrieval": 0,
+            "underlying_desync_s": {
+              "n": 300,
+              "p10": 2.219362,
+              "p50": 13.957117,
+              "p90": 26.595739
+            }
+          },
+          "first_trade_date": "2026-03-02",
+          "last_trade_date": "2026-03-13",
+          "missing_sessions": [],
+          "non_session_dates": [],
+          "reasons": {
+            "zero_bid": 4
+          },
+          "rejected_rows": 0,
+          "rel_spread_by_tenor": {
+            "0-7d": {
+              "n": 10,
+              "p10": 0.039962,
+              "p50": 0.040017,
+              "p90": 0.8
+            },
+            "31-90d": {
+              "n": 100,
+              "p10": 0.039924,
+              "p50": 0.040001,
+              "p90": 0.040151
+            },
+            "8-30d": {
+              "n": 90,
+              "p10": 0.03987,
+              "p50": 0.040006,
+              "p90": 0.133333
+            },
+            "91-365d": {
+              "n": 100,
+              "p10": 0.039968,
+              "p50": 0.040002,
+              "p90": 0.040047
+            }
+          },
+          "rows": 300,
+          "rows_per_session": {
+            "n": 10,
+            "p10": 30.0,
+            "p50": 30.0,
+            "p90": 30.0
+          },
+          "sessions_in_range": 10,
+          "sessions_with_data": 10
+        },
+        "SPY": {
+          "clock_checks": {
+            "published_before_event": 0,
+            "quote_after_retrieval": 0,
+            "underlying_desync_s": {
+              "n": 300,
+              "p10": 1.462557,
+              "p50": 12.494723,
+              "p90": 26.258544
+            }
+          },
+          "first_trade_date": "2026-03-02",
+          "last_trade_date": "2026-03-13",
+          "missing_sessions": [],
+          "non_session_dates": [],
+          "reasons": {
+            "zero_bid": 11
+          },
+          "rejected_rows": 0,
+          "rel_spread_by_tenor": {
+            "0-7d": {
+              "n": 10,
+              "p10": 0.039906,
+              "p50": 0.040387,
+              "p90": 2.0
+            },
+            "31-90d": {
+              "n": 100,
+              "p10": 0.039585,
+              "p50": 0.040009,
+              "p90": 0.042211
+            },
+            "8-30d": {
+              "n": 90,
+              "p10": 0.039511,
+              "p50": 0.040078,
+              "p90": 1.0
+            },
+            "91-365d": {
+              "n": 100,
+              "p10": 0.039735,
+              "p50": 0.039974,
+              "p90": 0.04022
+            }
+          },
+          "rows": 300,
+          "rows_per_session": {
+            "n": 10,
+            "p10": 30.0,
+            "p50": 30.0,
+            "p90": 30.0
+          },
+          "sessions_in_range": 10,
+          "sessions_with_data": 10
+        }
+      }
+    }
+  },
+  "provenance_present": [
+    "synthetic"
+  ],
+  "report": "amopt data-quality report",
+  "schema": "amopt.quality.v1"
+}

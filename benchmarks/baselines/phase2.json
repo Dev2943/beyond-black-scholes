@@ -1907,6 +1907,13 @@
    "date": "2026-12-22",
    "reason": "Phase 2 patch (review of e91bf96): FD no-exercise identity for American calls q<=min(r,0) / puts r<=min(q,0) without cash dividends (provenance in diagnostics; changes values/work counters of those entries); generator v2 records upper/model bounds and screen flags (chain hash)",
    "revision": 3
+  },
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-22",
+   "reason": "Phase 4: uv.lock adds the optional data group only (pyarrow 23.0.1, exchange-calendars 4.13.4 and their dependencies pandas, python-dateutil, pyluach, korean-lunar-calendar, toolz, tzdata); no existing pin changed, numpy/scipy unchanged; engine values must be unchanged",
+   "revision": 4
   }
  ],
  "label": "SYNTHETIC regression cases; not market data",
@@ -1920,7 +1927,7 @@
    "ACCURACY_SLACK": 1.5,
    "REL_PRICE": 1e-10
   },
-  "uv_lock_sha256": "c8f7cbd80086385171baea16f1e43c1915a3a1285d9a521ed92d2c317555624d"
+  "uv_lock_sha256": "864ab5d5a39cd79fc547379d6ba47527eb4ef2b979224f4fe73426342671c5f4"
  },
- "revision": 3
+ "revision": 4
 }
