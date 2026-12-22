@@ -1,0 +1,85 @@
+# Phase 6: calibration recovery, identification, misspecification and held-out expiry (SYNTHETIC).
+experiment_id = "EXP-6-SYN-004"
+title = "Merton, Heston and Bates calibration on synthetic quotes: recovery, identification, held-out expiry"
+evaluation_track = "held_out_pricing"
+price_provenance = "synthetic"
+exercise_styles = ["european"]
+success_criteria = [
+  "H1: a correctly specified model fits inside the bid-ask band (in-sample IV RMSE below the median half-spread) at noise 1",
+  "H2: a correctly specified model prices the held-out expiry within twice its in-sample IV RMSE",
+]
+failure_criteria = ["H1 or H2 fails for any correctly specified model (reported either way)"]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "Correct specification fits inside the quoted band at noise 1 (Merton, Heston, Bates)."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "primary"
+statement = "Correct specification prices the held-out expiry within 2x its in-sample IV RMSE."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "On a Heston truth Bates does not improve held-out pricing over Heston; on a Bates truth it does (incremental value, exploratory)."
+metric = "M1"
+benchmark = "B2"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "the noiseless generating model's implied volatilities"
+
+[[benchmarks]]
+id = "B2"
+description = "the next simpler model (Heston for Bates, BSM-flat for Merton)"
+
+[[metrics]]
+id = "M1"
+loss = "squared_error"
+normalisation = "vol"
+aggregation = "rmse"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1", "H2"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "the T = 0.75 expiry, never used in fitting"
+
+[data]
+dataset = "synthetic-6-calibration"
+fingerprint = "computed by scripts/phase6/studies.py and written to docs/phase6/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261223

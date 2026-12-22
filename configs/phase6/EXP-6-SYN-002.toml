@@ -1,0 +1,90 @@
+# Phase 6: Monte Carlo discretisation bias, statistical error and variance reduction (SYNTHETIC).
+experiment_id = "EXP-6-SYN-002"
+title = "Heston and Bates Monte Carlo: full-truncation Euler vs QE against COS"
+evaluation_track = "theoretical_pricing"
+price_provenance = "synthetic_counterfactual"
+exercise_styles = ["european"]
+success_criteria = [
+  "H1: QE bias within 3 standard errors of the COS price at 4 or more steps per year, for every case",
+]
+failure_criteria = ["H1 fails in any case (reported with the bias and its standard error)"]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "QE at >= 4 steps per year is unbiased within 3 SE (200,000 antithetic paths) for Heston and Bates puts."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "secondary"
+statement = "Full-truncation Euler bias decreases with the step size and exceeds 3 SE at 4 steps per year (exploratory)."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive"
+direction = "greater"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "The S_T control variate reduces the standard error (variance-reduction factor reported, exploratory)."
+metric = "M2"
+benchmark = "B2"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "COS price (EXP-6-SYN-001 accuracy)"
+
+[[benchmarks]]
+id = "B2"
+description = "plain antithetic estimator without the control variate"
+
+[[metrics]]
+id = "M1"
+loss = "absolute_error_over_se"
+normalisation = "standard error"
+aggregation = "per_case"
+
+[[metrics]]
+id = "M2"
+loss = "standard_error"
+normalisation = "dollar"
+aggregation = "per_case"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "none"
+
+[data]
+dataset = "synthetic-6-mc"
+fingerprint = "computed by scripts/phase6/studies.py and written to docs/phase6/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261223
