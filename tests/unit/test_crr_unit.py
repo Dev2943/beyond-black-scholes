@@ -281,3 +281,15 @@ def test_log_drift_mode_is_selectable_and_differs_at_order_one_over_n() -> None:
     ).value
     assert a != b
     assert abs(a - b) < 1e-3
+
+
+def test_ties_are_not_reported_as_early_exercise() -> None:
+    """r = q = 0: a deep-ITM put's continuation equals its payoff exactly (S is a martingale),
+    so those nodes are numerical ties, not genuine early exercise."""
+    tie = crr("put", "american", 100, 140, 1.0, 0.0, 0.0, 0.2, steps=400, boundary=True)
+    b = tie.diagnostics["boundary"]
+    assert b.exercised_nodes.sum() == 0  # type: ignore[attr-defined]
+    assert b.tie_nodes.sum() > 0  # type: ignore[attr-defined]
+    assert abs(tie.diagnostics["early_exercise_premium"]) < 1e-12  # type: ignore[arg-type]
+    strict = crr("put", "american", 100, 140, 1.0, 1e-4, 0.0, 0.2, steps=400, boundary=True)
+    assert strict.diagnostics["boundary"].exercised_nodes.sum() > 0  # type: ignore[attr-defined]

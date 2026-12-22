@@ -108,3 +108,13 @@ Correction 10, recorded here: a European implied-volatility surface does not det
 | **R12 (new)** Lewis (2001) single-integral call formula | — | `V-NUM` (reproduces BSM at λ = 0 and the Merton series). The citation is **unverified**: written from memory | merton_benchmark.py |
 | R3 CRR | `V-META` / `V-NUM` (European) | unchanged; specification in docs/phase1ab/06-crr-spec.md | — |
 | R4–R8, R10 | unchanged | unchanged | blockers B-2 to B-5 |
+
+## Phase 1C status update (2026-12-21)
+
+| Entry | New status | Evidence |
+|---|---|---|
+| R3 CRR | **`V-SRC`** for u, d, p, u > r̂ > d and the American recursion. Checked against the revised working paper of July 1979, which states it was published under the same title in JFE 7(3). The journal typeset version was not read (U-1). The continuous-yield form is **derived**, not sourced: the paper uses proportional ex-date dividends | docs/phase1c/crr-math.md §§1–2 |
+| R11 kernel | identities (I1)–(I5) **proved**. Truncation **bounded**. Quadrature discretisation **measured**. Domain documented. Three edge defects fixed | docs/phase1c/kernel-derivation.md |
+| **R13 (new)** deterministic σ = 0 American stopping | **proved**: at most one stationary point, so the optimum lies in {0, T, τ*}. Continuous-time and discrete-date versions are distinguished | crr-math.md §4; Z1–Z5 in the register |
+| **R14 (new)** lattice-exact properties (domination, monotone in S, convex in K, homogeneity, no early call exercise for q ≤ 0 and r ≥ 0, put-call symmetry, maturity monotone at fixed Δt) | proved, with the symmetry as a proof sketch, plus property tests | crr-math.md §3 |
+| QuantLib "crr" probability | **measured**: log-drift p, matched to 5e-11. Not read from source | crr-math.md §5 |

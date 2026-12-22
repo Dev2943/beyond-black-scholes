@@ -67,3 +67,26 @@ def test_reproduced_merton_references_hold(b: Benchmark) -> None:
     assert b.value is not None
     assert b.tolerance_abs is not None
     assert math.isclose(_merton_series_mp(b.inputs), b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+DETERMINISTIC = [
+    b for b in REG if b.status == "independently_reproduced" and b.model == "deterministic-american"
+]
+
+
+@pytest.mark.parametrize("b", DETERMINISTIC, ids=[b.id for b in DETERMINISTIC])
+def test_reproduced_deterministic_american_hold(b: Benchmark) -> None:
+    from amopt.pricing.deterministic import continuous_american
+
+    i = b.inputs
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    out = continuous_american(
+        float(i["S"]),
+        float(i["K"]),
+        float(i["T"]),
+        float(i["r"]),
+        float(i["q"]),
+        is_call=i["right"] == "C",
+    )
+    assert math.isclose(out.value, b.value, abs_tol=b.tolerance_abs, rel_tol=0)

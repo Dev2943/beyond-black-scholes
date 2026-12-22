@@ -33,9 +33,9 @@ P10 → P11 (Lab export) ; any → P12 (report)
 | Phase | Content | Prerequisites | Acceptance (summary) | Status |
 |---|---|---|---|---|
 | 0 | Audit, environment, skeleton, registers | — | CONDITIONAL PASS | done |
-| **1A** | European BSM with q: prices, five Greeks, regimes, statuses | 0 | QuantLib + mpmath + FD; conditioning-aware errors | **done, awaiting review** |
-| **1B** | Robust IV: three solvers, statuses, identifiability, bid/ask; Merton benchmark script | 1A | 0 false successes; old bug reproduced and fixed | **done, awaiting review** |
-| 1C | CRR lattice (European + American), contract-level `Pricer` protocol, Z1–Z5 registered | 1A/1B approved | `06-crr-spec.md` L1–L8 | specified |
+| **1A** | European BSM with q: prices, five Greeks, regimes, statuses | 0 | QuantLib + mpmath + FD; conditioning-aware errors | done; audit corrections in Phase 1C patch |
+| **1B** | Robust IV: three solvers, statuses, identifiability, bid/ask; Merton benchmark script | 1A | 0 false successes; old bug reproduced and fixed | done; audit corrections in Phase 1C patch |
+| **1C** | CRR lattice (European + American), contract-level `Pricer` protocol, Z1–Z5 registered; audit patch for 1A/1B | 1A/1B approved | `docs/phase1c/verification-report.md` | **done, awaiting review** |
 | 1D | Leisen-Reimer; American FD PDE (θ-scheme, Rannacher, LCP via PSOR / policy iteration); discrete cash dividends; BAW as an approximation benchmark only | B-2, B-3, B-4, B-5 resolved | two independent amopt American methods agree within measured convergence; American put benchmark promoted | blocked |
 | 2 | Numerical validation: convergence studies, synthetic market generator, reproducibility | 1C–1D | all references agree within stated tolerances | planned |
 | 2V | Validation harness: walk-forward splits, leakage suite L1–L9, HAC Diebold-Mariano, block bootstrap, Holm, power, holdout lock (Part 5 Phase 3) | 2 (synthetic data) | injected leaks caught; nominal size on simulated tests | planned (moved earlier, per D14) |
