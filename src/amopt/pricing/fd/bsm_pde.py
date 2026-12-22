@@ -145,7 +145,8 @@ class FDConfig:
             raise ValueError("rannacher_half_steps must be 0, 2 or 4")
         if self.time_grid not in ("uniform", "graded", "adaptive"):
             raise ValueError("time_grid must be 'uniform', 'graded' or 'adaptive'")
-        if not (self.adaptive_dnorm > 0 and 0 < self.adaptive_dt0_rel < 1 and self.adaptive_scale > 0):
+        dt0 = self.adaptive_dt0_rel
+        if not (self.adaptive_dnorm > 0 and 0 < dt0 < 1 and self.adaptive_scale > 0):
             raise ValueError("adaptive parameters must be positive (dt0_rel < 1)")
         if self.dividend_interpolation not in ("cubic", "pchip", "linear"):
             raise ValueError("dividend_interpolation must be 'cubic', 'pchip' or 'linear'")
@@ -736,12 +737,16 @@ def solve(
             # restarts the segment (Rannacher start-up again: BE steps first).
             if m in jumps:
                 seg, seg_steps = seg + 1, 0
-            Dsc = cfg.adaptive_scale * K
-            dv = np.abs(V[1:-1] - V_old[1:-1]) if m not in jumps else np.zeros(1)
-            ratio = (cfg.adaptive_dnorm * np.maximum(Dsc, np.maximum(np.abs(V[1:-1]),
-                                                                     np.abs(V_old[1:-1])))
-                     / np.maximum(dv, TINY)) if m not in jumps else np.array([1.0])  # fmt: skip
-            k_next = float(np.min(ratio)) * kk if m not in jumps else cfg.adaptive_dt0_rel * T
+            if m in jumps:
+                k_next = cfg.adaptive_dt0_rel * T
+            else:
+                Dsc = cfg.adaptive_scale * K
+                scale_v = np.maximum(Dsc, np.maximum(np.abs(V[1:-1]), np.abs(V_old[1:-1])))
+                dv = np.abs(V[1:-1] - V_old[1:-1])
+                # nodes with dv = 0 impose no limit (inf); the min over nodes is finite or inf,
+                # and inf is clamped below to the remaining time
+                with np.errstate(divide="ignore", over="ignore"):
+                    k_next = float(np.min(cfg.adaptive_dnorm * scale_v / dv)) * kk
             k_next = min(k_next, k_dom, T - tau)
             end = marks[seg + 1]
             land = False
@@ -755,7 +760,8 @@ def solve(
             if land and seg < len(order):
                 jumps[len(steps) - 1] = order[seg]
             if len(steps) > MAX_TIME_STEPS:
-                return None, "adaptive selector exceeded the step limit", PricingStatus.INVALID_GRID, diag
+                why = "adaptive selector exceeded the step limit"
+                return None, why, PricingStatus.INVALID_GRID, diag
     raw: dict[str, FloatArray] | None = None
     if rec is not None:
         raw = {key: np.asarray(val, dtype=np.float64) for key, val in rec.items()}
