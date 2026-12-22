@@ -1,0 +1,98 @@
+{
+ "config_sha256": "c775fa1726f62a9ce89b6918754364e953d32278c65b5489326c01e14cfaa329",
+ "label": "SYNTHETIC simulation; no market data",
+ "size": {
+  "1": {
+   "rates": {
+    "naive_contract_t": 0.603,
+    "date_iid_t": 0.052,
+    "dm_hac": 0.053,
+    "block_bootstrap": 0.0475
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  },
+  "5": {
+   "rates": {
+    "naive_contract_t": 0.801,
+    "date_iid_t": 0.37,
+    "dm_hac": 0.091,
+    "block_bootstrap": 0.1
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  },
+  "20": {
+   "rates": {
+    "naive_contract_t": 0.902,
+    "date_iid_t": 0.6645,
+    "dm_hac": 0.1185,
+    "block_bootstrap": 0.145
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  }
+ },
+ "power": {
+  "1": {
+   "mde": 0.1323505648190606,
+   "true_lrv": 1.1158708376729274,
+   "power": {
+    "0.5": 0.313,
+    "1.0": 0.783,
+    "1.5": 0.986,
+    "2.0": 1.0
+   }
+  },
+  "5": {
+   "mde": 0.28338614977220933,
+   "true_lrv": 5.115870837672928,
+   "power": {
+    "0.5": 0.408,
+    "1.0": 0.867,
+    "1.5": 0.993,
+    "2.0": 1.0
+   }
+  },
+  "20": {
+   "mde": 0.5619378096490658,
+   "true_lrv": 20.115870837672926,
+   "power": {
+    "0.5": 0.406,
+    "1.0": 0.876,
+    "1.5": 0.997,
+    "2.0": 1.0
+   }
+  }
+ },
+ "power_confirmation": {
+  "lrv_hat": 3.220379813161952,
+  "mde_hat": 0.22483938201495643,
+  "simulated_power": 0.867
+ },
+ "holm": {
+  "fwer_holm": 0.1225,
+  "fwer_unadjusted": 0.2895,
+  "power_both_true_rejected": 0.853,
+  "mc_se": 0.004873397172404482
+ },
+ "bootstrap_ci_coverage_h5": 0.876,
+ "acceptance": {
+  "size": false,
+  "power": true,
+  "holm": false
+ },
+ "wall_seconds": 47.15625555999986
+}

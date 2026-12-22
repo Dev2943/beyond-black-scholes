@@ -561,3 +561,39 @@ reproductions = [
 revision = 1
 history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
 notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 7.9e-06 at 5.641241, -5.8e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 5.622 (s.e. 0.021) is -0.92 s.e. from the lattice value and does not discriminate."
+
+[[benchmark]]
+id = "crps-gaussian-mu0-s1-y0"
+model = "scoring-rule"
+quantity = "crps"
+inputs = { distribution = "normal", mu = 0.0, sigma = 1.0, y = 0.0 }
+value = 0.23369497725510907
+status = "independently_reproduced"
+tolerance_abs = 1e-12
+tolerance_justification = "Closed form (sqrt(2) - 1)/sqrt(pi) at 50 digits and adaptive quadrature of the CRPS definition int (F(x) - 1{x >= y})^2 dx (scipy quad, 1e-14) agree to 1e-17; float64 evaluation of the closed form is accurate to a few ulps."
+sources = ["Gneiting & Raftery (2007), J. Am. Stat. Assoc. 102(477):359-378 (CRPS definition); Gaussian closed form as in Gneiting, Raftery, Westveld & Goldman (2005), Mon. Weather Rev. 133:1098-1118. Formula used as standard; the papers were not obtained in this project."]
+reproductions = [
+  { method = "closed form, mpmath 50 digits", value = 0.23369497725510907, date = "2026-12-22" },
+  { method = "quadrature of the CRPS integral definition, scipy quad", value = 0.23369497725510907, date = "2026-12-22" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-22", change = "created (Phase 2V)", reason = "reference value for amopt.validation.metrics.crps_gaussian and crps_sample" }]
+notes = "Metric reference (not a pricing benchmark). Phase 2V-C."
+
+[[benchmark]]
+id = "crps-gaussian-mu0-s2-y1.5"
+model = "scoring-rule"
+quantity = "crps"
+inputs = { distribution = "normal", mu = 0.0, sigma = 2.0, y = 1.5 }
+value = 0.8962885043931004
+status = "independently_reproduced"
+tolerance_abs = 1e-12
+tolerance_justification = "Closed form at 50 digits (0.89628850439310044785) and quadrature of the integral definition agree to 1e-16."
+sources = ["As crps-gaussian-mu0-s1-y0."]
+reproductions = [
+  { method = "closed form, mpmath 50 digits", value = 0.8962885043931004, date = "2026-12-22" },
+  { method = "quadrature of the CRPS integral definition, scipy quad", value = 0.8962885043931004, date = "2026-12-22" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-22", change = "created (Phase 2V)", reason = "off-centre, non-unit-scale reference for crps_gaussian" }]
+notes = "Metric reference (not a pricing benchmark). Phase 2V-C."

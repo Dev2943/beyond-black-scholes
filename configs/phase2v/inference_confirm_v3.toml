@@ -1,0 +1,31 @@
+# Phase 2V-D, v3 confirmation (fixed BEFORE the v2 selection is run). v1's full design and
+# acceptance, a fresh seed, and the policy chosen by inference_policy_v2.toml. The policy keys
+# below are filled in from the v2 selection by a separate commit, BEFORE the v3 run; nothing else
+# in this file may change after this commit.
+version = 3
+output_tag = "inference_confirm_v3"
+seed = 3003
+dates = 500
+horizons = [1, 5, 20]
+chain_size = [20, 200]
+sigma_common = 1.0
+sigma_idio = 3.0
+size_reps = 2000
+bootstrap_size_reps = 400
+bootstrap_reps = 399
+alpha = 0.05
+power_multiples = [0.5, 1.0, 1.5, 2.0]
+power_reps = 1000
+holm_tests = 4
+holm_reps = 2000
+coverage_reps = 1000
+# acceptance identical to v1 (size in [0.03, 0.075] for h in {1, 5}; power at MDE in
+# [0.70, 0.90]; Holm FWER <= 0.05 + 2 s.e.); additionally reported: CI coverage (target 0.95).
+# POLICY (filled from v2, docs/phase2v/data/inference_policy_v2.txt).
+# NOTE: commits 9727919 and d2b040c both said this fill had been made; it had not (an editing
+# script aborted before writing). Both runs therefore used the v1 policy on seed 3003; their
+# identical output is kept, relabelled, as docs/phase2v/data/inference_v1policy_seed3003.*
+# (an out-of-sample replication of the v1 failure). The fill below is the real one.
+dm_kernel = "rectangular"   # truncated kernel at lag h - 1 (Bartlett fallback if not positive)
+block_multiple = 3          # bootstrap block = max(3h, 5)
+block_min = 5

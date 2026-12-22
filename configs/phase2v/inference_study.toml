@@ -1,0 +1,31 @@
+# Phase 2V-D: size and power of the inference procedures on simulated option panels.
+# PREDEFINED before the study is run. SYNTHETIC: says nothing about any market.
+version = 1
+seed = 20261222
+dates = 500                       # T, development-period length
+horizons = [1, 5, 20]             # overlapping h-day targets
+chain_size = [20, 200]            # contracts per date, uniform integer range (changing sizes)
+sigma_common = 1.0                # date-level common factor (shared by every contract)
+sigma_idio = 3.0                  # contract-level noise
+size_reps = 2000                  # simulations per H0 cell
+bootstrap_size_reps = 400         # simulations for the bootstrap test (each with bootstrap_reps)
+bootstrap_reps = 399
+alpha = 0.05
+# Panel model: d_{t,i} = delta + f_t + e_{t,i}, f_t = sigma_common * sum_{k<h} u_{t-k} / sqrt(h),
+# u iid N(0,1) (overlap of h-day windows), e iid N(0, sigma_idio^2); N_t ~ U{chain_size}.
+# Tests compared under H0 (delta = 0):
+#   naive_contract_t : t-test treating every (t, i) as independent  (expected to over-reject)
+#   date_iid_t       : t-test on date-level means, no HAC            (over-rejects when h > 1)
+#   dm_hac           : DM, date-level, Newey-West lag = default_lag(T, h) >= h - 1, HLN + t_{T-1}
+#   block_bootstrap  : centred circular block bootstrap of the date-level mean, block = max(h, 5)
+# Acceptance (fixed now): dm_hac and block_bootstrap size within [0.03, 0.075] for h in {1, 5}.
+# h = 20 with T = 500 (25 non-overlapping windows) is REPORTED, not accepted: HAC tests are known
+# to be size-distorted with so few effective observations; the result decides how long the
+# empirical sample must be.
+power_multiples = [0.5, 1.0, 1.5, 2.0]   # delta / MDE(alpha, power 0.8) using the true LRV
+power_reps = 1000
+# Power acceptance: at delta = MDE, dm_hac power within [0.70, 0.90] for h in {1, 5}.
+holm_tests = 4                    # correlated hypotheses sharing half their common factor
+holm_reps = 2000
+# Holm acceptance: FWER <= 0.05 + 2 MC s.e. under the global null.
+coverage_reps = 1000              # 95% block-bootstrap CI of the mean, h = 5

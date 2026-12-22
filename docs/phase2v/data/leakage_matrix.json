@@ -1,0 +1,228 @@
+{
+ "rows": {
+  "clean": {
+   "designated": [],
+   "fired": [],
+   "detected": 0,
+   "active": 0,
+   "runs": 24,
+   "ok": true
+  },
+  "future_closes": {
+   "designated": [
+    "L1",
+    "L2"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L5",
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "early_revision": {
+   "designated": [
+    "L5"
+   ],
+   "fired": [
+    "L5"
+   ],
+   "detected": 2,
+   "active": 2,
+   "runs": 24,
+   "ok": true
+  },
+  "same_day_open_interest": {
+   "designated": [
+    "L3"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L3",
+    "L5"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "forecast_dividend": {
+   "designated": [
+    "L4"
+   ],
+   "fired": [
+    "L4"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "unannounced_dividend": {
+   "designated": [
+    "L4"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L4",
+    "L5"
+   ],
+   "detected": 16,
+   "active": 16,
+   "runs": 24,
+   "ok": true
+  },
+  "early_split_adjustment": {
+   "designated": [
+    "L5"
+   ],
+   "fired": [
+    "L5"
+   ],
+   "detected": 4,
+   "active": 4,
+   "runs": 24,
+   "ok": true
+  },
+  "unannounced_split": {
+   "designated": [
+    "L5"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L5"
+   ],
+   "detected": 22,
+   "active": 22,
+   "runs": 24,
+   "ok": true
+  },
+  "full_sample_scaler": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "scaler_on_published_evaluation_data": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "calibration_on_evaluation_period": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "misdeclared_fit": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "target_in_features": {
+   "designated": [
+    "L7"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L5",
+    "L7"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "renamed_target_copy": {
+   "designated": [
+    "L7"
+   ],
+   "fired": [
+    "L1",
+    "L2",
+    "L5",
+    "L7"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "calibration_without_embargo": {
+   "designated": [
+    "L8"
+   ],
+   "fired": [
+    "L6",
+    "L8"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "vendor_iv_feature": {
+   "designated": [
+    "L9"
+   ],
+   "fired": [
+    "L9"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "vendor_iv_diagnostic_without_flag": {
+   "designated": [
+    "L9"
+   ],
+   "fired": [
+    "L9"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  }
+ },
+ "missed": [],
+ "false_alarms": [],
+ "label": "SYNTHETIC point-in-time data"
+}

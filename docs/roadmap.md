@@ -37,8 +37,8 @@ P10 → P11 (Lab export) ; any → P12 (report)
 | **1B** | Robust IV: three solvers, statuses, identifiability, bid/ask; Merton benchmark script | 1A | 0 false successes; old bug reproduced and fixed | done; audit corrections in Phase 1C patch |
 | **1C** | CRR lattice (European + American), contract-level `Pricer` protocol, Z1–Z5 registered; audit patch for 1A/1B | 1A/1B approved | `docs/phase1c/verification-report.md` | done (conditionally approved; Step 1 corrections in Phase 1D) |
 | **1D** | Leisen-Reimer; American FD PDE (θ-scheme, Rannacher, LCP by policy iteration with a checked M-matrix); discrete cash dividends (ADR-0014, FD only); CRR audit corrections. BAW still blocked on its source (B-11) | B-2 (working paper + implementation), B-3 (by policy iteration), B-4, B-5 resolved | PDE, LR and QuantLib FD agree within 1.9e-7; American put benchmark promoted (revision 3) | done (approved, merged in PR #3) (`docs/phase1d/verification-report.md`) |
-| **2** | Numerical validation: unified harness (BSM, CRR, LR, PDE, BAW), convergence studies on 176 predefined synthetic cases, PDE time grids (uniform / graded / Forsyth–Vetzal adaptive), boundary validation against an independent integral equation, dividend-jump interpolation choice (PCHIP), seeded synthetic generator, regression baselines; BAW verified and implemented; LS Table 1 verified | 1C–1D | all failing cases listed, none hidden; independence enforced | **done, awaiting review** (`docs/phase2/verification-report.md`) |
-| 2V | Validation harness: walk-forward splits, leakage suite L1–L9, HAC Diebold-Mariano, block bootstrap, Holm, power, holdout lock (Part 5 Phase 3) | 2 (synthetic data) | injected leaks caught; nominal size on simulated tests | planned (moved earlier, per D14) |
+| **2** | Numerical validation: unified harness (BSM, CRR, LR, PDE, BAW), convergence studies on 176 predefined synthetic cases, PDE time grids (uniform / graded / Forsyth–Vetzal adaptive), boundary validation against an independent integral equation, dividend-jump interpolation choice (PCHIP), seeded synthetic generator, regression baselines; BAW verified and implemented; LS Table 1 verified | 1C–1D | all failing cases listed, none hidden; independence enforced | done (conditionally approved; corrective patch in PR #4) (`docs/phase2/verification-report.md`) |
+| **2V** | Research validation framework: five-timestamp PIT store; walk-forward splits (expanding/rolling, purge, embargo, nested, locked holdout); L1–L9 leakage suite with 13 injected leaks; metrics with separated evaluation tracks and price provenance; date-level DM-HAC, date-block bootstrap, Holm, MDE/power with size/power validation; pre-registration, hash-chained registry, single-use holdout lock | 2 (synthetic data) | every active injected leak caught; nominal size at h ≤ 5 | **done, awaiting review** (`docs/phase2v/verification-report.md`) |
 | 4 | Market data: point-in-time store with five timestamps (event, published, ingested, revised, effective), quality filters, carry, corporate actions, licence controls | 2V; data access for real vendors | synthetic and forward-collected data first; vendor adapters wait for gate G1 | partly built (two clocks); blocked on B-7 for vendor data |
 | 5 | Surfaces: de-Americanisation as hypothesis H-ARCH-1, SVI/SSVI with Gatheral-Jacquier constraints, projection, SPX/XSP European control | 2, 4 (or synthetic) | zero violations after projection; synthetic recovery within noise | planned |
 | 6 | Dynamic models, European first: Heston, Merton (pricer), Bates; local vol; the American version under each; H-DYN dispersion study | 2; Andersen / COS sources read | per-model Monte Carlo agreement; postpone Bates if Heston and Merton fail | planned |
@@ -55,3 +55,30 @@ P10 → P11 (Lab export) ; any → P12 (report)
   claim. Until then they run on synthetic markets and are labelled as such.
 - **No historical options data is fabricated, and no empirical forecasting performance is
   claimed.**
+
+## Explicit requirement: European–American comparative research (added after Phase 2 review)
+
+The final project must forecast **both European and American option prices and compare their
+performance**. This is a requirement of Phases 7 (forecast benchmarks), 8 (Architecture G),
+10 (locked-holdout evaluation) and 12 (report and presentation). The comparison must include:
+
+- actual market price against predicted price, for each exercise style;
+- European against American exercise, with identical volatility inputs where the comparison
+  is about exercise (handover Part 4: "European control");
+- early-exercise premiums (model-implied; never presented as observed);
+- forecast accuracy by horizon (1, 5, 20 days), by moneyness and by maturity;
+- dividend effects (announced dividends only, unless a registered experiment enables forecasts);
+- predictive uncertainty (coverage, sharpness, CRPS);
+- performance against simple and established benchmarks (frozen IV, sticky strike, sticky
+  delta, sticky moneyness, historical simulation).
+
+**Provenance rule**:
+- Genuine observed market prices (`observed_market`) are always distinguished from synthetic
+  European or American counterfactual prices (`synthetic_counterfactual`), for example a
+  European model price for a listed American contract.
+- The evaluation framework refuses to pool them (`metrics.combine`), and registrations record
+  the provenance.
+
+Phase 2V provides the structure for this (exercise style and provenance on every result, plus
+evaluation tracks). No forecasting model is implemented before its phase is approved. Data
+needs for the comparison are in `docs/phase2v/data-requirements.md`.

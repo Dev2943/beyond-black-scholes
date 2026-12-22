@@ -1,0 +1,14 @@
+# v1 policy (Bartlett lag max(h-1, auto), block max(h,5)) on the fresh seed 3003. Run twice by
+# mistake as "v3" before the policy fill took effect (identical outputs: deterministic); kept as
+# an out-of-sample replication of the v1 failure. See configs/phase2v/inference_confirm_v3.toml.
+size h= 1: naive_contract_t 0.600, date_iid_t 0.058, dm_hac 0.066, block_bootstrap 0.058  (MC s.e. 0.005 / boot 0.011)
+size h= 5: naive_contract_t 0.793, date_iid_t 0.360, dm_hac 0.089, block_bootstrap 0.085  (MC s.e. 0.005 / boot 0.011)
+size h=20: naive_contract_t 0.906, date_iid_t 0.671, dm_hac 0.114, block_bootstrap 0.117  (MC s.e. 0.005 / boot 0.011)
+size acceptance (dm_hac, block_bootstrap in [0.03, 0.075], h in 1,5): FAIL
+power h= 1: MDE 0.1324 (true LRV 1.116); power at 0.5x 0.283, 1.0x 0.811, 1.5x 0.982, 2.0x 1.000
+power h= 5: MDE 0.2834 (true LRV 5.116); power at 0.5x 0.381, 1.0x 0.879, 1.5x 0.996, 2.0x 1.000
+power h=20: MDE 0.5619 (true LRV 20.116); power at 0.5x 0.410, 1.0x 0.880, 1.5x 0.997, 2.0x 1.000
+power acceptance (dm_hac at delta = MDE in [0.70, 0.90], h in 1,5): PASS
+simulated-power confirmation (h=5, one development series): estimated LRV 3.288, MDE 0.2272, block-bootstrap power at MDE 0.852
+Holm (4 correlated tests, h=5): FWER 0.120 (unadjusted 0.293); both true effects rejected 0.823; acceptance FAIL
+block-bootstrap 95% CI coverage (h=5): 0.886

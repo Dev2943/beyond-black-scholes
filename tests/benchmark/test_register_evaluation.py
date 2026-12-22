@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 
 import mpmath as mp
+import numpy as np
 import pytest
 
 from amopt.validation.benchmarks import Benchmark, load_register
@@ -167,3 +168,25 @@ def test_reproduced_bermudan_references_hold(b: Benchmark) -> None:
     assert b.value is not None
     assert b.tolerance_abs is not None
     assert math.isclose(est, b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+SCORING = [b for b in REG if b.status == "independently_reproduced" and b.model == "scoring-rule"]
+
+
+@pytest.mark.parametrize("b", SCORING, ids=[b.id for b in SCORING])
+def test_reproduced_scoring_rule_references_hold(b: Benchmark) -> None:
+    """Phase 2V metric references: closed-form CRPS, and the sample (fair) estimator from a
+    large deterministic quantile sample of the same normal distribution."""
+    from scipy.stats import norm
+
+    from amopt.validation.metrics import crps_gaussian, crps_sample
+
+    i = b.inputs
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    got = float(crps_gaussian(i["mu"], i["sigma"], i["y"]))
+    assert math.isclose(got, b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+    m = 20000
+    sample = norm.ppf((np.arange(m) + 0.5) / m, loc=i["mu"], scale=i["sigma"])
+    est = float(crps_sample(sample[None, :], [i["y"]], fair=True)[0])
+    assert abs(est - b.value) < 1e-4  # quantile-grid discretisation of the sample estimator

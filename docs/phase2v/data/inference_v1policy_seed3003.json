@@ -1,0 +1,104 @@
+{
+ "config_sha256": "2a1b30de206c21367cb07ffdbf4dd3c2c609c921dd2700acb76e3a89ad8d226f",
+ "label": "SYNTHETIC simulation; no market data",
+ "size": {
+  "1": {
+   "rates": {
+    "naive_contract_t": 0.5995,
+    "date_iid_t": 0.058,
+    "dm_hac": 0.066,
+    "block_bootstrap": 0.0575
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  },
+  "5": {
+   "rates": {
+    "naive_contract_t": 0.7935,
+    "date_iid_t": 0.36,
+    "dm_hac": 0.0895,
+    "block_bootstrap": 0.085
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  },
+  "20": {
+   "rates": {
+    "naive_contract_t": 0.9065,
+    "date_iid_t": 0.671,
+    "dm_hac": 0.114,
+    "block_bootstrap": 0.1175
+   },
+   "mc_se": {
+    "naive_contract_t": 0.004873397172404482,
+    "date_iid_t": 0.004873397172404482,
+    "dm_hac": 0.004873397172404482,
+    "block_bootstrap": 0.010897247358851683
+   }
+  }
+ },
+ "power": {
+  "1": {
+   "mde": 0.1323505648190606,
+   "true_lrv": 1.1158708376729274,
+   "power": {
+    "0.5": 0.283,
+    "1.0": 0.811,
+    "1.5": 0.982,
+    "2.0": 1.0
+   }
+  },
+  "5": {
+   "mde": 0.28338614977220933,
+   "true_lrv": 5.115870837672928,
+   "power": {
+    "0.5": 0.381,
+    "1.0": 0.879,
+    "1.5": 0.996,
+    "2.0": 1.0
+   }
+  },
+  "20": {
+   "mde": 0.5619378096490658,
+   "true_lrv": 20.115870837672926,
+   "power": {
+    "0.5": 0.41,
+    "1.0": 0.88,
+    "1.5": 0.997,
+    "2.0": 1.0
+   }
+  }
+ },
+ "power_confirmation": {
+  "lrv_hat": 3.288048803316998,
+  "mde_hat": 0.22718934666002963,
+  "simulated_power": 0.852
+ },
+ "holm": {
+  "fwer_holm": 0.1205,
+  "fwer_unadjusted": 0.293,
+  "power_both_true_rejected": 0.823,
+  "mc_se": 0.004873397172404482
+ },
+ "bootstrap_ci_coverage_h5": 0.886,
+ "acceptance": {
+  "size": false,
+  "power": true,
+  "holm": false
+ },
+ "wall_seconds": 48.020711119,
+ "policy": {
+  "kernel": "bartlett",
+  "lag_multiple": 0,
+  "block_multiple": 1,
+  "block_min": 5
+ }
+}

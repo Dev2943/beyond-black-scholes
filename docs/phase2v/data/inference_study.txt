@@ -1,0 +1,11 @@
+size h= 1: naive_contract_t 0.603, date_iid_t 0.052, dm_hac 0.053, block_bootstrap 0.048  (MC s.e. 0.005 / boot 0.011)
+size h= 5: naive_contract_t 0.801, date_iid_t 0.370, dm_hac 0.091, block_bootstrap 0.100  (MC s.e. 0.005 / boot 0.011)
+size h=20: naive_contract_t 0.902, date_iid_t 0.664, dm_hac 0.118, block_bootstrap 0.145  (MC s.e. 0.005 / boot 0.011)
+size acceptance (dm_hac, block_bootstrap in [0.03, 0.075], h in 1,5): FAIL
+power h= 1: MDE 0.1324 (true LRV 1.116); power at 0.5x 0.313, 1.0x 0.783, 1.5x 0.986, 2.0x 1.000
+power h= 5: MDE 0.2834 (true LRV 5.116); power at 0.5x 0.408, 1.0x 0.867, 1.5x 0.993, 2.0x 1.000
+power h=20: MDE 0.5619 (true LRV 20.116); power at 0.5x 0.406, 1.0x 0.876, 1.5x 0.997, 2.0x 1.000
+power acceptance (dm_hac at delta = MDE in [0.70, 0.90], h in 1,5): PASS
+simulated-power confirmation (h=5, one development series): estimated LRV 3.220, MDE 0.2248, block-bootstrap power at MDE 0.867
+Holm (4 correlated tests, h=5): FWER 0.122 (unadjusted 0.289); both true effects rejected 0.853; acceptance FAIL
+block-bootstrap 95% CI coverage (h=5): 0.876
