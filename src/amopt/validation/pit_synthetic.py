@@ -275,10 +275,15 @@ class TradingPipeline:
             return sorted(recs, key=lambda r: r.event_ts)
         if self.leak == "early_revision" and kind == "underlying_close":
             base = view.records(kind)
+            # corrections whose original was published by t but whose REVISION was not yet
+            # (once revised_ts <= t the view already shows them legitimately; adding them again
+            # would duplicate a record, which is corruption, not leakage: Phase 2V v1 finding)
             fix = [
                 r
                 for r in store.all()
-                if r.kind == kind and r.supersedes_id is not None and r.published_ts <= t
+                if r.kind == kind
+                and r.supersedes_id is not None
+                and r.published_ts <= t < r.available_ts
             ]
             gone = {r.supersedes_id for r in fix}
             view.accessed.extend(r.record_id for r in fix)
