@@ -327,6 +327,11 @@ class SolveStats:
     not_converged_steps: int = 0
     #: Per applied dividend (in tau order): interior nodes exercised just before the ex-date.
     dividend_exercise_nodes: list[int] = field(default_factory=list)
+    #: Per applied dividend: (t_d, nodal critical spot, sub-grid estimate, uncertainty) of the
+    #: cum-dividend exercise boundary (call: lowest exercised node; put: highest). Phase 2D.
+    dividend_exercise_boundary: list[tuple[float, float, float, float]] = field(
+        default_factory=list
+    )
     #: Steps whose LCP stopped on the stationary-iterate rule rather than an unchanged policy.
     stationary_stops: int = 0
     #: Max over steps of the scaled LCP measures (acceptance needs all <= 1; see solve()).
@@ -481,6 +486,28 @@ def _apply_dividend(
     return out
 
 
+def _subgrid_end(si: FloatArray, gap: FloatArray, e: int, d: int) -> tuple[float, float]:
+    """Free boundary between exercised node e and its continuation neighbour e + d (d = +-1).
+
+    Smooth pasting makes V - g ~ (Gamma/2)(S - S*)^2 near S*, so sqrt(V - g) is close to linear:
+    the line through the next two continuation nodes is extrapolated to zero. A second estimate
+    uses V - g itself (linear, biased toward the far node). The result is restricted to the raw
+    bracket [S_e, S_{e+d}]; the uncertainty is the gap between the two estimates, capped at the
+    bracket width. Returns (nan, bracket width) if the neighbours do not allow an estimate."""
+    c1, c2 = e + d, e + 2 * d
+    lo_b, hi_b = sorted((float(si[e]), float(si[c1]))) if 0 <= c1 < si.size else (math.nan,) * 2
+    width = hi_b - lo_b
+    if not (0 <= c2 < si.size) or not (gap[c1] > 0.0 and gap[c2] > gap[c1]):
+        return math.nan, width
+    s1, s2 = float(si[c1]), float(si[c2])
+    y1, y2 = math.sqrt(float(gap[c1])), math.sqrt(float(gap[c2]))
+    est_sqrt = s1 - y1 * (s2 - s1) / (y2 - y1)
+    est_lin = s1 - float(gap[c1]) * (s2 - s1) / float(gap[c2] - gap[c1])
+    est = min(max(est_sqrt, lo_b), hi_b)
+    unc = min(abs(est_sqrt - est_lin), width)
+    return est, unc
+
+
 def _exercised_at_jump(V_post: FloatArray, x: FloatArray, K: float, is_call: bool) -> int:
     """Interior nodes where the cum-dividend obstacle binds strictly (exercise at t_d-)."""
     g = _payoff(x, K, is_call)[1:-1]
@@ -567,7 +594,8 @@ def solve(
     del n_steps
     rec: dict[str, list[float]] | None = None
     if want_boundary and american:
-        rec = {key: [] for key in ("lo", "hi", "crit", "n_ex", "n_tie", "segs", "kind", "t")}
+        rec = {key: [] for key in ("lo", "hi", "crit", "n_ex", "n_tie", "segs", "kind", "t",
+                                   "lo_i", "hi_i", "lo_u", "hi_u")}  # fmt: skip
     if not adaptive:
         taus = np.cumsum([kk for kk, _ in steps])
         for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
@@ -697,9 +725,15 @@ def solve(
                 runs = _runs(exer)
                 si = s[1:-1]
                 lo_v = hi_v = crit_v = math.nan
+                lo_i = hi_i = lo_u = hi_u = math.nan
                 kind_v = 0.0
                 if runs:
                     lo_v, hi_v = float(si[runs[0][0]]), float(si[runs[-1][1]])
+                    gap_ = xi - c
+                    if runs[0][0] > 0:  # a continuation region below the exercise run
+                        lo_i, lo_u = _subgrid_end(si, gap_, runs[0][0], -1)
+                    if runs[-1][1] < ni - 1:  # a continuation region above it
+                        hi_i, hi_u = _subgrid_end(si, gap_, runs[-1][1], +1)
                     crit_v = lo_v if is_call else hi_v
                     if len(runs) > 1:
                         kind = RegionKind.MULTIPLE_SEGMENTS
@@ -713,7 +747,8 @@ def solve(
                 for key, val in (("t", T - tau_new), ("n_ex", float(exer.sum())),
                                  ("n_tie", float(tie.sum())), ("segs", float(len(runs))),
                                  ("lo", lo_v), ("hi", hi_v), ("crit", crit_v),
-                                 ("kind", kind_v)):  # fmt: skip
+                                 ("kind", kind_v), ("lo_i", lo_i), ("hi_i", hi_i),
+                                 ("lo_u", lo_u), ("hi_u", hi_u)):  # fmt: skip
                     rec[key].append(val)
         V_old = V
         V = np.concatenate(([bc_lo], xi, [bc_hi]))
@@ -730,6 +765,18 @@ def solve(
             stats.jump_negative_nodes_material += int(np.sum(-bound > V))
             if american:
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
+                g_in = _payoff(x, K, is_call)[1:-1]
+                gap_j = V[1:-1] - g_in
+                exer_j = (g_in > 0.0) & (np.abs(gap_j) <= 64 * EPS * np.maximum(g_in, 1.0))
+                runs_j = _runs(exer_j)
+                si_j = s[1:-1]
+                if runs_j:
+                    e_ = runs_j[0][0] if is_call else runs_j[-1][1]
+                    d_ = -1 if is_call else +1
+                    est_j, unc_j = _subgrid_end(si_j, gap_j, e_, d_)
+                    stats.dividend_exercise_boundary.append(
+                        (T - tau_d, float(si_j[e_]), est_j, unc_j)
+                    )
         if not np.all(np.isfinite(xi)):
             return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
         if adaptive and tau < T * (1.0 - 1e-14):
@@ -909,6 +956,7 @@ class FDEngine:
                 "lcp_scaled_residual_max": sol.stats.lcp_scaled_residual_max,
                 "lcp_acceptance_failures": sol.stats.acceptance_failures,
                 "dividend_exercise_nodes": list(sol.stats.dividend_exercise_nodes),
+                "dividend_exercise_boundary": list(sol.stats.dividend_exercise_boundary),
             })  # fmt: skip
             if cfg.european_twin:
                 eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs,
@@ -1072,6 +1120,10 @@ def _to_boundary(raw: dict[str, FloatArray], is_call: bool, r: float, q: float) 
         region_kind=kind,
         bounded_interval_dates=int((kind == RegionKind.BOUNDED_INTERVAL).sum()),
         double_continuation_expected=double_continuation_expected(is_call, r, q),
+        exercise_lower_interp=raw["lo_i"],
+        exercise_upper_interp=raw["hi_i"],
+        interp_uncertainty_lower=raw["lo_u"],
+        interp_uncertainty_upper=raw["hi_u"],
     )
 
 
