@@ -141,6 +141,15 @@ class ExerciseBoundary:
     #: True when the parameters are in the region where the cited theory predicts a double
     #: continuation region (call: r < q < 0; put: q < r < 0).
     double_continuation_expected: bool
+    #: Sub-grid boundary estimates (FD engine only, Phase 2D; None for lattices): the free
+    #: boundary between the outermost exercised node and its continuation neighbour, by
+    #: extrapolating sqrt(V - g) linearly to zero (smooth pasting: V - g ~ Gamma/2 (S - S*)^2),
+    #: kept within two cells of the last exercised node, with a conservative uncertainty
+    #: |sqrt estimate - linear-in-(V - g) estimate|. The raw nodal values above are always kept.
+    exercise_lower_interp: FloatArray | None = None
+    exercise_upper_interp: FloatArray | None = None
+    interp_uncertainty_lower: FloatArray | None = None
+    interp_uncertainty_upper: FloatArray | None = None
 
 
 def lattice_domain_issue(S: float, T: float, sigma: float, n: int) -> str | None:

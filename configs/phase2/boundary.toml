@@ -1,0 +1,61 @@
+# Phase 2D: early-exercise boundary validation. PREDEFINED before the study is run.
+version = 2
+# Changelog
+#  v1 (predefined, committed d46c751): reference = PDE sub-grid boundary at m = 512.
+#  v2 (added AFTER the v1 run; v1 output kept as docs/phase2/data/boundary_v1.*): v1's reference
+#     shares its method with the PDE under test, so it is not independent. v2 adds, for put cases
+#     with r > 0, an independent reference: the early-exercise-premium integral equation
+#     (amopt.validation.boundary_ie) at n = 2000, uncertainty |B(2000) - B(1000)|. The coverage
+#     criterion for those cases becomes |PDE interp - IE| <= 2 (unc_PDE + unc_IE). Also in v2:
+#     the dividend-date sub-grid estimate uses the root of the unconstrained jump value (no smooth
+#     pasting at an ex-date); v1 used the smooth-pasting estimator there, which was biased.
+ie_n = 2000
+# Comparison times as fractions of T (nearest lattice / grid date is used; the time offset is
+# reported). Boundaries compared: CRR (n), LR (n odd), PDE nodal and PDE sub-grid, against a
+# reference PDE sub-grid boundary on a finer grid.
+time_fractions = [0.0, 0.25, 0.5, 0.75, 0.9]
+lattice_steps = 4000
+pde_m = 128                  # log step = |ln(K/S)|/m (or sigma sqrt(T)/m at the money), M = 10 m
+reference_m = 512
+time_grid = "graded"
+# Acceptance (reported, not gating): coverage of the sub-grid uncertainty, i.e. the fraction of
+# comparison points with |PDE interp - reference| <= 2 (unc + unc_ref + |ref(m=512) - ref(m=256)|).
+
+[[case]]
+name = "benchmark put"
+kind = "put_lower_tail"
+right = "put"
+S = 36.0
+K = 40.0
+T = 1.0
+r = 0.06
+q = 0.0
+sigma = 0.20
+
+[[case]]
+name = "double continuation call (r < q < 0)"
+kind = "bounded_interval"
+right = "call"
+S = 100.0
+K = 100.0
+T = 2.0
+r = -0.10
+q = -0.05
+sigma = 0.20
+# near expiry the exercise region tends to [K, K r/q] = [100, 200] (crr-math.md 3.6)
+
+[[case]]
+name = "American call, cash dividend 5 at t = 0.5 (q = 0)"
+kind = "dividend_event"
+right = "call"
+S = 100.0
+K = 100.0
+T = 1.0
+r = 0.05
+q = 0.0
+sigma = 0.25
+dividend_time = 0.5
+dividend_amount = 5.0
+# exact reference: the cum-dividend critical price S* solves S* - K = C_BSM(S* - D, K, T - t_d)
+# (after the last dividend with q = 0 the American call is European).
+pde_space_steps = [500, 1000, 2000, 4000]

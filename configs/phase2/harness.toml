@@ -1,0 +1,108 @@
+# Phase 2A/2B: unified numerical validation harness. PREDEFINED before the study is run.
+version = 1
+seed = 20261221
+
+# ------------------------------------------------------------------ case universe
+# Factorial grid; `sample_size` market points are drawn from it without replacement (seeded),
+# and every mandatory point (tables below) is added. Rights x exercises are crossed with every
+# market point.
+moneyness = [0.6, 0.8, 0.95, 1.0, 1.05, 1.25, 1.6]   # S / K, K = 100 (deep ITM and OTM both ways)
+maturity = [0.02, 0.25, 1.0, 3.0, 10.0]              # short to long
+volatility = [0.05, 0.2, 0.45, 0.9]                  # low to high regimes
+rate = [-0.03, 0.0, 0.03, 0.08]                      # negative, zero, positive
+dividend_yield = [0.0, 0.02, 0.06]
+sample_size = 40                                     # market points (x 4 contracts each)
+rights = ["call", "put"]
+exercises = ["european", "american"]
+greek_levels_from = 2           # Greeks (delta, gamma, theta) at ladder index >= 2
+memory_cases = 8                # tracemalloc peak on the first N cases (all levels)
+
+# ------------------------------------------------------------------ references
+# European, no cash dividend: mpmath closed form, 60 digits (amopt.validation.mpref).
+# European, cash dividends: model-A quadrature (amopt.validation.model_a_reference).
+# American call with q <= min(r, 0), no cash dividend: European identity (exact).
+# American otherwise, no cash dividend: TWO references,
+#   R_pde = FD graded, space = time = reference_fd_steps;
+#   R_lat = Leisen-Reimer first-order Richardson on reference_lr_steps;
+#   an engine is scored against the reference from the OTHER method family; reference
+#   uncertainty u_ref = |R_pde - R_lat|.
+# American with cash dividends: R_pde only -> scored as SELF-CONSISTENCY (flagged, not counted
+#   as validation).
+reference_fd_steps = 4000
+reference_lr_steps = [8001, 16001]
+
+# ------------------------------------------------------------------ mandatory market points
+[[mandatory]]   # Longstaff-Schwartz / register benchmark put (continuous exercise)
+S = 36.0
+K = 40.0
+T = 1.0
+r = 0.06
+q = 0.0
+sigma = 0.2
+[[mandatory]]   # double continuation (put: q < r < 0)
+S = 100.0
+K = 100.0
+T = 2.0
+r = -0.02
+q = -0.06
+sigma = 0.25
+[[mandatory]]   # discrete cash dividends (model A): FD only for American; European by quadrature
+S = 100.0
+K = 100.0
+T = 1.0
+r = 0.04
+q = 0.0
+sigma = 0.3
+cash_dividends = [[0.3, 2.0], [0.8, 2.0]]
+[[mandatory]]
+S = 100.0
+K = 90.0
+T = 0.5
+r = 0.03
+q = 0.0
+sigma = 0.2
+cash_dividends = [[0.25, 4.0]]
+
+# ------------------------------------------------------------------ engines and ladders
+# kind: exact | discretisation | approximation. Levels are refinement parameters.
+[engines.bsm]
+kind = "exact"
+levels = [0]
+[engines.crr]
+kind = "discretisation"
+levels = [100, 200, 400, 800, 1600]
+[engines.lr]
+kind = "discretisation"
+levels = [101, 201, 401, 801, 1601]
+[engines.fd_uniform]
+kind = "discretisation"
+levels = [100, 200, 400, 800, 1600]       # space steps = time steps
+[engines.fd_graded]
+kind = "discretisation"
+levels = [100, 200, 400, 800, 1600]
+[engines.baw]
+kind = "approximation"
+levels = [0]
+
+
+# ------------------------------------------------------------------ tolerances (scale-aware)
+# For a case with reference value V, strike K and reference uncertainty u_ref:
+#   tol = max(abs_target * K / 100, rel_target * V) + 2 u_ref
+# A finest-level result passes if |error| <= tol. Greek tolerances use the same form with
+# their own targets (theta per year). Targets are per engine kind; no per-case tuning.
+[tolerance.price]
+abs_target = 1e-3
+rel_target = 1e-4
+[tolerance.delta]
+abs_target = 1e-3
+rel_target = 1e-3
+[tolerance.gamma]
+abs_target = 1e-4
+rel_target = 1e-2
+[tolerance.theta]
+abs_target = 1e-2
+rel_target = 1e-3
+# Exact engines (BSM) are scored with a float64 conditioning-aware bound instead:
+#   tol = 64 eps * condition_scale (amopt.validation.mpref.MpGreeks.condition_scale)
+# Approximation engines (BAW) are NOT pass/fail: their error is reported as model
+#   approximation error, separately from discretisation errors.

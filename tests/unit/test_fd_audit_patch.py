@@ -353,8 +353,11 @@ def test_rounding_negative_price_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> N
 def test_negative_premium_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
     # rounding-level: the American solve lowered by 1e-14 below a zero-premium case
     _shift_values(monkeypatch, -1e-14, only_american=True)
+    # Pinned to the LCP path: since the Phase 2 patch this no-exercise call would otherwise be
+    # priced by the European identity (ADR-0018), and this test targets the LCP's guard.
     res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
-                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+                 space_steps=300, time_steps=300, european_twin=True,
+                 no_exercise_identity=False)  # fmt: skip
     assert res.status is PricingStatus.OK
     assert res.diagnostics["early_exercise_premium"] < 0.0
     assert res.diagnostics["early_exercise_premium_class"] == "negative_rounding"
@@ -362,8 +365,11 @@ def test_negative_premium_is_classified(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_material_negative_premium_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     _shift_values(monkeypatch, -1e-6, only_american=True)
+    # Pinned to the LCP path: since the Phase 2 patch this no-exercise call would otherwise be
+    # priced by the European identity (ADR-0018), and this test targets the LCP's guard.
     res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
-                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+                 space_steps=300, time_steps=300, european_twin=True,
+                 no_exercise_identity=False)  # fmt: skip
     assert res.status is PricingStatus.NUMERICAL_FAILURE
     assert "American below European" in res.diagnostics["reason"]
 
@@ -373,7 +379,7 @@ def test_dividend_jump_undershoot_is_recorded_not_clipped() -> None:
     region after a large ex-date close to expiry). Recorded as material; the price itself is
     unaffected and positive."""
     res = _price("put", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
-                 space_steps=150, time_steps=150)  # fmt: skip
+                 space_steps=150, time_steps=150, dividend_interpolation="cubic")  # fmt: skip
     d = res.diagnostics
     assert res.status is PricingStatus.OK
     assert d["dividend_jump_negative_nodes_material"] > 0
@@ -382,11 +388,23 @@ def test_dividend_jump_undershoot_is_recorded_not_clipped() -> None:
 
 
 def test_rounding_negative_grid_nodes_are_counted_separately() -> None:
-    """Measured: final grid minimum -1.6e-51 (rounding) for this deep-OTM call."""
+    """Measured with the cubic jump: final grid minimum -1.6e-51 (rounding) for this deep-OTM
+    call. (The pchip default produces no negative node here.)"""
     res = _price("call", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
-                 space_steps=150, time_steps=150)  # fmt: skip
+                 space_steps=150, time_steps=150, dividend_interpolation="cubic")  # fmt: skip
     d = res.diagnostics
     assert d["negative_grid_nodes"] == 0  # material
     assert d["negative_grid_nodes_rounding"] >= 1
     assert -d["rounding_bound"] <= d["min_grid_value"] < 0.0
     assert res.status is PricingStatus.OK
+
+
+def test_pchip_default_does_not_undershoot() -> None:
+    """Phase 2 decision (predefined study): the shape-preserving default has no undershoot in
+    the case where the cubic spline goes to -5.1e-5."""
+    res = _price("put", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
+                 space_steps=150, time_steps=150)  # fmt: skip
+    d = res.diagnostics
+    assert FDConfig().dividend_interpolation == "pchip"
+    assert d["dividend_jump_negative_nodes_material"] == 0
+    assert d["dividend_jump_min_value"] >= -d["rounding_bound"]

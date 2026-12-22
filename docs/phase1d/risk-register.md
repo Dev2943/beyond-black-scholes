@@ -12,8 +12,8 @@ This supersedes the status columns of docs/phase1c/03-risk-register.md.
 | B-5 | Discrete-dividend model choice | **Resolved**: ADR-0014 (model A, jump condition, FD only) | — |
 | B-7 | WRDS / OptionMetrics access | Open, **time-critical** (graduation Dec 2026) | Dev |
 | B-10 | American put benchmark promotion | **Resolved**: register revision 3, independently reproduced, 4.486674 ± 5e-6 | — |
-| B-11 | BAW approximation benchmark | **Still blocked**: the full text was not fetchable in this session (URL refused, no open copy found). Not implemented | Dev: attach the PDF to the chat, then verify the formulas and implement it as a labelled approximation |
-| B-12 | Longstaff & Schwartz (2001) Table 1 | **Partly resolved**: registered separately as the 50-date Bermudan benchmark, 4.478 ± 5e-4, reproduced by amopt CRR and LR lattices (4.47781). The transcription is not yet checked against the paper | Dev: attach the PDF |
+| B-11 | BAW approximation benchmark | **Resolved in Phase 2**: PDF supplied, formulas verified, implemented as a labelled approximation (docs/phase2/sources.md) | — |
+| B-12 | Longstaff & Schwartz (2001) Table 1 | **Resolved in Phase 2**: transcription verified against the paper; 20 rows registered (15 reproduced, 5 provisional: docs/phase2/sources.md S-3) | — |
 
 ## Risks and issues
 

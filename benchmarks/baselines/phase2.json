@@ -1,0 +1,1926 @@
+{
+ "chain": {
+  "exact_hash": "81be6a64808e5c08cc05671eaea4257fc473d9f06ce89176b19624e782208904",
+  "rounded_hash": "20f167e3ed2df5ad74736e9f1d2ea8e81f82e3de8053636c87e8e61fc75f77c8",
+  "spec": {
+   "expiries": [
+    0.5
+   ],
+   "fd_space_steps": 200,
+   "fd_time_steps": 200,
+   "lr_steps": [
+    201,
+    401
+   ],
+   "seed": 2026,
+   "strikes_rel": [
+    0.9,
+    1.0,
+    1.1
+   ]
+  }
+ },
+ "entries": {
+  "baw:atm-call-american": {
+   "greeks": {},
+   "id": "baw:atm-call-american",
+   "reference": {
+    "abs_error": 1.4210854715202004e-14,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.450583572185554,
+   "work": {}
+  },
+  "baw:atm-put-american": {
+   "greeks": {},
+   "id": "baw:atm-put-american",
+   "reference": {
+    "abs_error": 0.007317207284822658,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 6.090298173704296
+   },
+   "status": "OK",
+   "value": 6.097615380989119,
+   "work": {}
+  },
+  "baw:bench-call-american": {
+   "greeks": {},
+   "id": "baw:bench-call-american",
+   "reference": {
+    "abs_error": 5.329070518200751e-15,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.173726448226888,
+   "work": {}
+  },
+  "baw:bench-put-american": {
+   "greeks": {},
+   "id": "baw:bench-put-american",
+   "reference": {
+    "abs_error": 0.027039164971193408,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 4.486648370525853
+   },
+   "status": "OK",
+   "value": 4.45960920555466,
+   "work": {}
+  },
+  "baw:itm-put-q-call-american": {
+   "greeks": {},
+   "id": "baw:itm-put-q-call-american",
+   "reference": {
+    "abs_error": 0.0013797808519186994,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 2.557906573199573
+   },
+   "status": "OK",
+   "value": 2.559286354051492,
+   "work": {}
+  },
+  "baw:itm-put-q-put-american": {
+   "greeks": {},
+   "id": "baw:itm-put-q-put-american",
+   "reference": {
+    "abs_error": 0.02908493294326675,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 17.08167964806341
+   },
+   "status": "OK",
+   "value": 17.052594715120144,
+   "work": {}
+  },
+  "baw:otm-call-long-call-american": {
+   "greeks": {},
+   "id": "baw:otm-call-long-call-american",
+   "reference": {
+    "abs_error": 0.07671838120901242,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 12.007664909694068
+   },
+   "status": "OK",
+   "value": 12.08438329090308,
+   "work": {}
+  },
+  "baw:otm-call-long-put-american": {
+   "greeks": {},
+   "id": "baw:otm-call-long-put-american",
+   "reference": {
+    "abs_error": 0.055793448646728194,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 27.989280858790842
+   },
+   "status": "OK",
+   "value": 28.04507430743757,
+   "work": {}
+  },
+  "bsm:atm-call-european": {
+   "greeks": {},
+   "id": "bsm:atm-call-european",
+   "reference": {
+    "abs_error": 1.4210854715202004e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.450583572185554,
+   "work": {}
+  },
+  "bsm:atm-put-european": {
+   "greeks": {},
+   "id": "bsm:atm-put-european",
+   "reference": {
+    "abs_error": 1.3322676295501878e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 5.573526022256968
+   },
+   "status": "OK",
+   "value": 5.573526022256955,
+   "work": {}
+  },
+  "bsm:bench-call-european": {
+   "greeks": {},
+   "id": "bsm:bench-call-european",
+   "reference": {
+    "abs_error": 5.329070518200751e-15,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.173726448226888,
+   "work": {}
+  },
+  "bsm:bench-put-european": {
+   "greeks": {},
+   "id": "bsm:bench-put-european",
+   "reference": {
+    "abs_error": 4.884981308350689e-15,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 3.8443077915968416
+   },
+   "status": "OK",
+   "value": 3.8443077915968367,
+   "work": {}
+  },
+  "bsm:itm-put-q-call-european": {
+   "greeks": {},
+   "id": "bsm:itm-put-q-call-european",
+   "reference": {
+    "abs_error": 4.440892098500626e-15,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 2.557912823062426
+   },
+   "status": "OK",
+   "value": 2.5579128230624217,
+   "work": {}
+  },
+  "bsm:itm-put-q-put-european": {
+   "greeks": {},
+   "id": "bsm:itm-put-q-put-european",
+   "reference": {
+    "abs_error": 7.105427357601002e-15,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 16.91487091468941
+   },
+   "status": "OK",
+   "value": 16.914870914689402,
+   "work": {}
+  },
+  "bsm:neg-rate-dcr-call-european": {
+   "greeks": {},
+   "id": "bsm:neg-rate-dcr-call-european",
+   "reference": {
+    "abs_error": 2.1316282072803006e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.930245742936577,
+   "work": {}
+  },
+  "bsm:neg-rate-dcr-put-european": {
+   "greeks": {},
+   "id": "bsm:neg-rate-dcr-put-european",
+   "reference": {
+    "abs_error": 1.9539925233402755e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 11.261638004237854
+   },
+   "status": "OK",
+   "value": 11.261638004237835,
+   "work": {}
+  },
+  "bsm:otm-call-long-call-european": {
+   "greeks": {},
+   "id": "bsm:otm-call-long-call-european",
+   "reference": {
+    "abs_error": 2.1316282072803006e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 11.990860245122777
+   },
+   "status": "OK",
+   "value": 11.990860245122756,
+   "work": {}
+  },
+  "bsm:otm-call-long-put-european": {
+   "greeks": {},
+   "id": "bsm:otm-call-long-put-european",
+   "reference": {
+    "abs_error": 2.1316282072803006e-14,
+    "independent": false,
+    "method": "mpmath_closed_form",
+    "value": 26.37624808866161
+   },
+   "status": "OK",
+   "value": 26.37624808866159,
+   "work": {}
+  },
+  "crr:atm-call-american": {
+   "greeks": {
+    "delta": 0.6367509069555232,
+    "gamma": 0.01880175163753592,
+    "theta": -6.421790055240706
+   },
+   "id": "crr:atm-call-american",
+   "reference": {
+    "abs_error": 0.004997730899019004,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.44558584128655,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:atm-call-european": {
+   "greeks": {
+    "delta": 0.6367509069555232,
+    "gamma": 0.01880175163753592,
+    "theta": -6.421790055240706
+   },
+   "id": "crr:atm-call-european",
+   "reference": {
+    "abs_error": 0.004997730899019004,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.44558584128655,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:atm-put-american": {
+   "greeks": {
+    "delta": -0.41119661585392653,
+    "gamma": 0.02302410467915041,
+    "theta": -2.2436715659702955
+   },
+   "id": "crr:atm-put-american",
+   "reference": {
+    "abs_error": 0.0018922766662941015,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 6.090298173704296
+   },
+   "status": "OK",
+   "value": 6.088405897038002,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:atm-put-european": {
+   "greeks": {
+    "delta": -0.3632490930445088,
+    "gamma": 0.018801751637533226,
+    "theta": -1.66504836480037
+   },
+   "id": "crr:atm-put-european",
+   "reference": {
+    "abs_error": 0.004997730899139796,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 5.573526022256968
+   },
+   "status": "OK",
+   "value": 5.568528291357828,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:bench-call-american": {
+   "greeks": {
+    "delta": 0.4493410282367904,
+    "gamma": 0.0550158057398659,
+    "theta": -2.266021902290305
+   },
+   "id": "crr:bench-call-american",
+   "reference": {
+    "abs_error": 0.00048607786317056423,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1742125260900638,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:bench-call-european": {
+   "greeks": {
+    "delta": 0.4493410282367904,
+    "gamma": 0.0550158057398659,
+    "theta": -2.266021902290305
+   },
+   "id": "crr:bench-call-european",
+   "reference": {
+    "abs_error": 0.00048607786317056423,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1742125260900638,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:bench-put-american": {
+   "greeks": {
+    "delta": -0.6968693150803986,
+    "gamma": 0.08680042149423213,
+    "theta": -0.4747715497320115
+   },
+   "id": "crr:bench-put-american",
+   "reference": {
+    "abs_error": 0.00029261087092002924,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 4.486648370525853
+   },
+   "status": "OK",
+   "value": 4.486940981396773,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:bench-put-european": {
+   "greeks": {
+    "delta": -0.5506589717632201,
+    "gamma": 0.055015805739852326,
+    "theta": -0.005447952549886281
+   },
+   "id": "crr:bench-put-european",
+   "reference": {
+    "abs_error": 0.000486077863179446,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 3.8443077915968416
+   },
+   "status": "OK",
+   "value": 3.844793869460021,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:itm-put-q-call-american": {
+   "greeks": {
+    "delta": 0.25962010567370347,
+    "gamma": 0.017899663450902884,
+    "theta": -5.963881109046376
+   },
+   "id": "crr:itm-put-q-call-american",
+   "reference": {
+    "abs_error": 0.0022031525342844915,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 2.557906573199573
+   },
+   "status": "OK",
+   "value": 2.5601097257338576,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:itm-put-q-call-european": {
+   "greeks": {
+    "delta": 0.259612749437014,
+    "gamma": 0.01789829180184062,
+    "theta": -5.963429923108521
+   },
+   "id": "crr:itm-put-q-call-european",
+   "reference": {
+    "abs_error": 0.0021617991126774427,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.557912823062426
+   },
+   "status": "OK",
+   "value": 2.5600746221751036,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:itm-put-q-put-american": {
+   "greeks": {
+    "delta": -0.7430849367722402,
+    "gamma": 0.01879468315728166,
+    "theta": -4.966821297307433
+   },
+   "id": "crr:itm-put-q-put-american",
+   "reference": {
+    "abs_error": 0.0025700228963891902,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 17.08167964806341
+   },
+   "status": "OK",
+   "value": 17.0842496709598,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:itm-put-q-put-european": {
+   "greeks": {
+    "delta": -0.7304618358674195,
+    "gamma": 0.01789829180184616,
+    "theta": -4.691110071628657
+   },
+   "id": "crr:itm-put-q-put-european",
+   "reference": {
+    "abs_error": 0.002161799113270746,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 16.91487091468941
+   },
+   "status": "OK",
+   "value": 16.91703271380268,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:neg-rate-dcr-call-american": {
+   "greeks": {
+    "delta": 0.7399263067459818,
+    "gamma": 0.011747230342229523,
+    "theta": -7.028988599961394
+   },
+   "id": "crr:neg-rate-dcr-call-american",
+   "reference": {
+    "abs_error": 0.009725605959719275,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.92052013697688,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:neg-rate-dcr-call-european": {
+   "greeks": {
+    "delta": 0.7399263067459818,
+    "gamma": 0.011747230342229523,
+    "theta": -7.028988599961394
+   },
+   "id": "crr:neg-rate-dcr-call-european",
+   "reference": {
+    "abs_error": 0.009725605959719275,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.92052013697688,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:neg-rate-dcr-put-american": {
+   "greeks": {
+    "delta": -0.40502137542329686,
+    "gamma": 0.012474056109095412,
+    "theta": -2.511822382519213
+   },
+   "id": "crr:neg-rate-dcr-put-american",
+   "reference": {
+    "abs_error": 0.003726084289327858,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.674481532003565
+   },
+   "status": "OK",
+   "value": 11.670755447714237,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:neg-rate-dcr-put-european": {
+   "greeks": {
+    "delta": -0.3872323465102551,
+    "gamma": 0.01174723034222899,
+    "theta": -2.347449979086491
+   },
+   "id": "crr:neg-rate-dcr-put-european",
+   "reference": {
+    "abs_error": 0.009725605960108297,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.261638004237854
+   },
+   "status": "OK",
+   "value": 11.251912398277746,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:otm-call-long-call-american": {
+   "greeks": {
+    "delta": 0.4651223670898913,
+    "gamma": 0.008556671961643425,
+    "theta": -1.8442786430591696
+   },
+   "id": "crr:otm-call-long-call-american",
+   "reference": {
+    "abs_error": 0.011042820110008122,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 12.007664909694068
+   },
+   "status": "OK",
+   "value": 11.99662208958406,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:otm-call-long-call-european": {
+   "greeks": {
+    "delta": 0.4639542950043523,
+    "gamma": 0.008496158784872955,
+    "theta": -1.831572827350385
+   },
+   "id": "crr:otm-call-long-call-european",
+   "reference": {
+    "abs_error": 0.011073194705247147,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.990860245122777
+   },
+   "status": "OK",
+   "value": 11.97978705041753,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:otm-call-long-put-american": {
+   "greeks": {
+    "delta": -0.5410257295660224,
+    "gamma": 0.01058971470996352,
+    "theta": -1.1261226170671534
+   },
+   "id": "crr:otm-call-long-put-american",
+   "reference": {
+    "abs_error": 0.00555466848805608,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 27.989280858790842
+   },
+   "status": "OK",
+   "value": 27.983726190302786,
+   "work": {
+    "steps": 400
+   }
+  },
+  "crr:otm-call-long-put-european": {
+   "greeks": {
+    "delta": -0.4873940406062219,
+    "gamma": 0.00849615878487216,
+    "theta": -0.782524167627372
+   },
+   "id": "crr:otm-call-long-put-european",
+   "reference": {
+    "abs_error": 0.011073194705005562,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 26.37624808866161
+   },
+   "status": "OK",
+   "value": 26.365174893956606,
+   "work": {
+    "steps": 400
+   }
+  },
+  "fd_graded:atm-call-american": {
+   "greeks": {
+    "delta": 0.636851745933514,
+    "gamma": 0.018768943057924217,
+    "theta": -6.415667625203625
+   },
+   "id": "fd_graded:atm-call-american",
+   "reference": {
+    "abs_error": 0.0026575711995722173,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.447926000985996,
+   "work": {}
+  },
+  "fd_graded:atm-call-european": {
+   "greeks": {
+    "delta": 0.636851745933514,
+    "gamma": 0.018768943057924217,
+    "theta": -6.415667625203625
+   },
+   "id": "fd_graded:atm-call-european",
+   "reference": {
+    "abs_error": 0.0026575711995722173,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.447926000985996,
+   "work": {}
+  },
+  "fd_graded:atm-put-american": {
+   "greeks": {
+    "delta": -0.41108860488229937,
+    "gamma": 0.022997826306733696,
+    "theta": -2.2400617456019845
+   },
+   "id": "fd_graded:atm-put-american",
+   "reference": {
+    "abs_error": 0.003173785852042421,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 6.090372695107976
+   },
+   "status": "OK",
+   "value": 6.0871989092559335,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 311
+   }
+  },
+  "fd_graded:atm-put-european": {
+   "greeks": {
+    "delta": -0.3631687221731143,
+    "gamma": 0.018769041462481057,
+    "theta": -1.6594417143744877
+   },
+   "id": "fd_graded:atm-put-european",
+   "reference": {
+    "abs_error": 0.002736316565303376,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 5.573526022256968
+   },
+   "status": "OK",
+   "value": 5.570789705691665,
+   "work": {}
+  },
+  "fd_graded:bench-call-american": {
+   "greeks": {
+    "delta": 0.4495439886725097,
+    "gamma": 0.054976820463547835,
+    "theta": -2.2656484537231236
+   },
+   "id": "fd_graded:bench-call-american",
+   "reference": {
+    "abs_error": 0.000943981557568474,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1727824666693247,
+   "work": {}
+  },
+  "fd_graded:bench-call-european": {
+   "greeks": {
+    "delta": 0.4495439886725097,
+    "gamma": 0.054976820463547835,
+    "theta": -2.2656484537231236
+   },
+   "id": "fd_graded:bench-call-european",
+   "reference": {
+    "abs_error": 0.000943981557568474,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1727824666693247,
+   "work": {}
+  },
+  "fd_graded:bench-put-american": {
+   "greeks": {
+    "delta": -0.6968528515103102,
+    "gamma": 0.08664700560759894,
+    "theta": -0.4714549437068172
+   },
+   "id": "fd_graded:bench-put-american",
+   "reference": {
+    "abs_error": 0.001264985157541254,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 4.486669283190737
+   },
+   "status": "OK",
+   "value": 4.485404298033195,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 310
+   }
+  },
+  "fd_graded:bench-put-european": {
+   "greeks": {
+    "delta": -0.5504799948105812,
+    "gamma": 0.05497713770613387,
+    "theta": -0.005372414362270206
+   },
+   "id": "fd_graded:bench-put-european",
+   "reference": {
+    "abs_error": 0.0009851110860585877,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 3.8443077915968416
+   },
+   "status": "OK",
+   "value": 3.843322680510783,
+   "work": {}
+  },
+  "fd_graded:cash-div-call-american": {
+   "greeks": {
+    "delta": 0.5715844186315494,
+    "gamma": 0.013643806205774323,
+    "theta": -7.948043747312283
+   },
+   "id": "fd_graded:cash-div-call-american",
+   "reference": {
+    "abs_error": 0.003590456631785699,
+    "independent": false,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.954506822519434
+   },
+   "status": "OK",
+   "value": 11.950916365887648,
+   "work": {
+    "pi_iterations_max": 1,
+    "pi_iterations_total": 306
+   }
+  },
+  "fd_graded:cash-div-call-european": {
+   "greeks": {
+    "delta": 0.5593475207316791,
+    "gamma": 0.013392705005902618,
+    "theta": -7.795602550251246
+   },
+   "id": "fd_graded:cash-div-call-european",
+   "reference": {
+    "abs_error": 0.0037833600691250524,
+    "independent": true,
+    "method": "model_a_quadrature",
+    "value": 11.717068488321825
+   },
+   "status": "OK",
+   "value": 11.7132851282527,
+   "work": {}
+  },
+  "fd_graded:cash-div-put-american": {
+   "greeks": {
+    "delta": -0.4505671467358468,
+    "gamma": 0.013645443606762087,
+    "theta": -3.859672819297444
+   },
+   "id": "fd_graded:cash-div-put-american",
+   "reference": {
+    "abs_error": 0.004641560924993016,
+    "independent": false,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.96805689324688
+   },
+   "status": "OK",
+   "value": 11.963415332321887,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 320
+   }
+  },
+  "fd_graded:cash-div-put-european": {
+   "greeks": {
+    "delta": -0.4406977223732882,
+    "gamma": 0.013393292878441076,
+    "theta": -3.7960114592028305
+   },
+   "id": "fd_graded:cash-div-put-european",
+   "reference": {
+    "abs_error": 0.004017881221109576,
+    "independent": true,
+    "method": "model_a_quadrature",
+    "value": 11.709168993436405
+   },
+   "status": "OK",
+   "value": 11.705151112215296,
+   "work": {}
+  },
+  "fd_graded:itm-put-q-call-american": {
+   "greeks": {
+    "delta": 0.25965973306341383,
+    "gamma": 0.01788928684358164,
+    "theta": -5.96027728726245
+   },
+   "id": "fd_graded:itm-put-q-call-american",
+   "reference": {
+    "abs_error": 0.0017478849336876046,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 2.55794887525693
+   },
+   "status": "OK",
+   "value": 2.5562009903232426,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 312
+   }
+  },
+  "fd_graded:itm-put-q-call-european": {
+   "greeks": {
+    "delta": 0.2596520478741296,
+    "gamma": 0.017887864083708415,
+    "theta": -5.959809254627579
+   },
+   "id": "fd_graded:itm-put-q-call-european",
+   "reference": {
+    "abs_error": 0.00174836458174088,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.557912823062426
+   },
+   "status": "OK",
+   "value": 2.5561644584806853,
+   "work": {}
+  },
+  "fd_graded:itm-put-q-put-american": {
+   "greeks": {
+    "delta": -0.7430574741079337,
+    "gamma": 0.018786660019904814,
+    "theta": -4.964434439607146
+   },
+   "id": "fd_graded:itm-put-q-put-american",
+   "reference": {
+    "abs_error": 0.0021346167506344216,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 17.081732379858288
+   },
+   "status": "OK",
+   "value": 17.079597763107653,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 318
+   }
+  },
+  "fd_graded:itm-put-q-put-european": {
+   "greeks": {
+    "delta": -0.7304198830930242,
+    "gamma": 0.017887994885160668,
+    "theta": -4.687581540494534
+   },
+   "id": "fd_graded:itm-put-q-put-european",
+   "reference": {
+    "abs_error": 0.0017365520091487952,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 16.91487091468941
+   },
+   "status": "OK",
+   "value": 16.91313436268026,
+   "work": {}
+  },
+  "fd_graded:neg-rate-dcr-call-american": {
+   "greeks": {
+    "delta": 0.7403470581110437,
+    "gamma": 0.011733550911734615,
+    "theta": -7.026646682035675
+   },
+   "id": "fd_graded:neg-rate-dcr-call-american",
+   "reference": {
+    "abs_error": 0.0047556281249647725,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.925490114811634,
+   "work": {}
+  },
+  "fd_graded:neg-rate-dcr-call-european": {
+   "greeks": {
+    "delta": 0.7403470581110437,
+    "gamma": 0.011733550911734615,
+    "theta": -7.026646682035675
+   },
+   "id": "fd_graded:neg-rate-dcr-call-european",
+   "reference": {
+    "abs_error": 0.0047556281249647725,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.925490114811634,
+   "work": {}
+  },
+  "fd_graded:neg-rate-dcr-put-american": {
+   "greeks": {
+    "delta": -0.40491618213393243,
+    "gamma": 0.012462005488571683,
+    "theta": -2.5080716324143992
+   },
+   "id": "fd_graded:neg-rate-dcr-put-american",
+   "reference": {
+    "abs_error": 0.0060298621740741964,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 11.674621971623107
+   },
+   "status": "OK",
+   "value": 11.668592109449033,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 321
+   }
+  },
+  "fd_graded:neg-rate-dcr-put-european": {
+   "greeks": {
+    "delta": -0.3872207401672663,
+    "gamma": 0.011733889140715069,
+    "theta": -2.343101905104561
+   },
+   "id": "fd_graded:neg-rate-dcr-put-european",
+   "reference": {
+    "abs_error": 0.0050857465904758925,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.261638004237854
+   },
+   "status": "OK",
+   "value": 11.256552257647378,
+   "work": {}
+  },
+  "fd_graded:otm-call-long-call-american": {
+   "greeks": {
+    "delta": 0.4655048884460905,
+    "gamma": 0.008544094403361206,
+    "theta": -1.8412071072528846
+   },
+   "id": "fd_graded:otm-call-long-call-american",
+   "reference": {
+    "abs_error": 0.006740912500935892,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 12.007808215301766
+   },
+   "status": "OK",
+   "value": 12.00106730280083,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 308
+   }
+  },
+  "fd_graded:otm-call-long-call-european": {
+   "greeks": {
+    "delta": 0.46432066285945844,
+    "gamma": 0.008483014091022374,
+    "theta": -1.8283838988306655
+   },
+   "id": "fd_graded:otm-call-long-call-european",
+   "reference": {
+    "abs_error": 0.006798286354088745,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.990860245122777
+   },
+   "status": "OK",
+   "value": 11.984061958768688,
+   "work": {}
+  },
+  "fd_graded:otm-call-long-put-american": {
+   "greeks": {
+    "delta": -0.5407611223128939,
+    "gamma": 0.010582760650832372,
+    "theta": -1.1243171543711128
+   },
+   "id": "fd_graded:otm-call-long-put-american",
+   "reference": {
+    "abs_error": 0.007721766084227255,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 27.989442517400736
+   },
+   "status": "OK",
+   "value": 27.98172075131651,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 314
+   }
+  },
+  "fd_graded:otm-call-long-put-european": {
+   "greeks": {
+    "delta": -0.48706534146661945,
+    "gamma": 0.00848402105514259,
+    "theta": -0.7797613940141446
+   },
+   "id": "fd_graded:otm-call-long-put-european",
+   "reference": {
+    "abs_error": 0.0064359172137429255,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 26.37624808866161
+   },
+   "status": "OK",
+   "value": 26.36981217144787,
+   "work": {}
+  },
+  "fd_uniform:atm-call-american": {
+   "greeks": {
+    "delta": 0.6368514916736641,
+    "gamma": 0.018769063313793063,
+    "theta": -6.415659503540283
+   },
+   "id": "fd_uniform:atm-call-american",
+   "reference": {
+    "abs_error": 0.00267200441987292,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.447911567765695,
+   "work": {}
+  },
+  "fd_uniform:atm-call-european": {
+   "greeks": {
+    "delta": 0.6368514916736641,
+    "gamma": 0.018769063313793063,
+    "theta": -6.415659503540283
+   },
+   "id": "fd_uniform:atm-call-european",
+   "reference": {
+    "abs_error": 0.00267200441987292,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.447911567765695,
+   "work": {}
+  },
+  "fd_uniform:atm-put-american": {
+   "greeks": {
+    "delta": -0.41109069315808155,
+    "gamma": 0.02299873639459837,
+    "theta": -2.2395585725965006
+   },
+   "id": "fd_uniform:atm-put-american",
+   "reference": {
+    "abs_error": 0.0033701109852000144,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 6.090372695107976
+   },
+   "status": "OK",
+   "value": 6.087002584122776,
+   "work": {
+    "pi_iterations_max": 3,
+    "pi_iterations_total": 311
+   }
+  },
+  "fd_uniform:atm-put-european": {
+   "greeks": {
+    "delta": -0.36316897643291646,
+    "gamma": 0.01876916171834867,
+    "theta": -1.6594361982491534
+   },
+   "id": "fd_uniform:atm-put-european",
+   "reference": {
+    "abs_error": 0.0027494176972835405,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 5.573526022256968
+   },
+   "status": "OK",
+   "value": 5.5707766045596845,
+   "work": {}
+  },
+  "fd_uniform:bench-call-american": {
+   "greeks": {
+    "delta": 0.44954261095623305,
+    "gamma": 0.054976975454131244,
+    "theta": -2.2656449368496645
+   },
+   "id": "fd_uniform:bench-call-american",
+   "reference": {
+    "abs_error": 0.0009462286463968184,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1727802195804964,
+   "work": {}
+  },
+  "fd_uniform:bench-call-european": {
+   "greeks": {
+    "delta": 0.44954261095623305,
+    "gamma": 0.054976975454131244,
+    "theta": -2.2656449368496645
+   },
+   "id": "fd_uniform:bench-call-european",
+   "reference": {
+    "abs_error": 0.0009462286463968184,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1727802195804964,
+   "work": {}
+  },
+  "fd_uniform:bench-put-american": {
+   "greeks": {
+    "delta": -0.6968644286376527,
+    "gamma": 0.08664951802901423,
+    "theta": -0.4714779747283515
+   },
+   "id": "fd_uniform:bench-put-american",
+   "reference": {
+    "abs_error": 0.0013068894408130305,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 4.486669283190737
+   },
+   "status": "OK",
+   "value": 4.485362393749924,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 310
+   }
+  },
+  "fd_uniform:bench-put-european": {
+   "greeks": {
+    "delta": -0.5504813725269089,
+    "gamma": 0.05497729269670618,
+    "theta": -0.005370381923608392
+   },
+   "id": "fd_uniform:bench-put-european",
+   "reference": {
+    "abs_error": 0.0009865972709857118,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 3.8443077915968416
+   },
+   "status": "OK",
+   "value": 3.843321194325856,
+   "work": {}
+  },
+  "fd_uniform:cash-div-call-american": {
+   "greeks": {
+    "delta": 0.571582650787455,
+    "gamma": 0.013644018998709031,
+    "theta": -7.947988964573938
+   },
+   "id": "fd_uniform:cash-div-call-american",
+   "reference": {
+    "abs_error": 0.0036604768428230017,
+    "independent": false,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.954506822519434
+   },
+   "status": "OK",
+   "value": 11.950846345676611,
+   "work": {
+    "pi_iterations_max": 1,
+    "pi_iterations_total": 306
+   }
+  },
+  "fd_uniform:cash-div-call-european": {
+   "greeks": {
+    "delta": 0.559346255186746,
+    "gamma": 0.013392897743988405,
+    "theta": -7.79555109771124
+   },
+   "id": "fd_uniform:cash-div-call-european",
+   "reference": {
+    "abs_error": 0.003838277256171807,
+    "independent": true,
+    "method": "model_a_quadrature",
+    "value": 11.717068488321825
+   },
+   "status": "OK",
+   "value": 11.713230211065653,
+   "work": {}
+  },
+  "fd_uniform:cash-div-put-american": {
+   "greeks": {
+    "delta": -0.4505693620141536,
+    "gamma": 0.013645980370549694,
+    "theta": -3.8597838032838894
+   },
+   "id": "fd_uniform:cash-div-put-american",
+   "reference": {
+    "abs_error": 0.004968408908270661,
+    "independent": false,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.96805689324688
+   },
+   "status": "OK",
+   "value": 11.96308848433861,
+   "work": {
+    "pi_iterations_max": 3,
+    "pi_iterations_total": 324
+   }
+  },
+  "fd_uniform:cash-div-put-european": {
+   "greeks": {
+    "delta": -0.4406989881665513,
+    "gamma": 0.013393485682200841,
+    "theta": -3.795965849509031
+   },
+   "id": "fd_uniform:cash-div-put-european",
+   "reference": {
+    "abs_error": 0.004070206785639741,
+    "independent": true,
+    "method": "model_a_quadrature",
+    "value": 11.709168993436405
+   },
+   "status": "OK",
+   "value": 11.705098786650765,
+   "work": {}
+  },
+  "fd_uniform:itm-put-q-call-american": {
+   "greeks": {
+    "delta": 0.25965858190801894,
+    "gamma": 0.01788926959366936,
+    "theta": -5.960257607213748
+   },
+   "id": "fd_uniform:itm-put-q-call-american",
+   "reference": {
+    "abs_error": 0.001751271701059931,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 2.55794887525693
+   },
+   "status": "OK",
+   "value": 2.5561976035558702,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 310
+   }
+  },
+  "fd_uniform:itm-put-q-call-european": {
+   "greeks": {
+    "delta": 0.2596508967634647,
+    "gamma": 0.017887846823746546,
+    "theta": -5.959789532532511
+   },
+   "id": "fd_uniform:itm-put-q-call-european",
+   "reference": {
+    "abs_error": 0.0017517502933652729,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.557912823062426
+   },
+   "status": "OK",
+   "value": 2.556161072769061,
+   "work": {}
+  },
+  "fd_uniform:itm-put-q-put-american": {
+   "greeks": {
+    "delta": -0.7430624089794746,
+    "gamma": 0.01878689305963731,
+    "theta": -4.963748034114701
+   },
+   "id": "fd_uniform:itm-put-q-put-american",
+   "reference": {
+    "abs_error": 0.0022228476928987106,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 17.081732379858288
+   },
+   "status": "OK",
+   "value": 17.07950953216539,
+   "work": {
+    "pi_iterations_max": 4,
+    "pi_iterations_total": 322
+   }
+  },
+  "fd_uniform:itm-put-q-put-european": {
+   "greeks": {
+    "delta": -0.7304210347545979,
+    "gamma": 0.01788797762519722,
+    "theta": -4.687562120651023
+   },
+   "id": "fd_uniform:itm-put-q-put-european",
+   "reference": {
+    "abs_error": 0.00173986111021307,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 16.91487091468941
+   },
+   "status": "OK",
+   "value": 16.913131053579196,
+   "work": {}
+  },
+  "fd_uniform:neg-rate-dcr-call-american": {
+   "greeks": {
+    "delta": 0.7403469059790168,
+    "gamma": 0.011733616928997527,
+    "theta": -7.0266514350780795
+   },
+   "id": "fd_uniform:neg-rate-dcr-call-american",
+   "reference": {
+    "abs_error": 0.004768310233863815,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.925477432702735,
+   "work": {}
+  },
+  "fd_uniform:neg-rate-dcr-call-european": {
+   "greeks": {
+    "delta": 0.7403469059790168,
+    "gamma": 0.011733616928997527,
+    "theta": -7.0266514350780795
+   },
+   "id": "fd_uniform:neg-rate-dcr-call-european",
+   "reference": {
+    "abs_error": 0.004768310233863815,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.925477432702735,
+   "work": {}
+  },
+  "fd_uniform:neg-rate-dcr-put-american": {
+   "greeks": {
+    "delta": -0.40491761695043776,
+    "gamma": 0.012462523168613408,
+    "theta": -2.508247866259694
+   },
+   "id": "fd_uniform:neg-rate-dcr-put-american",
+   "reference": {
+    "abs_error": 0.006446021160332549,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 11.674621971623107
+   },
+   "status": "OK",
+   "value": 11.668175950462775,
+   "work": {
+    "pi_iterations_max": 3,
+    "pi_iterations_total": 320
+   }
+  },
+  "fd_uniform:neg-rate-dcr-put-european": {
+   "greeks": {
+    "delta": -0.38722098069991334,
+    "gamma": 0.011733955158004105,
+    "theta": -2.3430983136929484
+   },
+   "id": "fd_uniform:neg-rate-dcr-put-european",
+   "reference": {
+    "abs_error": 0.005106349282637979,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.261638004237854
+   },
+   "status": "OK",
+   "value": 11.256531654955216,
+   "work": {}
+  },
+  "fd_uniform:otm-call-long-call-american": {
+   "greeks": {
+    "delta": 0.46550367786954033,
+    "gamma": 0.008544133117800386,
+    "theta": -1.8411990288491609
+   },
+   "id": "fd_uniform:otm-call-long-call-american",
+   "reference": {
+    "abs_error": 0.006773664174485106,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 12.007808215301766
+   },
+   "status": "OK",
+   "value": 12.001034551127281,
+   "work": {
+    "pi_iterations_max": 2,
+    "pi_iterations_total": 310
+   }
+  },
+  "fd_uniform:otm-call-long-call-european": {
+   "greeks": {
+    "delta": 0.46431946447353417,
+    "gamma": 0.008483053466693527,
+    "theta": -1.8283774761034266
+   },
+   "id": "fd_uniform:otm-call-long-call-european",
+   "reference": {
+    "abs_error": 0.006830849278498974,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.990860245122777
+   },
+   "status": "OK",
+   "value": 11.984029395844278,
+   "work": {}
+  },
+  "fd_uniform:otm-call-long-put-american": {
+   "greeks": {
+    "delta": -0.5407692564482507,
+    "gamma": 0.010583065001830623,
+    "theta": -1.1242867032628112
+   },
+   "id": "fd_uniform:otm-call-long-put-american",
+   "reference": {
+    "abs_error": 0.008073244392594603,
+    "independent": true,
+    "method": "leisen_reimer_richardson_ref",
+    "value": 27.989442517400736
+   },
+   "status": "OK",
+   "value": 27.98136927300814,
+   "work": {
+    "pi_iterations_max": 3,
+    "pi_iterations_total": 315
+   }
+  },
+  "fd_uniform:otm-call-long-put-european": {
+   "greeks": {
+    "delta": -0.4870665531781827,
+    "gamma": 0.008484060430828309,
+    "theta": -0.7797565119105343
+   },
+   "id": "fd_uniform:otm-call-long-put-european",
+   "reference": {
+    "abs_error": 0.006464435631365006,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 26.37624808866161
+   },
+   "status": "OK",
+   "value": 26.369783653030247,
+   "work": {}
+  },
+  "lr:atm-call-american": {
+   "greeks": {
+    "delta": 0.6367137648347443,
+    "gamma": 0.01878975375643017,
+    "theta": -6.414026775782844
+   },
+   "id": "lr:atm-call-american",
+   "reference": {
+    "abs_error": 2.197556559835334e-06,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.450581374629008,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:atm-call-european": {
+   "greeks": {
+    "delta": 0.6367137648347443,
+    "gamma": 0.01878975375643017,
+    "theta": -6.414026775782844
+   },
+   "id": "lr:atm-call-european",
+   "reference": {
+    "abs_error": 2.197556559835334e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 10.450583572185568
+   },
+   "status": "OK",
+   "value": 10.450581374629008,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:atm-put-american": {
+   "greeks": {
+    "delta": -0.41111186227363966,
+    "gamma": 0.023016562714895893,
+    "theta": -2.236620914670695
+   },
+   "id": "lr:atm-put-american",
+   "reference": {
+    "abs_error": 0.0006756097120463878,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 6.090298173704296
+   },
+   "status": "OK",
+   "value": 6.08962256399225,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:atm-put-european": {
+   "greeks": {
+    "delta": -0.36328623516521563,
+    "gamma": 0.01878975375642664,
+    "theta": -1.6578796603905488
+   },
+   "id": "lr:atm-put-european",
+   "reference": {
+    "abs_error": 2.1975527255690963e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 5.573526022256968
+   },
+   "status": "OK",
+   "value": 5.5735238247042425,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:bench-call-american": {
+   "greeks": {
+    "delta": 0.44966013961831114,
+    "gamma": 0.05500277080672692,
+    "theta": -2.265292430845278
+   },
+   "id": "lr:bench-call-american",
+   "reference": {
+    "abs_error": 8.465746494934479e-07,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1737256016522437,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:bench-call-european": {
+   "greeks": {
+    "delta": 0.44966013961831114,
+    "gamma": 0.05500277080672692,
+    "theta": -2.265292430845278
+   },
+   "id": "lr:bench-call-european",
+   "reference": {
+    "abs_error": 8.465746494934479e-07,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.173726448226893
+   },
+   "status": "OK",
+   "value": 2.1737256016522437,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:bench-put-american": {
+   "greeks": {
+    "delta": -0.6963938036946372,
+    "gamma": 0.08674843083038235,
+    "theta": -0.47267866220224164
+   },
+   "id": "lr:bench-put-american",
+   "reference": {
+    "abs_error": 0.0011356848322394697,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 4.486648370525853
+   },
+   "status": "OK",
+   "value": 4.485512685693614,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:bench-put-european": {
+   "greeks": {
+    "delta": -0.5503398603817049,
+    "gamma": 0.05500277080673549,
+    "theta": -0.005057550376275088
+   },
+   "id": "lr:bench-put-european",
+   "reference": {
+    "abs_error": 8.465742289409661e-07,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 3.8443077915968416
+   },
+   "status": "OK",
+   "value": 3.8443069450226126,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:itm-put-q-call-american": {
+   "greeks": {
+    "delta": 0.2599333566081054,
+    "gamma": 0.017915124490203823,
+    "theta": -5.960377225910918
+   },
+   "id": "lr:itm-put-q-call-american",
+   "reference": {
+    "abs_error": 4.1223154967795494e-05,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 2.557906573199573
+   },
+   "status": "OK",
+   "value": 2.557947796354541,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:itm-put-q-call-european": {
+   "greeks": {
+    "delta": 0.2599258787235055,
+    "gamma": 0.017913728160982464,
+    "theta": -5.959918126752228
+   },
+   "id": "lr:itm-put-q-call-european",
+   "reference": {
+    "abs_error": 5.997066150342789e-07,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 2.557912823062426
+   },
+   "status": "OK",
+   "value": 2.557912223355811,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:itm-put-q-put-american": {
+   "greeks": {
+    "delta": -0.7427238877088859,
+    "gamma": 0.018806546774055407,
+    "theta": -4.963509591497939
+   },
+   "id": "lr:itm-put-q-put-american",
+   "reference": {
+    "abs_error": 0.00024112832833722564,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 17.08167964806341
+   },
+   "status": "OK",
+   "value": 17.081438519735073,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:itm-put-q-put-european": {
+   "greeks": {
+    "delta": -0.7301486448555713,
+    "gamma": 0.01791372816098223,
+    "theta": -4.687667048202115
+   },
+   "id": "lr:itm-put-q-put-european",
+   "reference": {
+    "abs_error": 5.997084642217487e-07,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 16.91487091468941
+   },
+   "status": "OK",
+   "value": 16.914870314980945,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:neg-rate-dcr-call-american": {
+   "greeks": {
+    "delta": 0.7399135815098128,
+    "gamma": 0.011739528093491722,
+    "theta": -7.025209921076581
+   },
+   "id": "lr:neg-rate-dcr-call-american",
+   "reference": {
+    "abs_error": 4.31740216555454e-06,
+    "independent": true,
+    "method": "european_identity_mpmath",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.930241425534433,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:neg-rate-dcr-call-european": {
+   "greeks": {
+    "delta": 0.7399135815098128,
+    "gamma": 0.011739528093491722,
+    "theta": -7.025209921076581
+   },
+   "id": "lr:neg-rate-dcr-call-european",
+   "reference": {
+    "abs_error": 4.31740216555454e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 19.9302457429366
+   },
+   "status": "OK",
+   "value": 19.930241425534433,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:neg-rate-dcr-put-american": {
+   "greeks": {
+    "delta": -0.40495213451513484,
+    "gamma": 0.012468372261034397,
+    "theta": -2.5066045378974167
+   },
+   "id": "lr:neg-rate-dcr-put-american",
+   "reference": {
+    "abs_error": 0.0004533588663040433,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 11.674481532003565
+   },
+   "status": "OK",
+   "value": 11.674934890869869,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:neg-rate-dcr-put-european": {
+   "greeks": {
+    "delta": -0.38724591500759786,
+    "gamma": 0.011739528093484724,
+    "theta": -2.3418503580874273
+   },
+   "id": "lr:neg-rate-dcr-put-european",
+   "reference": {
+    "abs_error": 4.317406936849011e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.261638004237854
+   },
+   "status": "OK",
+   "value": 11.261633686830917,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:otm-call-long-call-american": {
+   "greeks": {
+    "delta": 0.4655233600980227,
+    "gamma": 0.008540664875596859,
+    "theta": -1.8405821897236052
+   },
+   "id": "lr:otm-call-long-call-american",
+   "reference": {
+    "abs_error": 3.651637798540719e-05,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 12.007664909694068
+   },
+   "status": "OK",
+   "value": 12.007701426072053,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:otm-call-long-call-european": {
+   "greeks": {
+    "delta": 0.46435260180486665,
+    "gamma": 0.008480013979380346,
+    "theta": -1.8278374829403532
+   },
+   "id": "lr:otm-call-long-call-european",
+   "reference": {
+    "abs_error": 4.597978161768879e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 11.990860245122777
+   },
+   "status": "OK",
+   "value": 11.990855647144615,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:otm-call-long-put-american": {
+   "greeks": {
+    "delta": -0.5405029576478576,
+    "gamma": 0.010569464813883963,
+    "theta": -1.1222473494036933
+   },
+   "id": "lr:otm-call-long-put-american",
+   "reference": {
+    "abs_error": 0.0031002548322653922,
+    "independent": true,
+    "method": "fd_bsm_graded_ref",
+    "value": 27.989280858790842
+   },
+   "status": "OK",
+   "value": 27.986180603958577,
+   "work": {
+    "steps": 401
+   }
+  },
+  "lr:otm-call-long-put-european": {
+   "greeks": {
+    "delta": -0.4869954372508163,
+    "gamma": 0.008480013979386814,
+    "theta": -0.7791461879058659
+   },
+   "id": "lr:otm-call-long-put-european",
+   "reference": {
+    "abs_error": 4.597980634457599e-06,
+    "independent": true,
+    "method": "mpmath_closed_form",
+    "value": 26.37624808866161
+   },
+   "status": "OK",
+   "value": 26.376243490680977,
+   "work": {
+    "steps": 401
+   }
+  }
+ },
+ "history": [
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-21",
+   "reason": "initial Phase 2 regression baseline",
+   "revision": 1
+  },
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-22",
+   "reason": "chain hash normalisation: absolute rounding to 1e-9 (CI showed significant-digit rounding is machine-dependent for noise-level fields); engine entries unchanged",
+   "revision": 2
+  },
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-22",
+   "reason": "Phase 2 patch (review of e91bf96): FD no-exercise identity for American calls q<=min(r,0) / puts r<=min(q,0) without cash dividends (provenance in diagnostics; changes values/work counters of those entries); generator v2 records upper/model bounds and screen flags (chain hash)",
+   "revision": 3
+  }
+ ],
+ "label": "SYNTHETIC regression cases; not market data",
+ "manifest": {
+  "amopt": "0.0.0",
+  "case_set_sha256": "4012d12401f80eb989a42d59143949ba5135962786d5058914cabffc4c89e1f4",
+  "numpy": "2.5.5",
+  "python": "3.12.3",
+  "scipy": "1.18.1",
+  "tolerances": {
+   "ACCURACY_SLACK": 1.5,
+   "REL_PRICE": 1e-10
+  },
+  "uv_lock_sha256": "c8f7cbd80086385171baea16f1e43c1915a3a1285d9a521ed92d2c317555624d"
+ },
+ "revision": 3
+}

@@ -59,8 +59,11 @@ it can serve as an independent implementation of the *same* model.
    QuantLib instead clamps S - D to its grid minimum, which is also near 0. The two conventions
    differ only where S <= D, which in the verification cases has negligible probability. A test
    reports any sensitivity.
-6. **Interpolation** (amended in the audit patch). V(S - D, t_d+) is read off the log-spot
-   grid by a **cubic spline (not-a-knot) in x = ln S**. Linear interpolation (the original
+6. **Interpolation** (amended in the audit patch, then in Phase 2). V(S - D, t_d+) is read off
+   the log-spot grid by **PCHIP (shape-preserving piecewise cubic) in x = ln S**, the default
+   since Phase 2. The cubic spline undershot below zero and broke monotonicity under stress;
+   linear had 25x worse theta. See docs/phase2/dividend-interpolation.md. The audit patch had
+   used a **cubic spline (not-a-knot)**. Linear interpolation (the original
    choice, and QuantLib's) keeps prices second order but gives O(1)-relative errors in the
    second differences of the post-jump data, and that made theta near an ex-date erratic
    (measured; docs/phase1d/02-audit-patch.md). Points

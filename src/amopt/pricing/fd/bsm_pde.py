@@ -35,13 +35,13 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Final
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.linalg import lapack
 
 from amopt.pricing.bsm import Regime, bsm_price
@@ -118,6 +118,33 @@ class FDConfig:
     rho_bump_abs: float = 1e-5
     theta_bump_rel: float = 1e-4
     tie_rel_tol: float = 64 * EPS
+    #: Interpolation of V(S - D, t_d+) in x = ln S at a dividend jump (ADR-0014 item 6):
+    #: "pchip" (shape-preserving piecewise cubic, default since Phase 2), "cubic" (not-a-knot
+    #: spline), "linear". Chosen by the predefined study configs/phase2/dividend_interpolation.toml:
+    #: cubic undershoots (negative values, monotonicity violations) under stress; linear has
+    #: 25x larger worst-case theta and the largest convexity defects; pchip passes both hard
+    #: shape criteria with cubic-level accuracy (docs/phase2/dividend-interpolation.md).
+    dividend_interpolation: str = "pchip"
+    #: Time grid within each segment (Phase 2C): "uniform"; "graded", tau = a + (b - a)(m/n)^2,
+    #: i.e. steps growing like sqrt(tau - a), the behaviour Forsyth & Vetzal (2002, Sec. 10)
+    #: derive for their selector near expiry; "adaptive", their selector (10.1)
+    #:   k_new = min_i [dnorm * max(D, |V_i^new|, |V_i^old|) / |V_i^new - V_i^old|] * k_old
+    #: with D = adaptive_scale * K (they use D = 1 for dollar options; K = 100 in their tests).
+    #: "auto" (default since the Phase 2 patch, ADR-0018) resolves per contract: "graded" for
+    #: American contracts without applied cash dividends when time_steps >= AUTO_GRADED_MIN_STEPS
+    #: (the configuration where Phase 2C/2A demonstrated its advantage), "uniform" otherwise
+    #: (European, discrete dividends, coarse grids: not validated for graded). Pass "uniform"
+    #: explicitly to reproduce historical (pre-patch) results.
+    time_grid: str = "auto"
+    adaptive_dnorm: float = 0.1
+    #: Initial step of the adaptive selector as a fraction of T (FV: 1e-3 years at T = 0.25).
+    adaptive_dt0_rel: float = 4e-3
+    adaptive_scale: float = 0.01
+    #: American contracts for which early exercise is never optimal (no applied cash dividends;
+    #: call with q <= min(r, 0), put with r <= min(q, 0)) are priced by the European solve on the
+    #: same grid, with provenance in the diagnostics (Phase 2 patch, ADR-0018). Skipped when
+    #: boundary diagnostics are requested, because then the LCP itself is the object of study.
+    no_exercise_identity: bool = True
 
     def __post_init__(self) -> None:
         for name in ("space_steps", "time_steps"):
@@ -126,6 +153,13 @@ class FDConfig:
                 raise ValueError(f"{name} must be an int >= 2")
         if self.rannacher_half_steps not in (0, 2, 4):
             raise ValueError("rannacher_half_steps must be 0, 2 or 4")
+        if self.time_grid not in ("auto", "uniform", "graded", "adaptive"):
+            raise ValueError("time_grid must be 'auto', 'uniform', 'graded' or 'adaptive'")
+        dt0 = self.adaptive_dt0_rel
+        if not (self.adaptive_dnorm > 0 and 0 < dt0 < 1 and self.adaptive_scale > 0):
+            raise ValueError("adaptive parameters must be positive (dt0_rel < 1)")
+        if self.dividend_interpolation not in ("cubic", "pchip", "linear"):
+            raise ValueError("dividend_interpolation must be 'cubic', 'pchip' or 'linear'")
         if self.time_steps > MAX_TIME_STEPS:
             raise ValueError(f"time_steps above {MAX_TIME_STEPS}")
         if not (self.domain_sd > 0 and (self.log_step is None or self.log_step > 0)):
@@ -303,6 +337,11 @@ class SolveStats:
     not_converged_steps: int = 0
     #: Per applied dividend (in tau order): interior nodes exercised just before the ex-date.
     dividend_exercise_nodes: list[int] = field(default_factory=list)
+    #: Per applied dividend: (t_d, nodal critical spot, sub-grid estimate, uncertainty) of the
+    #: cum-dividend exercise boundary (call: lowest exercised node; put: highest). Phase 2D.
+    dividend_exercise_boundary: list[tuple[float, float, float, float]] = field(
+        default_factory=list
+    )
     #: Steps whose LCP stopped on the stationary-iterate rule rather than an unchanged policy.
     stationary_stops: int = 0
     #: Max over steps of the scaled LCP measures (acceptance needs all <= 1; see solve()).
@@ -324,6 +363,8 @@ class Solution:
     stats: SolveStats
     boundary_raw: dict[str, FloatArray] | None
     counts: tuple[int, ...] = ()  # steps per segment (frozen for bumped repricings)
+    #: Adaptive mode: per-segment (step / segment length, theta), frozen for repricings.
+    step_fractions: tuple[tuple[tuple[float, float], ...], ...] | None = None
 
 
 def _tridiag_matvec(a_l: float, a_d: float, a_u: float, x: FloatArray) -> FloatArray:
@@ -389,12 +430,17 @@ def _schedule(
     for seg, (a, b) in enumerate(itertools.pairwise(marks)):
         n = counts[seg] if counts is not None else max(n_min, round(cfg.time_steps * (b - a) / T))
         used.append(n)
-        k = (b - a) / n
+        if cfg.time_grid == "graded":
+            edges = a + (b - a) * (np.arange(n + 1, dtype=np.float64) / n) ** 2
+            ks = [float(v) for v in np.diff(edges)]
+        else:
+            ks = [(b - a) / n] * n
         if cfg.scheme is TimeScheme.BACKWARD_EULER:
-            steps += [(k, 1.0)] * n
+            steps += [(k, 1.0) for k in ks]
         else:
             R = min(cfg.rannacher_half_steps // 2, n)
-            steps += [(0.5 * k, 1.0)] * (2 * R) + [(k, 0.5)] * (n - R)
+            for i, k in enumerate(ks):
+                steps += [(0.5 * k, 1.0), (0.5 * k, 1.0)] if i < R else [(k, 0.5)]
         if seg < len(order):
             jumps[len(steps) - 1] = order[seg]
     return steps, jumps, tuple(used)
@@ -411,11 +457,12 @@ def _zero_stock_value(K: float, tau: float, r: float, is_call: bool, american: b
 def _apply_dividend(
     V: FloatArray, x: FloatArray, s: FloatArray, amount: float, tau_d: float, K: float,
     r: float, q: float, sigma: float, is_call: bool, american: bool,
-    later: tuple[tuple[float, float], ...],
+    later: tuple[tuple[float, float], ...], method: str = "cubic",
+    pre_out: list[FloatArray] | None = None,
 ) -> FloatArray:  # fmt: skip
     """Jump condition V(S, t_d-) = V(S - D, t_d+), then the obstacle for American (ADR-0014
-    item 4). Linear interpolation in x = ln S; below the grid, the boundary formula; S <= D,
-    the zero-stock value."""
+    item 4). Interpolation in x = ln S by ``method``; below the grid, the boundary formula;
+    S <= D, the zero-stock value."""
     post = s - amount
     out = np.empty_like(V)
     pos = post > 0.0
@@ -425,7 +472,17 @@ def _apply_dividend(
     # interpolation (QuantLib's choice) keeps prices second order but injects O(1)-relative
     # noise into L_h V right after the jump, so theta within a few steps of an ex-date was
     # erratic (Phase 1D audit-patch study, docs/phase1d/02-audit-patch.md section 1).
-    out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(np.log(post[inside]))
+    xq = np.log(post[inside])
+    if method == "cubic":
+        out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(xq)
+    elif method == "pchip":
+        # scipy's slope estimate divides by secant slopes; on flat runs (V ~ 0 far OTM) that
+        # overflows to inf and is then (correctly) mapped to a zero derivative. The warning is
+        # benign and silenced locally.
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            out[inside] = PchipInterpolator(x, V)(xq)
+    else:
+        out[inside] = np.interp(xq, x, V)
     if below.any():
         sb = post[below]
         pv = float(_pv_remaining(np.array([tau_d]), later, r, q)[0]) if later else 0.0
@@ -435,9 +492,71 @@ def _apply_dividend(
             vals = np.maximum(vals, (sb - K) if is_call else (K - sb))
         out[below] = vals
     out[~pos] = _zero_stock_value(K, tau_d, r, is_call, american)
+    if pre_out is not None:
+        pre_out.append(out.copy())  # the continuation value before the obstacle
     if american:
         out = np.maximum(out, _payoff(x, K, is_call))
     return out
+
+
+def _dividend_boundary(
+    pre: FloatArray, s: FloatArray, g: FloatArray, is_call: bool
+) -> tuple[float, float, float] | None:
+    """Cum-dividend critical spot from the unconstrained jump value (Phase 2D).
+
+    At an ex-date the obstacle is crossed transversally (h = V(S - D) - g(S) changes sign with a
+    nonzero slope: no smooth pasting), so the root of h is located by linear interpolation
+    between the two nodes that bracket the sign change; the uncertainty is the distance to the
+    root of the quadratic through three nodes, capped at the bracket. Returns (nodal outermost
+    exercised spot, estimate, uncertainty), or None when there is no sign change."""
+    h = pre - g
+    idx = np.flatnonzero((g > 0.0) & (h <= 0.0))
+    if idx.size == 0:
+        return None
+    e = int(idx[0]) if is_call else int(idx[-1])
+    c = e - 1 if is_call else e + 1  # its continuation neighbour
+    if not (0 <= c < s.size) or not h[c] > 0.0:
+        return None
+    s0, s1, h0, h1 = float(s[c]), float(s[e]), float(h[c]), float(h[e])
+    est = s0 + (s1 - s0) * h0 / (h0 - h1)
+    width = abs(s1 - s0)
+    f = c - 1 if is_call else c + 1
+    unc = width
+    if 0 <= f < s.size:
+        coef = np.polyfit(np.array([s[f], s0, s1]) - est, np.array([h[f], h0, h1]), 2)
+        real = [abs(float(z.real)) for z in np.roots(coef)
+                if abs(z.imag) < 1e-12 and abs(z.real) <= width]  # fmt: skip
+        if real:
+            unc = min(real)
+    return s1, est, unc
+
+
+def _subgrid_end(si: FloatArray, gap: FloatArray, e: int, d: int) -> tuple[float, float]:
+    """Free boundary near exercised node e whose continuation neighbour is e + d (d = +-1).
+
+    Smooth pasting makes V - g ~ (Gamma/2)(S - S*)^2 near S*, so sqrt(V - g) is close to linear:
+    the line through the next two continuation nodes is extrapolated to zero. The estimate is
+    kept inside the two-cell range [S_{e-d}, S_{e+d}]: the discrete LCP can place the last
+    exercised node on either side of the true boundary. Phase 2D measured this choice against
+    an independent integral-equation boundary (docs/phase2/boundary.md): clamping to the
+    one-cell bracket was 2.4x worse in median. The uncertainty is |estimate - estimate linear in
+    V - g| (the linear one is biased toward continuation, so this is conservative), capped at
+    the two-cell width. Returns (nan, width) when no estimate exists."""
+    c1, c2, o = e + d, e + 2 * d, e - d
+    if not (0 <= c1 < si.size):
+        return math.nan, math.nan
+    far = float(si[o]) if 0 <= o < si.size else float(si[e])
+    lo_b, hi_b = sorted((far, float(si[c1])))
+    width = hi_b - lo_b
+    if not (0 <= c2 < si.size) or not (gap[c1] > 0.0 and gap[c2] > gap[c1]):
+        return math.nan, width
+    s1, s2 = float(si[c1]), float(si[c2])
+    y1, y2 = math.sqrt(float(gap[c1])), math.sqrt(float(gap[c2]))
+    est_sqrt = s1 - y1 * (s2 - s1) / (y2 - y1)
+    est_lin = s1 - float(gap[c1]) * (s2 - s1) / float(gap[c2] - gap[c1])
+    est = min(max(est_sqrt, lo_b), hi_b)
+    unc = min(abs(est - est_lin), width)
+    return est, unc
 
 
 def _exercised_at_jump(V_post: FloatArray, x: FloatArray, K: float, is_call: bool) -> int:
@@ -452,6 +571,7 @@ def solve(
     american: bool, cfg: FDConfig, want_boundary: bool = False,
     dividends: tuple[tuple[float, float], ...] = (),
     seg_counts: tuple[int, ...] | None = None,
+    fixed_steps: tuple[tuple[tuple[float, float], ...], ...] | None = None,
 ) -> tuple[Solution | None, str | None, PricingStatus, dict[str, object]]:  # fmt: skip
     """March from tau = 0 to tau = T. ``dividends`` are (tau_d, amount) with 0 < tau_d < T.
     Returns (solution, reason, status, grid diagnostics). Every input is validated before
@@ -461,8 +581,27 @@ def solve(
         return None, "time to expiry or ex-date levels invalid", PricingStatus.INVALID_GRID, {}
     if seg_counts is not None and len(seg_counts) != len(div_taus) + 1:
         return None, "frozen schedule does not match the dividends", PricingStatus.INVALID_GRID, {}
-    steps, jumps, counts = _schedule(T, cfg, div_taus, seg_counts)
-    k_max = max(kk for kk, _ in steps)
+    marks = [0.0, *sorted(div_taus), T]
+    order = sorted(range(len(div_taus)), key=lambda i: div_taus[i])
+    adaptive = cfg.time_grid == "adaptive" and fixed_steps is None
+    if fixed_steps is not None:
+        # frozen per-segment step fractions (adaptive repricing): rescale to the segment lengths
+        if len(fixed_steps) != len(marks) - 1:
+            return None, "frozen steps do not match the segments", PricingStatus.INVALID_GRID, {}
+        steps, jumps = [], {}
+        for seg, (a, b) in enumerate(itertools.pairwise(marks)):
+            steps += [(f * (b - a), th) for f, th in fixed_steps[seg]]
+            if seg < len(order):
+                jumps[len(steps) - 1] = order[seg]
+        counts = tuple(len(fs) for fs in fixed_steps)
+    elif adaptive:
+        k0 = min(cfg.adaptive_dt0_rel * T, marks[1] - marks[0])
+        steps = [(k0, 1.0)]  # start-up: the first steps are backward Euler (see below)
+        jumps = {0: order[0]} if (len(marks) > 2 and k0 >= marks[1] - 1e-15 * T) else {}
+        counts = ()
+    else:
+        steps, jumps, counts = _schedule(T, cfg, div_taus, seg_counts)
+    k_max = max(kk for kk, _ in steps) if not adaptive else T
     if not (k_max > 0.0 and math.isfinite(k_max)):
         return None, "time step not positive and finite", PricingStatus.INVALID_GRID, {}
     if grid.size * len(steps) > MAX_WORK:
@@ -473,7 +612,12 @@ def solve(
     issue = operator_issue(op, k_max)
     if issue is not None:
         return None, issue, PricingStatus.INVALID_GRID, diag
-    checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+    if adaptive:  # the selector never exceeds the dominance limit; check the worst case now
+        checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+        k_dom = (0.9 / abs(r)) if r < 0.0 else math.inf  # margin 1 + theta k r > 0.1
+    else:
+        checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+        k_dom = math.inf
     worst = min(checks.values(), key=lambda c: c.dominance_margin)
     diag["m_matrix"] = worst.ok
     diag["m_matrix_margin"] = worst.dominance_margin
@@ -498,27 +642,48 @@ def solve(
     stats = SolveStats()
     cap = cfg.pi_max_iter if cfg.pi_max_iter is not None else ni + 2
     n_steps = len(steps)
-    raw: dict[str, FloatArray] | None = None
+    del n_steps
+    rec: dict[str, list[float]] | None = None
     if want_boundary and american:
-        raw = {key: np.full(n_steps, np.nan) for key in ("lo", "hi", "crit")}
-        raw.update({key: np.zeros(n_steps) for key in ("n_ex", "n_tie", "segs", "kind", "t")})
-    taus = np.cumsum([kk for kk, _ in steps])
-    for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
-        taus[m_] = dividends[d_][0]
-    bc_lo_all, bc_hi_all = _boundary_values(s[0], s[-1], K, taus, r, q, sigma, is_call, american,
-                                            dividends)  # fmt: skip
+        rec = {key: [] for key in ("lo", "hi", "crit", "n_ex", "n_tie", "segs", "kind", "t",
+                                   "lo_i", "hi_i", "lo_u", "hi_u")}  # fmt: skip
+    if not adaptive:
+        taus = np.cumsum([kk for kk, _ in steps])
+        for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
+            taus[m_] = dividends[d_][0]
+        bc_lo_all, bc_hi_all = _boundary_values(s[0], s[-1], K, taus, r, q, sigma, is_call,
+                                                american, dividends)  # fmt: skip
     tau = 0.0
     prev = V.copy()
     policy: BoolArray | None = None  # True = continuation
-    for m, (kk, th) in enumerate(steps):
+    seg = 0  # adaptive: current segment index; steps taken in it
+    seg_steps = 0
+    seg_fracs: list[list[tuple[float, float]]] = [[] for _ in range(len(marks) - 1)]
+    m = -1
+    while m + 1 < len(steps):
+        m += 1
+        kk, th = steps[m]
         tau_new = tau + kk
+        if adaptive:
+            if (kk, th) not in checks:
+                checks[(kk, th)] = check_m_matrix(op, th, kk)
+                if not checks[(kk, th)].ok:
+                    return None, checks[(kk, th)].reason, PricingStatus.INVALID_GRID, diag
+            seg_fracs[seg].append((kk / (marks[seg + 1] - marks[seg]), th))
+            seg_steps += 1
+            bl, bh = _boundary_values(s[0], s[-1], K, np.array([tau_new]), r, q, sigma, is_call,
+                                      american, dividends)  # fmt: skip
+            bc_lo_all_m, bc_hi_all_m = float(bl[0]), float(bh[0])
         a_l, a_d, a_u = -th * kk * op.lower, 1.0 - th * kk * op.diag, -th * kk * op.upper
         e_l, e_d, e_u = (
             (1 - th) * kk * op.lower,
             1.0 + (1 - th) * kk * op.diag,
             (1 - th) * kk * op.upper,
         )
-        bc_lo, bc_hi = float(bc_lo_all[m]), float(bc_hi_all[m])
+        if adaptive:
+            bc_lo, bc_hi = bc_lo_all_m, bc_hi_all_m
+        else:
+            bc_lo, bc_hi = float(bc_lo_all[m]), float(bc_hi_all[m])
         rhs = e_d * V[1:-1] + e_l * V[:-2] + e_u * V[2:]
         rhs[0] -= a_l * bc_lo
         rhs[-1] -= a_u * bc_hi
@@ -604,18 +769,23 @@ def solve(
             stats.complementarity_residual_max = max(
                 stats.complementarity_residual_max, float(np.max(np.abs(comp))) / scale
             )
-            if raw is not None and policy is not None:
+            if rec is not None and policy is not None:
                 tol = cfg.tie_rel_tol * np.maximum(np.abs(xi), c)
                 exer = (~policy) & (c > 0.0) & (np.abs(res) > tol)
                 tie = (c > 0.0) & ~exer & (np.abs(xi - c) <= tol)
-                raw["t"][m] = T - tau_new
-                raw["n_ex"][m], raw["n_tie"][m] = float(exer.sum()), float(tie.sum())
                 runs = _runs(exer)
-                raw["segs"][m] = len(runs)
                 si = s[1:-1]
+                lo_v = hi_v = crit_v = math.nan
+                lo_i = hi_i = lo_u = hi_u = math.nan
+                kind_v = 0.0
                 if runs:
-                    raw["lo"][m], raw["hi"][m] = si[runs[0][0]], si[runs[-1][1]]
-                    raw["crit"][m] = raw["lo"][m] if is_call else raw["hi"][m]
+                    lo_v, hi_v = float(si[runs[0][0]]), float(si[runs[-1][1]])
+                    gap_ = xi - c
+                    if runs[0][0] > 0:  # a continuation region below the exercise run
+                        lo_i, lo_u = _subgrid_end(si, gap_, runs[0][0], -1)
+                    if runs[-1][1] < ni - 1:  # a continuation region above it
+                        hi_i, hi_u = _subgrid_end(si, gap_, runs[-1][1], +1)
+                    crit_v = lo_v if is_call else hi_v
                     if len(runs) > 1:
                         kind = RegionKind.MULTIPLE_SEGMENTS
                     else:
@@ -624,23 +794,73 @@ def solve(
                         kind = (RegionKind.ALL_NODES if bottom and top else RegionKind.LOWER_TAIL
                                 if bottom else RegionKind.UPPER_TAIL if top
                                 else RegionKind.BOUNDED_INTERVAL)  # fmt: skip
-                    raw["kind"][m] = float(kind)
+                    kind_v = float(kind)
+                for key, val in (("t", T - tau_new), ("n_ex", float(exer.sum())),
+                                 ("n_tie", float(tie.sum())), ("segs", float(len(runs))),
+                                 ("lo", lo_v), ("hi", hi_v), ("crit", crit_v),
+                                 ("kind", kind_v), ("lo_i", lo_i), ("hi_i", hi_i),
+                                 ("lo_u", lo_u), ("hi_u", hi_u)):  # fmt: skip
+                    rec[key].append(val)
+        V_old = V
         V = np.concatenate(([bc_lo], xi, [bc_hi]))
         tau = tau_new
         if m in jumps:
             tau_d, amount = dividends[jumps[m]]
             tau = tau_d
             later = tuple(d for d in dividends if d[0] < tau_d)
-            V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later)
+            pre_l: list[FloatArray] = []
+            V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later,
+                                cfg.dividend_interpolation, pre_out=pre_l)  # fmt: skip
             bound = NEG_TOL_REL * max(math.exp(grid.x0), K)
             stats.jump_min_value = min(stats.jump_min_value, float(np.min(V)))
             stats.jump_negative_nodes_rounding += int(np.sum((V < 0.0) & (-bound <= V)))
             stats.jump_negative_nodes_material += int(np.sum(-bound > V))
             if american:
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
+                db = _dividend_boundary(pre_l[0][1:-1], s[1:-1], _payoff(x, K, is_call)[1:-1],
+                                        is_call)  # fmt: skip
+                if db is not None:
+                    stats.dividend_exercise_boundary.append((T - tau_d, *db))
         if not np.all(np.isfinite(xi)):
             return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
+        if adaptive and tau < T * (1.0 - 1e-14):
+            # Forsyth & Vetzal (2002) eq. (10.1); D = adaptive_scale * K. A jump at this level
+            # restarts the segment (Rannacher start-up again: BE steps first).
+            if m in jumps:
+                seg, seg_steps = seg + 1, 0
+            if m in jumps:
+                k_next = cfg.adaptive_dt0_rel * T
+            else:
+                Dsc = cfg.adaptive_scale * K
+                scale_v = np.maximum(Dsc, np.maximum(np.abs(V[1:-1]), np.abs(V_old[1:-1])))
+                dv = np.abs(V[1:-1] - V_old[1:-1])
+                # nodes with dv = 0 impose no limit (inf); the min over nodes is finite or inf,
+                # and inf is clamped below to the remaining time
+                with np.errstate(divide="ignore", over="ignore"):
+                    k_next = float(np.min(cfg.adaptive_dnorm * scale_v / dv)) * kk
+            k_next = min(k_next, k_dom, T - tau)
+            end = marks[seg + 1]
+            land = False
+            if tau + k_next >= end - 1e-12 * T:
+                k_next, land = end - tau, True
+            th_next = 1.0 if (cfg.scheme is TimeScheme.BACKWARD_EULER
+                              or seg_steps < cfg.rannacher_half_steps) else 0.5  # fmt: skip
+            if not (k_next > 0.0 and math.isfinite(k_next)):
+                return None, "adaptive step not positive", PricingStatus.NUMERICAL_FAILURE, diag
+            steps.append((k_next, th_next))
+            if land and seg < len(order):
+                jumps[len(steps) - 1] = order[seg]
+            if len(steps) > MAX_TIME_STEPS:
+                why = "adaptive selector exceeded the step limit"
+                return None, why, PricingStatus.INVALID_GRID, diag
+    raw: dict[str, FloatArray] | None = None
+    if rec is not None:
+        raw = {key: np.asarray(val, dtype=np.float64) for key, val in rec.items()}
+    if adaptive:
+        counts = tuple(len(f) for f in seg_fracs)
+        diag["adaptive_steps"] = len(steps)
     sol = Solution(V, prev, stats, raw, counts)
+    sol.step_fractions = tuple(tuple(f) for f in seg_fracs) if adaptive else None
     if stats.not_converged_steps:
         why = (f"policy iteration not accepted at {stats.not_converged_steps} steps "
                f"({stats.acceptance_failures} failed the residual test, "
@@ -667,6 +887,26 @@ def spot_greeks(grid: Grid, V: FloatArray, S: float) -> tuple[float, float, floa
     return float(V[j]), float(vx / S), float((vxx - vx) / (S * S)), float(vxx)
 
 
+#: Minimum step count for the "auto" -> "graded" resolution: graded gamma is erratic below about
+#: 200 steps (docs/phase2/time-stepping.md, finding T-6).
+AUTO_GRADED_MIN_STEPS: Final = 200
+
+
+def no_exercise_identity(is_call: bool, r: float, q: float) -> bool:
+    """Early exercise is never optimal without cash dividends: call if q <= min(r, 0), put if
+    r <= min(q, 0). Call, S >= K: S e^{-qT} - K e^{-rT} >= S - K because
+    S (e^{-qT} - 1) >= K (e^{-rT} - 1) when q <= 0 and q <= r (and S < K is worthless to
+    exercise); the put case is symmetric. So the European value dominates immediate exercise at
+    every date and the American value equals the European one (Merton 1973 for r >= 0, q = 0)."""
+    return (q <= min(r, 0.0)) if is_call else (r <= min(q, 0.0))
+
+
+def _with_diagnostics(res: ContractPrice, contract: VanillaContract | None = None,
+                      **extra: object) -> ContractPrice:  # fmt: skip
+    return replace(res, contract=contract or res.contract,
+                   diagnostics={**dict(res.diagnostics), **extra})  # fmt: skip
+
+
 class FDEngine:
     """Finite-difference BSM engine implementing :class:`amopt.pricing.contracts.Pricer`."""
 
@@ -680,6 +920,13 @@ class FDEngine:
         S, K, T = state.spot, contract.strike, contract.maturity
         r, q, v = state.rate, state.dividend_yield, state.volatility
         call, american = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
+        if cfg.time_grid == "auto":
+            applied, _ = dividends_for(T, state.cash_dividends) if T > 0 else ((), 0)
+            graded = (american and not applied and cfg.time_steps >= AUTO_GRADED_MIN_STEPS
+                      and cfg.scheme is TimeScheme.CRANK_NICOLSON)  # fmt: skip
+            resolved = "graded" if graded else "uniform"
+            res = FDEngine(replace(cfg, time_grid=resolved)).price(contract, state)
+            return _with_diagnostics(res, time_grid_requested="auto", time_grid=resolved)
 
         def result(value: float, status: PricingStatus, **d: object) -> ContractPrice:
             greeks = d.pop("_greeks", None)
@@ -706,6 +953,16 @@ class FDEngine:
             return result(cont.value, PricingStatus.OK, regime=label,
                           continuous_time_tau=cont.tau)  # fmt: skip
 
+        if (american and not divs and cfg.no_exercise_identity and not cfg.boundary
+                and no_exercise_identity(call, r, q)):  # fmt: skip
+            right = "call" if call else "put"
+            eu_res = self.price(VanillaContract.of(right, "european", K, T), state)
+            why_id = "call with q <= min(r, 0)" if call else "put with r <= min(q, 0)"
+            return _with_diagnostics(
+                eu_res, contract, exercise_policy="no_early_exercise_identity",
+                identity_condition=f"{why_id}, no cash dividends: American = European",
+                early_exercise_premium=0.0, fd_european=eu_res.value,
+            )  # fmt: skip
         div_total = sum(a for _, a in divs)
         grid, why = build_grid(S, K, T, r, q, v, cfg, div_total)
         if grid is None:
@@ -780,10 +1037,11 @@ class FDEngine:
                 "lcp_scaled_residual_max": sol.stats.lcp_scaled_residual_max,
                 "lcp_acceptance_failures": sol.stats.acceptance_failures,
                 "dividend_exercise_nodes": list(sol.stats.dividend_exercise_nodes),
+                "dividend_exercise_boundary": list(sol.stats.dividend_exercise_boundary),
             })  # fmt: skip
             if cfg.european_twin:
                 eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs,
-                                    sol.counts)  # fmt: skip
+                                    sol.counts, sol.step_fractions)  # fmt: skip
                 if eu is not None:
                     e = float(eu.values[grid.spot_index])
                     diag["fd_european"] = e
@@ -811,12 +1069,15 @@ class FDEngine:
 
     def _reprice(self, grid: Grid, K: float, T: float, r: float, q: float, v: float,
                  call: bool, am: bool, divs: tuple[tuple[float, float], ...],
-                 counts: tuple[int, ...]) -> tuple[float, str]:  # fmt: skip
+                 counts: tuple[int, ...],
+                 fixed: tuple[tuple[tuple[float, float], ...], ...] | None = None
+                 ) -> tuple[float, str]:  # fmt: skip
         """Reprice on the frozen x grid with the frozen steps per segment: only k, the
         coefficients and the given dividend levels change."""
         if not (math.isfinite(v) and v > 0.0 and math.isfinite(T) and T > 0.0):
             return math.nan, "unavailable: bumped sigma or T not positive"
-        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs, counts)
+        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs,
+                                counts if fixed is None else None, fixed)  # fmt: skip
         if sol is None or st is not PricingStatus.OK:
             return math.nan, f"unavailable: {why}"
         val = float(sol.values[grid.spot_index])
@@ -940,6 +1201,10 @@ def _to_boundary(raw: dict[str, FloatArray], is_call: bool, r: float, q: float) 
         region_kind=kind,
         bounded_interval_dates=int((kind == RegionKind.BOUNDED_INTERVAL).sum()),
         double_continuation_expected=double_continuation_expected(is_call, r, q),
+        exercise_lower_interp=raw["lo_i"],
+        exercise_upper_interp=raw["hi_i"],
+        interp_uncertainty_lower=raw["lo_u"],
+        interp_uncertainty_upper=raw["hi_u"],
     )
 
 

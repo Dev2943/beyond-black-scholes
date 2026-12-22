@@ -1,0 +1,65 @@
+# Phase 2C: American PDE temporal accuracy. PREDEFINED before the study is run.
+version = 1
+# Schedules compared (all CN with 4 backward-Euler start-up steps, plus a BE baseline):
+#   uniform  : constant k
+#   graded   : tau_m = T (m/M)^2 (steps ~ sqrt(tau), the behaviour Forsyth & Vetzal derive)
+#   adaptive : Forsyth & Vetzal (2002) selector eq. (10.1), D = 0.01 K
+#   be       : backward Euler, uniform (first-order baseline)
+schedules = ["uniform", "graded", "adaptive", "be"]
+budgets = [25, 50, 100, 200, 400, 800]          # time steps for uniform / graded / be
+# adaptive: FV refinement recipe -- dnorm halves and dt0 is cut by 4 per level
+adaptive_dnorm = [0.4, 0.2, 0.1, 0.05, 0.025, 0.0125]
+adaptive_dt0_rel = [0.016, 0.004, 0.001, 0.00025, 0.0000625, 0.000015625]
+# Time error is isolated on a FIXED fine space grid: reference = uniform CN-R4 with
+# reference_steps steps on the same grid (spatial error excluded by construction).
+reference_steps = 40000
+space_nodes_target = 2000
+
+[[case]]
+name = "FV2002 put (T=0.25, r=0.10, sigma=0.2, S=K=100)"
+right = "put"
+S = 100.0
+K = 100.0
+T = 0.25
+r = 0.10
+q = 0.0
+sigma = 0.20
+
+[[case]]
+name = "benchmark put (S36 K40 T1 r6% s20%)"
+right = "put"
+S = 36.0
+K = 40.0
+T = 1.0
+r = 0.06
+q = 0.0
+sigma = 0.20
+
+[[case]]
+name = "dividend-yield call (S=K=100, T=1, r=3%, q=8%, s30%)"
+right = "call"
+S = 100.0
+K = 100.0
+T = 1.0
+r = 0.03
+q = 0.08
+sigma = 0.30
+
+[[case]]
+name = "negative-rate put, double continuation (T=2, r=-5%, q=-10%)"
+right = "put"
+S = 100.0
+K = 100.0
+T = 2.0
+r = -0.05
+q = -0.10
+sigma = 0.20
+
+[criteria]
+# Accuracy: steps and runtime needed to reach |price error| <= 1e-5 and <= 1e-6 (log-log
+# interpolation between levels; "not reached" if never reached).
+targets = [1e-5, 1e-6]
+# Budget: errors compared at equal step counts (adaptive: achieved steps; interpolated).
+# Order: observed order p from the last three levels (price, delta, gamma). "Second order" is
+# claimed only if p >= 1.8 on all of the last three levels for that quantity.
+second_order_min = 1.8
