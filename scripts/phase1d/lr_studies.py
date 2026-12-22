@@ -104,7 +104,7 @@ def main() -> None:
     european_regimes()
     american_regimes()
     performance()
-    (ROOT / "docs" / "phase1d" / "results" / "lr_studies.json").write_text(
+    (ROOT / "docs" / "phase1d" / "data" / "lr_studies.json").write_text(
         json.dumps(OUT, indent=1, default=str)
     )
 

@@ -1,6 +1,6 @@
 """Phase 1D convergence, stability and cross-method studies (synthetic inputs only).
 
-Writes docs/phase1d/results/pde_studies.json and prints the tables used in
+Writes docs/phase1d/data/pde_studies.json and prints the tables used in
 docs/phase1d/convergence-report.md. Deterministic; run with
     uv run --no-sync python -I scripts/phase1d/pde_studies.py
 """
@@ -24,7 +24,7 @@ from amopt.pricing.fd import FDConfig, FDEngine  # noqa: E402
 from amopt.pricing.lattice import CRRConfig, CRREngine  # noqa: E402
 from amopt.pricing.lattice.lr import LRConfig, LREngine  # noqa: E402
 
-OUT = ROOT / "docs" / "phase1d" / "results"
+OUT = ROOT / "docs" / "phase1d" / "data"
 RESULTS: dict[str, Any] = {}
 
 

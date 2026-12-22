@@ -6,7 +6,7 @@ Whether exercise at t = 0 is allowed does not matter here (immediate value 4 < c
 Two independent lattices (synthetic inputs):
 - Leisen-Reimer (amopt lr_params; odd n), exercise only on nodes at the exercise dates;
 - CRR exact probability, n a multiple of 50.
-Each is extrapolated in n. Writes docs/phase1d/results/bermudan_ls.json.
+Each is extrapolated in n. Writes docs/phase1d/data/bermudan_ls.json.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def main() -> None:
     out["lr_richardson_first_order"] = (40001 * ls[40001] - 20001 * ls[20001]) / 20000
     for k_, v_ in out.items():
         print(k_, v_)
-    (ROOT / "docs" / "phase1d" / "results" / "bermudan_ls.json").write_text(
+    (ROOT / "docs" / "phase1d" / "data" / "bermudan_ls.json").write_text(
         json.dumps(out, indent=1, default=str)
     )
 

@@ -11,7 +11,7 @@ uv run --no-sync python -I scripts/phase1d/peizer_pratt_check.py
 uv run --no-sync python -I scripts/phase1d/quantlib_american_terminal.py
 ```
 
-Raw outputs: `docs/phase1d/results/*.txt` and `*.json`.
+Raw outputs: `docs/phase1d/data/*.txt` and `*.json` (tracked in git since the audit patch). §§1–5 were generated before the audit patch; the patch does not change any result without cash dividends (re-checked: the m = 256 American put value is identical, 4.48666884). §6 was regenerated.
 
 ## 1. European PDE: time, space and domain (ATM put S = K = 100, T = 1, r = 5%, q = 2%, σ = 25%)
 

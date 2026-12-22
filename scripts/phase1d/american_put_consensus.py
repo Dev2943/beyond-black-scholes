@@ -3,7 +3,7 @@ and the theta-definition check against QuantLib (synthetic inputs only).
 
     uv run --no-sync python -I scripts/phase1d/american_put_consensus.py
 
-Writes docs/phase1d/results/american_put_consensus.json.
+Writes docs/phase1d/data/american_put_consensus.json.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def main() -> None:
                              "pde_forward_0p99day": fwd, "quantlib_fd_theta": q_am}  # fmt: skip
     print("theta_european", OUT["theta_european"])
     print("theta_american", OUT["theta_american"])
-    out = ROOT / "docs" / "phase1d" / "results" / "american_put_consensus.json"
+    out = ROOT / "docs" / "phase1d" / "data" / "american_put_consensus.json"
     out.write_text(json.dumps(OUT, indent=1, default=str))
 
 

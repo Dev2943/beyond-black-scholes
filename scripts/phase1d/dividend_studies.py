@@ -85,7 +85,7 @@ def main() -> None:
         res["no_restart"] = run("no restart")
     finally:
         pde._schedule = orig
-    out = ROOT / "docs" / "phase1d" / "results" / "dividend_studies.json"
+    out = ROOT / "docs" / "phase1d" / "data" / "dividend_studies.json"
     out.write_text(json.dumps(res, indent=1))
 
 
