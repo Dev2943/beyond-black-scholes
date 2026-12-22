@@ -41,3 +41,13 @@ third seed with v1's full design (v3):
   either accept that or use a longer sample.
 - v1 is kept in the record (`docs/phase2v/inference.md`), including two mistaken runs that
   replicated v1 on the v3 seed.
+
+## Amendment (review 2)
+
+- **Lag h − 1 at every horizon.** At h = 1 this is lag 0, the date-level t-test (measured
+  0.052 and 0.058 on two seeds). v3's automatic lag of 5 at h = 1 was oversized: 0.068, interval
+  [0.057, 0.080].
+- **Holm FWER of 0.061 (interval [0.051, 0.072]) is not accepted** as a validated 5%
+  procedure. Re-validation on real development differentials is required before any family-wise
+  claim.
+- **20-day inference is provisional. 1- and 5-day horizons are primary.**

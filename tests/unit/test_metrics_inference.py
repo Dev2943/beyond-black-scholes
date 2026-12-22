@@ -76,7 +76,9 @@ def test_iv_errors_only_where_identifiable() -> None:
 
 def test_combine_refuses_mixed_tracks_and_provenance() -> None:
     def r(track: mt.EvaluationTrack, prov: mt.PriceProvenance, ex: str) -> mt.MetricResult:
-        return mt.MetricResult(track, prov, ex, {"mae": 1.0}, 10)
+        return mt.MetricResult(
+            track, prov, ex, "price", mt.ErrorSummary.from_errors(np.ones(10)), 10
+        )
 
     T, P = mt.EvaluationTrack, mt.PriceProvenance
     with pytest.raises(ValueError, match="tracks"):
@@ -101,6 +103,72 @@ def test_combine_refuses_mixed_tracks_and_provenance() -> None:
     )
     assert ok.exercise == "mixed"
     assert ok.n == 20
+
+
+# ------------------------------------------- review 2, finding 3: exact pooling
+T_, P_ = mt.EvaluationTrack.FUTURE_FORECAST, mt.PriceProvenance.SYNTHETIC
+
+
+def _group(errors: list[float], keep: bool = True, quantity: str = "price",
+           n_total: int | None = None) -> mt.MetricResult:  # fmt: skip
+    summ = mt.ErrorSummary.from_errors(errors, keep=keep)
+    return mt.MetricResult(T_, P_, "european", quantity, summ,
+                           len(errors) if n_total is None else n_total)  # fmt: skip
+
+
+def test_reviewer_reproduction_pooled_rmse() -> None:
+    """Groups {0} and {10}: the Phase 2V combine gave RMSE 5; the pooled RMSE is sqrt(50)."""
+    pooled = mt.combine([_group([0.0]), _group([10.0])])
+    assert pooled.values["rmse"] == 7.0710678118654755
+    assert pooled.values["mae"] == 5.0
+
+
+def test_pooling_equals_recomputation_from_observations() -> None:
+    rng = np.random.default_rng(6)
+    parts = [rng.standard_normal(n) * s for n, s in ((3, 1.0), (50, 4.0), (7, 0.1))]
+    pooled = mt.combine([_group(list(x)) for x in parts]).values
+    direct = mt.point_metrics(np.concatenate(parts), np.zeros(60))
+    for k in ("mae", "rmse", "bias", "median_ae"):
+        assert pooled[k] == pytest.approx(direct[k], rel=1e-12)
+
+
+def test_median_is_not_pooled_from_summaries() -> None:
+    pooled = mt.combine([_group([1.0, 2.0], keep=False), _group([10.0])])
+    assert "median_ae" not in pooled.values
+    with pytest.raises(ValueError, match="median"):
+        mt.combine([_group([1.0, 2.0], keep=False), _group([10.0])], require=["median_ae"])
+
+
+def test_iv_pools_on_identifiable_counts() -> None:
+    """Group A: 1 identifiable error (0.03) out of 3 attempts; group B: 2 errors (0.0) out of 2.
+    The pooled IV MAE is 0.03 / 3 identifiable, not weighted by attempts."""
+    a = _group([0.03], quantity="iv", n_total=3)
+    b = _group([0.0, 0.0], quantity="iv", n_total=2)
+    pooled = mt.combine([a, b])
+    assert pooled.n == 3
+    assert pooled.values["mae"] == pytest.approx(0.01)
+    assert pooled.values["identifiable_share"] == pytest.approx(3 / 5)
+    with pytest.raises(ValueError, match="quantities"):
+        mt.combine([a, _group([1.0])])
+
+
+def test_american_iv_is_not_a_european_inversion() -> None:
+    with pytest.raises(ValueError, match="American"):
+        mt.iv_summary([10.0], [10.0], 100.0, 100.0, 1.0, 0.03, 0.0, True, exercise="american")
+
+
+def test_missing_predictions_cannot_improve_accuracy() -> None:
+    y = np.array([1.0, 2.0, 3.0, 100.0])
+    good = np.array([1.0, 2.0, 3.0, 90.0])  # attempts the hard case, error 10
+    shy = np.array([1.0, 2.0, 3.0, np.nan])  # abstains on it
+    with pytest.raises(ValueError, match="missing"):
+        mt.point_metrics(shy, y)
+    with pytest.raises(ValueError, match="coverage"):
+        mt.paired_errors(y, {"good": good, "shy": shy})
+    errs, cov, common = mt.paired_errors(y, {"good": good, "shy": shy}, missing="intersect")
+    assert common.tolist() == [True, True, True, False]
+    assert cov == {"good": 1.0, "shy": 0.75}
+    assert np.array_equal(errs["good"], errs["shy"])  # same rows for both
 
 
 # ------------------------------------------------------------------ inference
@@ -137,11 +205,11 @@ def test_dm_requires_lag_at_least_h_minus_1() -> None:
 
 
 def test_dm_default_policy_is_the_confirmed_one() -> None:
-    """Phase 2V-D: truncated kernel at lag h - 1 (automatic lag for h = 1); block max(3h, 5)."""
+    """Phase 2V-D / review 2: truncated kernel at lag h - 1 for every h; block max(3h, 5)."""
     x = np.random.default_rng(5).standard_normal(500)
     r = inf.dm_test(x, horizon=5)
     assert (r.kernel, r.lag) == ("rectangular", 4)
-    assert inf.dm_test(x, horizon=1).lag == inf.default_lag(500, 1)
+    assert inf.dm_test(x, horizon=1).lag == 0  # h - 1 (review 2: the automatic lag oversized)
     assert inf.dm_test(x, horizon=5, kernel="bartlett").lag == inf.default_lag(500, 5)
     assert (inf.default_block(1), inf.default_block(5), inf.default_block(20)) == (5, 15, 60)
 

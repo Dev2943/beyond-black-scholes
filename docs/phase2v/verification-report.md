@@ -176,3 +176,22 @@ checked, are recorded in the PR description. This avoids a further commit only t
 6. **Register the first European–American forecasting experiment**, with frozen-IV and sticky
    benchmarks only, using the template. The forecasting models themselves remain a later,
    separately approved phase.
+
+## Addendum: review 2 corrections (PR #5 at 313e6cb, PR #4 at fb9d61c)
+
+- **Finding 4** (bounds, PR #4, commit 2598181): the American call upper bound is now
+  S·max(1, e^{−qT}), unchanged for q ≥ 0. Regression tests cover the reproduction and
+  negative-carry calls and puts against FD American prices.
+- **Findings 1–3** (PR #5): see `framework.md`, "Review 2 corrections". Each finding was
+  reproduced first; each has regression tests:
+  - `tests/integration/test_governance.py`: 20 tests;
+  - `tests/unit/test_l6_training_fold.py`: 6 tests;
+  - `tests/unit/test_metrics_inference.py`: exact pooling, median refusal, IV counts, American
+    IV refusal, matched comparisons.
+- **Inference decisions** (`inference.md`, "Review 2 decisions"):
+  - the Holm FWER of 0.061 [0.051, 0.072] is not accepted as a validated 5% procedure;
+  - the lag is h − 1 at every horizon;
+  - 1- and 5-day horizons are primary, and 20-day inference is provisional;
+  - bootstrap coverage of 0.926 [0.908, 0.942] is an acknowledged limitation.
+- **Leakage matrix** (rerun): 16 leaks, complete detection, no false alarms.
+- **CI**: the run IDs are in the PR #5 description.

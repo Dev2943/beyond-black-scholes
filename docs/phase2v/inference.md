@@ -135,3 +135,43 @@ Procedural notes, recorded rather than hidden:
 4. **The MDE formula is accurate** once the long-run variance is right. It should be used for
    the empirical sample-size decision, with the development-period LRV estimated by the
    confirmed kernel.
+
+## Review 2 decisions (review of PR #5 at 313e6cb)
+
+**The procedure is not validated at 5%, and the failed study is kept as it is.** Exact 95%
+(Clopper–Pearson) intervals for the estimated rejection rates in v3:
+
+| quantity | estimate | 95% interval | conclusion |
+|---|---|---|---|
+| Holm FWER (4 correlated tests, h = 5) | 122/2000 = 0.061 | [0.051, 0.072] | **above 0.05** (the interval excludes 0.05): not a validated 5% family procedure |
+| Holm FWER, v1 policy | 244/2000 = 0.122 | [0.108, 0.137] | failed |
+| DM size, h = 5 | 110/2000 = 0.055 | [0.045, 0.066] | consistent with 0.05 |
+| DM size, h = 1 (truncated kernel, automatic lag 5) | 136/2000 = 0.068 | [0.057, 0.080] | **above 0.05**; see below |
+| DM size, h = 20 | 134/2000 = 0.067 | [0.056, 0.079] | above 0.05: provisional |
+| bootstrap size, h = 5 | 22/400 = 0.055 | [0.035, 0.082] | consistent with 0.05, but wide |
+| bootstrap size, h = 20 | 41/400 = 0.102 | [0.075, 0.137] | failed |
+| bootstrap 95% CI coverage, h = 5 | 926/1000 = 0.926 | [0.908, 0.942] | **below 0.95**: an acknowledged limitation |
+
+**h = 1 correction.** In v2/v3 the "lag h − 1" policy used the automatic lag (5) at h = 1. That
+was my deviation from the stated rule. The literal rule at h = 1 is lag 0, which is the
+date-level t-test already measured on two seeds: 0.052 (v1, seed 20261222) and 0.058 (v3, seed
+3003; interval [0.048, 0.069]). The library default is now lag h − 1 for every h, so lag 0 at
+h = 1. This is a correction to match the stated rule, backed by existing measurements; no new
+simulation was run.
+
+Research decisions (per the review):
+
+1. **1-day and 5-day horizons are the primary research priority.**
+2. **20-day inference is provisional**: DM size 0.067 [0.056, 0.079], bootstrap 0.10.
+3. **Bootstrap coverage of 92.6% is an acknowledged limitation.** Bootstrap intervals are
+   reported as approximate.
+4. **Holm at 6.1% is not accepted as a validated 5% procedure.** Any multiple-testing claim on
+   real data must come with the procedure re-validated on that data's own development-period
+   loss differentials (block-resampled), at the real sample size.
+5. **Sample size.** Five or more years of history is the planning target, especially for
+   20-day forecasts. The required effective evaluation sample is computed from development-
+   period dependence and power (`inference.mde`, `required_dates`, with the LRV estimated by the
+   confirmed kernel). Five calendar years alone is not a guarantee.
+6. **No claim of statistically validated superiority is made from synthetic experiments.**
+7. No further simulation tuning: the inference procedure is re-validated once real development
+   data exists (R-2V-04).

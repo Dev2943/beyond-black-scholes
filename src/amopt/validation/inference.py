@@ -123,7 +123,7 @@ def dm_test(
     (candidate better) or "greater".
 
     Default policy (Phase 2V-D, confirmed on a fresh seed, docs/phase2v/inference.md): the
-    truncated (rectangular) kernel at lag h - 1 for h > 1 (the automatic lag for h = 1), with a
+    truncated (rectangular) kernel at lag h - 1 for every h (lag 0 at h = 1: review 2), with a
     Bartlett fallback if that estimate is not positive. The handover minimum "Bartlett with lag
     >= h - 1" over-rejected (size 0.09 at h = 5 with 500 dates) because Bartlett weights
     under-state the long-run variance of an MA(h - 1) differential."""
@@ -132,7 +132,7 @@ def dm_test(
     if n < 3:
         raise ValueError("too few dates")
     if lag is None:
-        L = horizon - 1 if (kernel == "rectangular" and horizon > 1) else default_lag(n, horizon)
+        L = horizon - 1 if kernel == "rectangular" else default_lag(n, horizon)
     else:
         L = lag
     if horizon - 1 > L:

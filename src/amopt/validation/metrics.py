@@ -15,6 +15,12 @@ E|X - y| - 0.5 E|X - X'|, with the unbiased "fair" variant) and the closed form 
 predictive distribution; central-interval coverage and sharpness (mean width); the interval
 score of Gneiting & Raftery (2007), which is proper for central intervals.
 
+Pooling (review 2, finding 3): results carry sufficient statistics (:class:`ErrorSummary`), so
+MAE, RMSE and bias pool exactly; the median pools only from observation-level errors and is
+refused otherwise; implied-volatility results pool on identifiable counts and refuse American
+contracts (a European inversion is not an American IV); competing forecasts are compared on
+matched rows (:func:`paired_errors`), and missing predictions are refused, never dropped.
+
 Evaluation tracks are kept apart (theoretical pricing accuracy vs calibration fit vs held-out
 pricing vs future forecasting): every result carries an :class:`EvaluationTrack`, a
 :class:`PriceProvenance` and an exercise style, and :func:`combine` refuses to pool results from
@@ -25,7 +31,7 @@ market prices.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -34,6 +40,7 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.special import ndtr
 
 __all__ = [
+    "ErrorSummary",
     "EvaluationTrack",
     "MetricResult",
     "PriceProvenance",
@@ -44,6 +51,8 @@ __all__ = [
     "crps_sample",
     "interval_score",
     "iv_errors",
+    "iv_summary",
+    "paired_errors",
     "pinball_loss",
     "point_metrics",
     "pricing_errors",
@@ -67,12 +76,67 @@ class PriceProvenance(StrEnum):
 
 
 @dataclass(frozen=True)
+class ErrorSummary:
+    """Sufficient statistics of a set of errors e = prediction - observation (review 2,
+    finding 3). MAE, RMSE and bias are recovered exactly from (n, sum e, sum |e|, sum e^2) and
+    pool exactly by adding them. Order statistics (median AE) cannot be recovered from
+    summaries: they are available only while the observation-level errors are kept."""
+
+    n: int
+    sum_err: float
+    sum_abs: float
+    sum_sq: float
+    errors: F | None = None
+
+    @classmethod
+    def from_errors(cls, e: ArrayLike, keep: bool = True) -> ErrorSummary:
+        x = np.asarray(e, dtype=np.float64).ravel()
+        if not np.all(np.isfinite(x)):
+            raise ValueError("non-finite errors (align forecasts with paired_errors first)")
+        return cls(
+            int(x.size),
+            float(x.sum()),
+            float(np.abs(x).sum()),
+            float((x * x).sum()),
+            x.copy() if keep else None,
+        )
+
+    def values(self) -> dict[str, float]:
+        if self.n == 0:
+            return {}
+        out = {
+            "mae": self.sum_abs / self.n,
+            "rmse": math.sqrt(self.sum_sq / self.n),
+            "bias": self.sum_err / self.n,
+        }
+        if self.errors is not None:
+            out["median_ae"] = float(np.median(np.abs(self.errors)))
+        return out
+
+
+@dataclass(frozen=True)
 class MetricResult:
+    """One group's errors, labelled with track, provenance, exercise style and quantity
+    ("price", "iv", "spread_normalised", ...). ``n_total`` counts the observations attempted:
+    for implied volatility it exceeds ``summary.n`` (identifiable pairs only)."""
+
     track: EvaluationTrack
     provenance: PriceProvenance
     exercise: str  # "european" | "american" | "mixed"
-    values: dict[str, float]
-    n: int
+    quantity: str
+    summary: ErrorSummary
+    n_total: int
+
+    @property
+    def n(self) -> int:
+        return self.summary.n
+
+    @property
+    def values(self) -> dict[str, float]:
+        v = self.summary.values()
+        if self.n_total:
+            v["identifiable_share"] = self.summary.n / self.n_total
+        return v
 
 
 def _a(x: ArrayLike) -> F:
@@ -80,15 +144,46 @@ def _a(x: ArrayLike) -> F:
 
 
 def point_metrics(pred: ArrayLike, obs: ArrayLike) -> dict[str, float]:
-    e = _a(pred) - _a(obs)
-    if e.size == 0:
+    """MAE, RMSE, median AE and bias of matched predictions. Non-finite (missing) predictions
+    or observations are REFUSED: silently dropping them could improve the reported accuracy
+    (use :func:`paired_errors` to align forecasts and report coverage)."""
+    p, y = _a(pred), _a(obs)
+    if p.shape != y.shape:
+        raise ValueError("predictions and observations must be matched one to one")
+    if p.size == 0:
         raise ValueError("no observations")
-    return {
-        "mae": float(np.mean(np.abs(e))),
-        "rmse": float(np.sqrt(np.mean(e * e))),
-        "median_ae": float(np.median(np.abs(e))),
-        "bias": float(np.mean(e)),
-    }
+    if not (np.all(np.isfinite(p)) and np.all(np.isfinite(y))):
+        raise ValueError("missing (non-finite) predictions or observations: align first")
+    return ErrorSummary.from_errors(p - y).values()
+
+
+def paired_errors(
+    obs: ArrayLike, forecasts: Mapping[str, ArrayLike], missing: str = "refuse"
+) -> tuple[dict[str, F], dict[str, float], NDArray[np.bool_]]:
+    """Errors of competing forecasts on MATCHED observations.
+
+    ``forecasts`` maps a name to predictions aligned with ``obs`` (NaN = no forecast). Every
+    forecast is evaluated on the same rows: those where the observation and every forecast
+    exist. ``missing="refuse"`` (default) raises if any forecast misses a row another one
+    covers; ``"intersect"`` evaluates all on the common rows and reports each forecast's
+    coverage, so a forecast cannot look better by abstaining on hard cases.
+    Returns (errors by name, coverage by name, mask of common rows)."""
+    y = _a(obs).ravel()
+    preds = {k: _a(v).ravel() for k, v in forecasts.items()}
+    if not preds or any(v.shape != y.shape for v in preds.values()):
+        raise ValueError("every forecast must be aligned with the observations")
+    ok_y = np.isfinite(y)
+    cov = {k: float(np.mean(np.isfinite(v)[ok_y])) if ok_y.any() else 0.0 for k, v in preds.items()}
+    common = ok_y.copy()
+    for v in preds.values():
+        common &= np.isfinite(v)
+    if missing == "refuse" and any(c < 1.0 for c in cov.values()):
+        raise ValueError(f"forecasts miss observations (coverage {cov}); use missing='intersect'")
+    if missing not in ("refuse", "intersect"):
+        raise ValueError("missing must be 'refuse' or 'intersect'")
+    if not common.any():
+        raise ValueError("no observation is covered by every forecast")
+    return {k: v[common] - y[common] for k, v in preds.items()}, cov, common
 
 
 def pricing_errors(
@@ -125,7 +220,7 @@ def bid_ask_metrics(
     }
 
 
-def iv_errors(
+def iv_summary(
     pred_price: ArrayLike,
     obs_price: ArrayLike,
     S: ArrayLike,
@@ -134,8 +229,18 @@ def iv_errors(
     r: float,
     q: float,
     is_call: ArrayLike,
-) -> dict[str, float]:
-    """Implied-volatility error where BOTH prices are identifiable (European BSM inversion)."""
+    *,
+    exercise: str,
+) -> tuple[ErrorSummary, int]:
+    """Implied-volatility errors where BOTH prices are identifiable, with the number of pairs
+    attempted. EUROPEAN contracts only: a European BSM inversion of an American price is not an
+    American implied volatility, so American contracts are refused until an American-model
+    inversion is provided."""
+    if exercise != "european":
+        raise ValueError(
+            "American implied volatility needs an American-model inversion; the "
+            "European BSM inversion is not valid for American prices"
+        )
     from amopt.pricing.iv import IVStatus, implied_vol
 
     pp, op, s, k, t = np.broadcast_arrays(_a(pred_price), _a(obs_price), _a(S), _a(K), _a(T))
@@ -147,17 +252,26 @@ def iv_errors(
         b = implied_vol(float(op.flat[i]), *args, is_call=bool(c.flat[i]))
         if a.status is IVStatus.SUCCESS and b.status is IVStatus.SUCCESS:
             errs.append(a.iv - b.iv)
-    n = pp.size
-    if not errs:
-        return {"identifiable_share": 0.0, "n_identifiable": 0.0}
-    e = np.array(errs)
-    return {
-        "identifiable_share": len(errs) / n,
-        "n_identifiable": float(len(errs)),
-        "iv_mae": float(np.mean(np.abs(e))),
-        "iv_rmse": float(np.sqrt(np.mean(e * e))),
-        "iv_bias": float(np.mean(e)),
-    }
+    return ErrorSummary.from_errors(np.array(errs)), int(pp.size)
+
+
+def iv_errors(
+    pred_price: ArrayLike,
+    obs_price: ArrayLike,
+    S: ArrayLike,
+    K: ArrayLike,
+    T: ArrayLike,
+    r: float,
+    q: float,
+    is_call: ArrayLike,
+    *,
+    exercise: str = "european",
+) -> dict[str, float]:
+    """Summary of :func:`iv_summary` (keys prefixed iv_), with the identifiable share."""
+    summ, n = iv_summary(pred_price, obs_price, S, K, T, r, q, is_call, exercise=exercise)
+    out = {"identifiable_share": summ.n / n if n else 0.0, "n_identifiable": float(summ.n)}
+    out |= {f"iv_{k}": v for k, v in summ.values().items()}
+    return out
 
 
 def pinball_loss(q_pred: ArrayLike, obs: ArrayLike, tau: float) -> float:
@@ -217,21 +331,42 @@ def interval_score(lower: ArrayLike, upper: ArrayLike, obs: ArrayLike, alpha: fl
     return float(np.mean((up - lo) + pen))
 
 
-def combine(results: Sequence[MetricResult]) -> MetricResult:
-    """Pool metric dictionaries by observation-weighted mean, ONLY within one track and one
-    provenance. Mixing exercise styles is allowed and labelled "mixed"."""
+def combine(results: Sequence[MetricResult], require: Sequence[str] = ()) -> MetricResult:
+    """Pool groups exactly, ONLY within one track, one provenance and one quantity.
+
+    Sufficient statistics are added, so MAE, RMSE and bias equal those of the pooled
+    observations (review 2, finding 3: averaging per-group RMSEs by counts was wrong). The
+    median is pooled only if every group kept its observation-level errors; otherwise it is
+    omitted, and requesting it in ``require`` raises. Implied-volatility groups pool on their
+    identifiable counts. Mixing exercise styles is allowed and labelled "mixed"."""
     if not results:
         raise ValueError("nothing to combine")
-    tracks = {r.track for r in results}
-    provs = {r.provenance for r in results}
-    if len(tracks) > 1:
-        raise ValueError(f"refusing to pool different evaluation tracks: {sorted(tracks)}")
-    if len(provs) > 1:
-        raise ValueError(f"refusing to pool different price provenances: {sorted(provs)}")
-    keys = set.intersection(*(set(r.values) for r in results))
-    n = sum(r.n for r in results)
-    vals = {k: sum(r.values[k] * r.n for r in results) / n for k in sorted(keys)}
+    for attr, what in (
+        ("track", "evaluation tracks"),
+        ("provenance", "price provenances"),
+        ("quantity", "quantities"),
+    ):
+        kinds = {getattr(r, attr) for r in results}
+        if len(kinds) > 1:
+            raise ValueError(f"refusing to pool different {what}: {sorted(map(str, kinds))}")
+    keep = all(r.summary.errors is not None for r in results)
+    errors = np.concatenate([r.summary.errors for r in results]) if keep else None
+    pooled = ErrorSummary(
+        sum(r.summary.n for r in results),
+        sum(r.summary.sum_err for r in results),
+        sum(r.summary.sum_abs for r in results),
+        sum(r.summary.sum_sq for r in results),
+        errors,
+    )
+    if "median_ae" in require and errors is None:
+        raise ValueError("median AE cannot be pooled from summaries: keep observation errors")
     ex = {r.exercise for r in results}
+    first = results[0]
     return MetricResult(
-        results[0].track, results[0].provenance, ex.pop() if len(ex) == 1 else "mixed", vals, n
+        first.track,
+        first.provenance,
+        ex.pop() if len(ex) == 1 else "mixed",
+        first.quantity,
+        pooled,
+        sum(r.n_total for r in results),
     )

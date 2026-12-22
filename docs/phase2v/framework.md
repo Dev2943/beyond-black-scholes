@@ -167,3 +167,40 @@ See `inference.md`.
 - **Stated limit**: local files cannot stop someone who rewrites the lock, the registry and
   every hash consistently. The external anchor against that is committing registrations and
   lock files to git before the holdout is opened.
+
+## Review 2 corrections (review of PR #5 at 313e6cb)
+
+Each finding was reproduced on the audited code before it was changed, and each has regression
+tests.
+
+1. **Holdout** (`governance.py`).
+   - Consumption is persisted: a `holdout_served` registry entry is written before rows are
+     returned, so a new `HoldoutGuard`, or a process restart, cannot serve the holdout again.
+   - The guard takes the holdout dates from the registered definition and checks the dataset
+     fingerprint against it; the reviewer's `[0, 1]` request is impossible.
+   - The key carries a nonce whose hash is recorded at opening, so forged keys are refused.
+   - Opening requires the *current* registered protocol, so an amendment leaves no older lock
+     eligible, and an experiment opens at most once across all lock files.
+   - Limits, stated in the module: these are controls on the evaluation interface, not access
+     control. Direct reads of data files, consistent rewrites of every local file, or deletion
+     of the registry are outside them; git is the external anchor.
+2. **L6** (`leakage.py`).
+   - The check requires the eligible training fold (`training_eligible`, for example
+     `eligible_from_fold(fold, dates, kinds)`). Every declared fit record must be eligible, and
+     a refit by the pipeline on a store holding only eligible training records must reproduce
+     every preprocessing and calibration parameter.
+   - The synthetic pipeline now fits on its walk-forward fold. Three new leaks use data already
+     published at the origin but outside the fold: a scaler on published evaluation data, a
+     calibration running into the evaluation block, and a misdeclared fit. All three are caught
+     by L6 only; L1 and L2 cannot see them. 16 leaks in all; detection is complete and there
+     are no false alarms (`data/leakage_matrix.txt`; the previous matrix is kept as
+     `leakage_matrix_v2.*`).
+3. **Metrics pooling** (`metrics.py`).
+   - Results carry sufficient statistics, so MAE, RMSE and bias pool exactly (reviewer case:
+     7.0710678118654755).
+   - The median pools only from observation-level errors and is refused otherwise.
+   - IV pools on identifiable counts and is refused for American contracts.
+   - `paired_errors` evaluates competing forecasts on matched rows and refuses missing
+     predictions, or with `missing="intersect"` reports coverage. `point_metrics` refuses
+     non-finite values.
+4. **Bounds** (PR #4): the American call upper bound is now S·max(1, e^{−qT}).
