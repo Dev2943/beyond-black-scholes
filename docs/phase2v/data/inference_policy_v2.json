@@ -1,0 +1,122 @@
+{
+ "config_sha256": "32a8dfbaf9370478b1a0b9e48f5bab2768a6ff158c81bebfee3ef235def24524",
+ "label": "SYNTHETIC; post hoc policy comparison",
+ "dm": {
+  "1": {
+   "bartlett_v1": {
+    "size": 0.0475,
+    "fallbacks": 0,
+    "lag": 5
+   },
+   "bartlett_2h": {
+    "size": 0.0475,
+    "fallbacks": 0,
+    "lag": 5
+   },
+   "bartlett_3h": {
+    "size": 0.0475,
+    "fallbacks": 0,
+    "lag": 5
+   },
+   "rectangular": {
+    "size": 0.052,
+    "fallbacks": 0,
+    "lag": 5
+   }
+  },
+  "5": {
+   "bartlett_v1": {
+    "size": 0.0875,
+    "fallbacks": 0,
+    "lag": 5
+   },
+   "bartlett_2h": {
+    "size": 0.069,
+    "fallbacks": 0,
+    "lag": 10
+   },
+   "bartlett_3h": {
+    "size": 0.0675,
+    "fallbacks": 0,
+    "lag": 15
+   },
+   "rectangular": {
+    "size": 0.051,
+    "fallbacks": 0,
+    "lag": 4
+   }
+  },
+  "20": {
+   "bartlett_v1": {
+    "size": 0.1125,
+    "fallbacks": 0,
+    "lag": 19
+   },
+   "bartlett_2h": {
+    "size": 0.0915,
+    "fallbacks": 0,
+    "lag": 40
+   },
+   "bartlett_3h": {
+    "size": 0.0965,
+    "fallbacks": 0,
+    "lag": 60
+   },
+   "rectangular": {
+    "size": 0.0625,
+    "fallbacks": 0,
+    "lag": 19
+   }
+  }
+ },
+ "bootstrap": {
+  "1": {
+   "1": {
+    "size": 0.0525,
+    "block": 5
+   },
+   "2": {
+    "size": 0.0525,
+    "block": 5
+   },
+   "3": {
+    "size": 0.0525,
+    "block": 5
+   }
+  },
+  "5": {
+   "1": {
+    "size": 0.11,
+    "block": 5
+   },
+   "2": {
+    "size": 0.0825,
+    "block": 10
+   },
+   "3": {
+    "size": 0.07,
+    "block": 15
+   }
+  },
+  "20": {
+   "1": {
+    "size": 0.14,
+    "block": 20
+   },
+   "2": {
+    "size": 0.105,
+    "block": 40
+   },
+   "3": {
+    "size": 0.1125,
+    "block": 60
+   }
+  }
+ },
+ "selected": {
+  "dm": "rectangular",
+  "block_multiple": 3
+ },
+ "mc_se_dm": 0.004873397172404482,
+ "mc_se_boot": 0.010897247358851683
+}

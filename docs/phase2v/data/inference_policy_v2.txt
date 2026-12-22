@@ -1,0 +1,7 @@
+DM size h= 1: bartlett_v1 0.048 (lag 5), bartlett_2h 0.048 (lag 5), bartlett_3h 0.048 (lag 5), rectangular 0.052 (lag 5)
+DM size h= 5: bartlett_v1 0.087 (lag 5), bartlett_2h 0.069 (lag 10), bartlett_3h 0.068 (lag 15), rectangular 0.051 (lag 4)
+DM size h=20: bartlett_v1 0.113 (lag 19), bartlett_2h 0.091 (lag 40), bartlett_3h 0.097 (lag 60), rectangular 0.062 (lag 19)
+bootstrap size h= 1: block 5 0.052, block 5 0.052, block 5 0.052
+bootstrap size h= 5: block 5 0.110, block 10 0.083, block 15 0.070
+bootstrap size h=20: block 20 0.140, block 40 0.105, block 60 0.113
+selected (rule: min max_h in 1,5 |size - 0.05|): DM rectangular, bootstrap block multiple 3
