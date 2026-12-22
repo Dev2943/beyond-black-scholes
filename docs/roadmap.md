@@ -1,4 +1,4 @@
-# Reconciled roadmap (after Phase 1A/1B)
+# Reconciled roadmap (after Phase 1A/1B; status updated after Phase 2)
 
 **What this reconciles:**
 - amopt's Phase 0 roadmap (12 phases);
@@ -36,8 +36,8 @@ P10 → P11 (Lab export) ; any → P12 (report)
 | **1A** | European BSM with q: prices, five Greeks, regimes, statuses | 0 | QuantLib + mpmath + FD; conditioning-aware errors | done; audit corrections in Phase 1C patch |
 | **1B** | Robust IV: three solvers, statuses, identifiability, bid/ask; Merton benchmark script | 1A | 0 false successes; old bug reproduced and fixed | done; audit corrections in Phase 1C patch |
 | **1C** | CRR lattice (European + American), contract-level `Pricer` protocol, Z1–Z5 registered; audit patch for 1A/1B | 1A/1B approved | `docs/phase1c/verification-report.md` | done (conditionally approved; Step 1 corrections in Phase 1D) |
-| **1D** | Leisen-Reimer; American FD PDE (θ-scheme, Rannacher, LCP by policy iteration with a checked M-matrix); discrete cash dividends (ADR-0014, FD only); CRR audit corrections. BAW still blocked on its source (B-11) | B-2 (working paper + implementation), B-3 (by policy iteration), B-4, B-5 resolved | PDE, LR and QuantLib FD agree within 1.9e-7; American put benchmark promoted (revision 3) | **done, awaiting review** (`docs/phase1d/verification-report.md`) |
-| 2 | Numerical validation: convergence studies, synthetic market generator, reproducibility | 1C–1D | all references agree within stated tolerances | planned |
+| **1D** | Leisen-Reimer; American FD PDE (θ-scheme, Rannacher, LCP by policy iteration with a checked M-matrix); discrete cash dividends (ADR-0014, FD only); CRR audit corrections. BAW still blocked on its source (B-11) | B-2 (working paper + implementation), B-3 (by policy iteration), B-4, B-5 resolved | PDE, LR and QuantLib FD agree within 1.9e-7; American put benchmark promoted (revision 3) | done (approved, merged in PR #3) (`docs/phase1d/verification-report.md`) |
+| **2** | Numerical validation: unified harness (BSM, CRR, LR, PDE, BAW), convergence studies on 176 predefined synthetic cases, PDE time grids (uniform / graded / Forsyth–Vetzal adaptive), boundary validation against an independent integral equation, dividend-jump interpolation choice (PCHIP), seeded synthetic generator, regression baselines; BAW verified and implemented; LS Table 1 verified | 1C–1D | all failing cases listed, none hidden; independence enforced | **done, awaiting review** (`docs/phase2/verification-report.md`) |
 | 2V | Validation harness: walk-forward splits, leakage suite L1–L9, HAC Diebold-Mariano, block bootstrap, Holm, power, holdout lock (Part 5 Phase 3) | 2 (synthetic data) | injected leaks caught; nominal size on simulated tests | planned (moved earlier, per D14) |
 | 4 | Market data: point-in-time store with five timestamps (event, published, ingested, revised, effective), quality filters, carry, corporate actions, licence controls | 2V; data access for real vendors | synthetic and forward-collected data first; vendor adapters wait for gate G1 | partly built (two clocks); blocked on B-7 for vendor data |
 | 5 | Surfaces: de-Americanisation as hypothesis H-ARCH-1, SVI/SSVI with Gatheral-Jacquier constraints, projection, SPX/XSP European control | 2, 4 (or synthetic) | zero violations after projection; synthetic recovery within noise | planned |
