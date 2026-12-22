@@ -289,3 +289,14 @@ Remote CI is recorded in the next addendum.
   R-5-09).
 - No code acceptance criterion fails.
 
+
+## Addendum: remote CI for the corrective review (commit 7678569)
+
+| run | event | Python 3.12.3 | Python 3.13.14 |
+|---|---|---|---|
+| [51188664753](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51188664753) | push (`phase-5`) | 996 default, 85 reference, 27 benchmark passed; ruff and mypy clean | same |
+| [51188674533](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51188674533) | pull_request (#7, base `main`) | same | same |
+
+The counts and the interpreter assertion lines ("expected Python 3.1x; running 3.1x.y") were
+read from the job logs. Property tests run inside the default suite in CI. This addendum is a
+documentation-only commit on top of 7678569.
