@@ -62,8 +62,9 @@ screen.
 - **uniform**: everything else, i.e. European contracts, discrete cash dividends (not
   validated for graded) and coarse grids.
 
-Explicit `"uniform"` (and `no_exercise_identity=False`) reproduces pre-patch results bit for bit;
-a test pins two values computed from e91bf96. The resolved grid is reported in
+Explicit `"uniform"` (and `no_exercise_identity=False`) reproduces pre-patch results to 1e-12
+relative: bit for bit on the same machine, with last-bit differences across interpreters (R-2-11).
+A test pins two values computed from e91bf96. The resolved grid is reported in
 `diagnostics["time_grid"]`.
 
 The Phase 2 studies, harness and baselines name their grids explicitly and are unaffected.

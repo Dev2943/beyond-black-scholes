@@ -220,7 +220,8 @@ the runs finish, so that this report does not need a further commit.
   tests cover the generator and the harness.
 - **NOT_CONVERGED** is retained. The no-exercise identity is used with provenance (ADR-0018 §3).
 - **Default time grid**: "auto" → graded for American contracts without cash dividends at ≥ 200
-  steps (ADR-0018 §4). Explicit uniform reproduces pre-patch values bit for bit.
+  steps (ADR-0018 §4). Explicit uniform reproduces pre-patch values to 1e-12
+  relative (last-bit differences across interpreters, R-2-11).
 - **Baselines**: revision 3, with the reason recorded. All 106 engine values are unchanged; work
   counters changed for identity cases. No benchmark register value changed.
 - **Not re-run**: the 176-case harness study ran before the patch and was not repeated. It names

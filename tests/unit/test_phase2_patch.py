@@ -339,15 +339,21 @@ def test_auto_time_grid_resolution(
 
 def test_explicit_uniform_reproduces_pre_patch_default() -> None:
     """Pre-patch default (uniform, LCP) values at 800 x 800, computed from commit e91bf96 before
-    the patch: reproduced bit for bit with time_grid="uniform" (and, for the no-exercise call,
-    no_exercise_identity=False)."""
+    the patch: reproduced with time_grid="uniform" (and, for the no-exercise call,
+    no_exercise_identity=False). Bit-identical on the machine that recorded them; across
+    interpreters the last bit can differ (CI: Python 3.13 gave ...583 vs ...584, R-2-11), so the
+    comparison allows 1e-12 relative (ADR-0005 determinism scope)."""
+
+    def same(a: float, b: float) -> bool:
+        return abs(a - b) <= 1e-12 * abs(b)
+
     put = FDEngine(FDConfig(time_grid="uniform")).price(
         VanillaContract.of("put", "american", 40.0, 1.0), MarketState(36.0, 0.06, 0.0, 0.2)
     )
-    assert put.value == 4.486498627555584
+    assert same(put.value, 4.486498627555584)
     call = FDEngine(FDConfig(time_grid="uniform", no_exercise_identity=False, greeks=True)).price(
         VanillaContract.of("call", "american", 100.0, 1.0), MarketState(100.0, 0.05, 0.0, 0.25)
     )
-    assert call.value == 12.335540884911905
+    assert same(call.value, 12.335540884911905)
     assert call.greeks is not None
-    assert call.greeks.theta == -7.250778176537409
+    assert same(call.greeks.theta, -7.250778176537409)
