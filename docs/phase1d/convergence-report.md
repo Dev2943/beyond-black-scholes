@@ -197,29 +197,31 @@ European put (S = 100, r = 5%, q = 2%, σ = 25%). Errors are against BSM, and th
 
 ## 6. Discrete cash dividends (ADR-0014): convergence with and without the Rannacher restart
 
-S = K = 100, T = 1, r = 5%, σ = 25%, dividends 2.0 at 110/365 and 292/365; joint refinement N = M = 250…4000.
+Regenerated after the audit patch (cubic-spline jump, at least 8 steps per segment). S = K = 100, T = 1, r = 5%, σ = 25%, dividends 2.0 at 110/365 and 292/365; joint refinement N = M = 250…4000.
 
 | variant | contract | V(4000) | value orders | gamma orders |
 |---|---|---|---|---|
-| restart | call european | 10.22467560 | [1.04, 2.35, 2.01] | [-0.5, 3.98, 2.12] |
-| restart | put european | 9.23926849 | [1.62, 6.28, 2.5] | [-0.23, 3.62, 2.07] |
-| restart | call american | 10.44130610 | [0.92, 2.79, 2.01] | [-0.24, 4.08, 2.07] |
-| restart | put american | 9.56291719 | [5.48, -0.98, 1.29] | [-2.25, 7.89, -0.83] |
-| no_restart | call european | 10.22467577 | [1.05, 2.34, 2.01] | [-0.42, 3.92, 2.11] |
-| no_restart | put european | 9.23926863 | [1.51, 5.64, 2.29] | [-0.14, 3.57, 2.06] |
-| no_restart | call american | 10.44130628 | [0.93, 2.79, 2.01] | [-0.17, 4.03, 2.06] |
-| no_restart | put american | 9.56291735 | [5.15, -0.64, 1.27] | [-1.81, 6.79, 0.57] |
+| restart | call european | 10.22463992 | [2.0, 2.0, 2.0] | [2.0, 2.0, 2.0] |
+| restart | put european | 9.23924963 | [2.0, 2.0, 2.0] | [2.0, 2.0, 2.0] |
+| restart | call american | 10.44127502 | [2.18, 1.76, 2.06] | [2.19, 1.76, 2.07] |
+| restart | put american | 9.56289773 | [1.93, 1.92, 1.84] | [1.91, 1.88, 1.83] |
+| no_restart | call european | 10.22464008 | [2.0, 2.0, 2.0] | [2.0, 2.0, 2.0] |
+| no_restart | put european | 9.23924977 | [2.0, 2.0, 2.0] | [2.0, 2.0, 2.0] |
+| no_restart | call american | 10.44127520 | [2.19, 1.76, 2.07] | [2.2, 1.76, 2.07] |
+| no_restart | put american | 9.56289789 | [1.93, 1.92, 1.84] | [1.91, 1.88, 1.82] |
 
 **Reading.**
-- The asymptotic order is about 2 for European options and the American call, and about 1.3 for the American put.
-- Restarting Rannacher after each ex-date changes values by ≤ 3e-7 and leaves the orders unchanged. **No measurable benefit is observed.** The restart is kept as a conservative default, and this is recorded as a finding, not a justification.
-- Independent checks (unit and reference tests):
+- **Orders:** 2.00 for European prices and gammas. For American options 1.76–2.19 (call) and 1.82–1.93 (put).
+- **Before the audit patch** (linear interpolation) the orders were irregular: the American put was about 1.3, and the European coarse-level orders ranged 1.0–6.3.
+- **Rannacher restart** after each ex-date: values change by ≤ 2e-7 and the orders are unchanged. **No measurable benefit is observed.** The restart is kept as a conservative default, recorded as a finding and not as a justification.
+- **Independent checks** (unit and reference tests):
   - Monte Carlo of the same model within 3 SE;
-  - QuantLib FD's Spot model within 1.6e-5 after Richardson on both sides;
-  - ex-date at 0⁺ equals BSM(S − D) to the discretisation error;
+  - QuantLib FD's Spot model within 4e-5 after Richardson;
+  - ex-date at 0⁺ equals BSM(S − D);
   - parity;
-  - the American call (q = 0) exercises only just before ex-dates;
-  - huge-dividend limits match their closed forms.
+  - American call (q = 0) exercise only just before ex-dates;
+  - huge-dividend limits;
+  - calendar theta against independent quadrature (02-audit-patch.md).
 
 ## 7. Peizer-Pratt inversion and the QuantLib terminal-date observation
 

@@ -59,8 +59,11 @@ it can serve as an independent implementation of the *same* model.
    QuantLib instead clamps S - D to its grid minimum, which is also near 0. The two conventions
    differ only where S <= D, which in the verification cases has negligible probability. A test
    reports any sensitivity.
-6. **Interpolation.** V(S - D, t_d+) is read off the log-spot grid by linear interpolation in
-   x = ln S. Its error is (h^2/8) max|V_xx|, which is second order like the scheme. Points
+6. **Interpolation** (amended in the audit patch). V(S - D, t_d+) is read off the log-spot
+   grid by a **cubic spline (not-a-knot) in x = ln S**. Linear interpolation (the original
+   choice, and QuantLib's) keeps prices second order but gives O(1)-relative errors in the
+   second differences of the post-jump data, and that made theta near an ex-date erratic
+   (measured; docs/phase1d/02-audit-patch.md). Points
    S - D below the grid's smallest spot use the boundary formula of item 7 at that spot (or the
    S = 0 values of item 5).
 7. **Boundaries with dividends.** The Dirichlet values are the escrowed-adjusted BSM European
@@ -69,6 +72,11 @@ it can serve as an independent implementation of the *same* model.
    *boundary approximation only*. At the far ends the option is either worthless or linear in
    S, and there it equals model A's value, e^{-r tau}(E[S_T] - K), because
    E[S_T] = S e^{(r-q) tau} - sum D_i e^{(r-q)(T - t_i)}. The domain study measures its effect.
+8a. **Theta with dividends** (audit patch). Calendar-time theta moves the valuation date
+   with the calendar expiry and ex-dates fixed (each tau_i = T - t_i unchanged). It is one-sided
+   backward when the forward bump would cross an ex-date. The old fixed-ex-date bump is kept
+   as the diagnostic `expiry_sensitivity_dV_dT`. With ex-dates, each time segment gets at least
+   8 steps.
 8. **Stability.** The jump turns a smooth V into one that is non-smooth near S = D. For American
    options, the max with g(S) adds a kink at the boundary. Rannacher start-up (the configured
    number of backward-Euler half steps) is therefore restarted after every ex-date. This is a

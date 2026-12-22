@@ -1,5 +1,36 @@
 # Phase 1D verification report
 
+## Addendum: audit patch (review of 132106c)
+
+Details are in `02-audit-patch.md`; every finding was reproduced first. **[V]**
+
+1. **Dividend theta** was an expiry sensitivity. It is now calendar-time theta: the valuation
+   date moves with the calendar expiry and ex-dates fixed, one-sided at ex-date crossings.
+   - European errors vs independent quadrature are ≤ 3.5e-5 (8 cases).
+   - American theta agrees with the operator theta to ≤ 3.3e-5.
+   - Found while validating and fixed with measurements: linear → cubic-spline jump
+     interpolation, and at least 8 steps per segment.
+2. **The M-matrix check now covers European pricing.** The audit's negative price is now
+   `INVALID_GRID`. An output guard rules out OK for non-finite or negative prices, and CN
+   monotonicity diagnostics are reported.
+3. **Degenerate grids** (σ = 1e-200, log step 1e-320 / 1e-9 / 1e300) return `INVALID_GRID`.
+   All validation happens before arithmetic or allocation.
+4. **Policy-iteration termination** now requires a scaled primal, dual and complementarity
+   acceptance test. Regression cases cover poor conditioning, low vol, negative rates and fine
+   grids.
+5. **Sources:**
+   - BAW and Longstaff-Schwartz full texts were **not obtainable** here, so BAW is not
+     implemented.
+   - Longstaff-Schwartz Table 1 is registered separately as a 50-date Bermudan benchmark,
+     4.478 ± 5e-4. Two amopt lattices reproduce it at 4.47781. The transcription is not yet
+     checked against the paper.
+   - Forsyth & Vetzal was obtained (Phase 2C input).
+   - The Leisen-Reimer journal check is still pending.
+
+The rest of this report is the original Phase 1D report (132106c). Where the patch changed a
+dividend result, convergence-report.md §6 has been regenerated.
+
+
 **Scope:**
 - the corrective patch for the Phase 1C audit (Step 1);
 - Phase 1D: Leisen-Reimer, the finite-difference PDE with policy iteration, and discrete cash

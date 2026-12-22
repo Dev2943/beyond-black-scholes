@@ -41,6 +41,7 @@ from typing import Final
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.interpolate import CubicSpline
 from scipy.linalg import lapack
 
 from amopt.pricing.bsm import Regime, bsm_price
@@ -63,6 +64,10 @@ EPS: Final = float(np.finfo(np.float64).eps)
 TINY: Final = float(np.finfo(np.float64).tiny)
 MAX_GRID_NODES: Final = 2_000_000
 MAX_TIME_STEPS: Final = 1_000_000
+#: Largest nodes x time levels per solve (CPU budget guard; the memory is O(nodes)).
+MAX_WORK: Final = 20_000_000_000
+#: A returned price below -NEG_TOL_REL * max(S, K) is "materially negative" -> NUMERICAL_FAILURE.
+NEG_TOL_REL: Final = 1024 * float(np.finfo(np.float64).eps)
 #: Largest |x| = |ln S| on the grid, so every node spot is finite and normal.
 MAX_LOG_SPOT: Final = 700.0
 
@@ -158,16 +163,31 @@ def build_grid(
         lo = min(lo, math.log(S - div_total) - half)
     if not (abs(lo) <= MAX_LOG_SPOT and abs(hi) <= MAX_LOG_SPOT):
         return None, "grid spots outside float64 range (|ln S| > 700 at a domain end)"
+    if not hi - lo > 0.0:
+        return None, (f"domain collapses in float64 (sigma sqrt(T) = {sigma * math.sqrt(T):.3g} "
+                      "is too small for a grid)")  # fmt: skip
     h_t = cfg.log_step if cfg.log_step is not None else (hi - lo) / cfg.space_steps
+    if not (math.isfinite(h_t) and h_t > 0.0):
+        return None, "log step is not positive and finite"
     dist = abs(xk - x0)
     on_node = True
     if cfg.align_strike and dist >= 0.5 * h_t:
-        h = dist / max(1, round(dist / h_t))
+        m_cells = round(dist / h_t)
+        if not m_cells <= MAX_GRID_NODES:
+            return None, f"strike alignment needs {m_cells:.3g} cells, above {MAX_GRID_NODES}"
+        h = dist / max(1, m_cells)
     else:
         h = h_t
         on_node = dist == 0.0
-    if not h > 0.0:
-        return None, "log step underflows"
+    # Checked before any division by h or allocation: nodes must be distinguishable in float64
+    # and their number bounded (audit 1D-2, finding 3).
+    resolution = 8.0 * EPS * max(1.0, abs(lo), abs(hi))
+    if not h >= resolution:
+        svt = sigma * math.sqrt(T)
+        return None, (f"log step {h:.3g} below the float64 resolution {resolution:.3g} of the "
+                      f"grid (sigma sqrt(T) = {svt:.3g} is too small for a grid)")  # fmt: skip
+    if not (hi - lo) / h + 4.0 <= MAX_GRID_NODES:
+        return None, f"grid needs about {(hi - lo) / h:.3g} nodes, above {MAX_GRID_NODES}"
     j_lo = math.floor((lo - x0) / h) - 1
     j_hi = math.ceil((hi - x0) / h) + 1
     j_lo, j_hi = min(j_lo, -2), max(j_hi, 2)
@@ -210,7 +230,8 @@ class Operator:
 
 
 def operator(r: float, q: float, sigma: float, h: float, conv: Convection) -> Operator:
-    alpha = 0.5 * sigma * sigma / (h * h)
+    sh = sigma / h  # ratio first: sigma^2 and h^2 may both underflow
+    alpha = 0.5 * sh * sh
     mu = r - q - 0.5 * sigma * sigma
     beta = mu / (2.0 * h)
     use_central = conv is Convection.CENTRAL or (conv is Convection.AUTO and alpha >= abs(beta))
@@ -219,6 +240,14 @@ def operator(r: float, q: float, sigma: float, h: float, conv: Convection) -> Op
     if mu >= 0.0:
         return Operator(alpha, -2.0 * alpha - mu / h - r, alpha + mu / h, "upwind")
     return Operator(alpha - mu / h, -2.0 * alpha + mu / h - r, alpha, "upwind")
+
+
+def operator_issue(op: Operator, k_max: float) -> str | None:
+    """Reason the scaled operator coefficients are unusable (non-finite), or None."""
+    vals = (op.lower, op.diag, op.upper, k_max * op.lower, k_max * op.diag, k_max * op.upper)
+    if not all(math.isfinite(v) for v in vals):
+        return "operator coefficients are not finite (sigma/h or the drift term overflows)"
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +284,12 @@ class SolveStats:
     dividend_exercise_nodes: list[int] = field(default_factory=list)
     #: Steps whose LCP stopped on the stationary-iterate rule rather than an unchanged policy.
     stationary_stops: int = 0
+    #: Max over steps of the scaled LCP measures (acceptance needs all <= 1; see solve()).
+    lcp_primal_violation_max: float = -math.inf
+    lcp_dual_violation_max: float = -math.inf
+    lcp_scaled_residual_max: float = 0.0
+    #: Steps where the stopping rule fired but the acceptance test failed.
+    acceptance_failures: int = 0
 
 
 @dataclass(slots=True)
@@ -263,6 +298,7 @@ class Solution:
     prev_values: FloatArray  # at the previous time level (tau = T - k_last)
     stats: SolveStats
     boundary_raw: dict[str, FloatArray] | None
+    counts: tuple[int, ...] = ()  # steps per segment (frozen for bumped repricings)
 
 
 def _tridiag_matvec(a_l: float, a_d: float, a_u: float, x: FloatArray) -> FloatArray:
@@ -307,19 +343,27 @@ def _boundary_values(
 
 
 def _schedule(
-    T: float, cfg: FDConfig, div_taus: list[float]
-) -> tuple[list[tuple[float, float]], dict[int, int]]:
+    T: float, cfg: FDConfig, div_taus: list[float], counts: tuple[int, ...] | None = None
+) -> tuple[list[tuple[float, float]], dict[int, int], tuple[int, ...]]:
     """Time steps (k, theta) from tau = 0 to T with every ex-date level tau_d exact.
 
     Segments between mandatory levels get max(1, round(M * length / T)) uniform steps; CN
     segments start with Rannacher's backward-Euler half steps, restarted after every ex-date
-    (ADR-0014 item 8). Returns the steps and {step index -> dividend index} for the jumps."""
+    (ADR-0014 item 8). ``counts`` freezes the steps per segment (bumped repricings must not
+    re-round them, or the difference picks up a discretisation jump). Returns the steps,
+    {step index -> dividend index} and the counts used."""
     marks = [0.0, *sorted(div_taus), T]
     steps: list[tuple[float, float]] = []
     jumps: dict[int, int] = {}
+    used: list[int] = []
     order = sorted(range(len(div_taus)), key=lambda i: div_taus[i])
+    # With ex-dates, every segment gets at least 8 steps: a segment of one step leaves theta
+    # (calendar repricing) unresolved when an ex-date is within a step of valuation (measured:
+    # error stuck at ~1.3e-4 for t_d = 1.5e-4; with 8, it converges; 02-audit-patch.md section 1).
+    n_min = 8 if div_taus else 1
     for seg, (a, b) in enumerate(itertools.pairwise(marks)):
-        n = max(1, round(cfg.time_steps * (b - a) / T))
+        n = counts[seg] if counts is not None else max(n_min, round(cfg.time_steps * (b - a) / T))
+        used.append(n)
         k = (b - a) / n
         if cfg.scheme is TimeScheme.BACKWARD_EULER:
             steps += [(k, 1.0)] * n
@@ -328,7 +372,7 @@ def _schedule(
             steps += [(0.5 * k, 1.0)] * (2 * R) + [(k, 0.5)] * (n - R)
         if seg < len(order):
             jumps[len(steps) - 1] = order[seg]
-    return steps, jumps
+    return steps, jumps, tuple(used)
 
 
 def _zero_stock_value(K: float, tau: float, r: float, is_call: bool, american: bool) -> float:
@@ -352,7 +396,11 @@ def _apply_dividend(
     pos = post > 0.0
     below = pos & (post < s[0])
     inside = pos & ~below
-    out[inside] = np.interp(np.log(post[inside]), x, V)
+    # Cubic spline (not-a-knot) in x: O(h^4) values and O(h^2) second differences. Linear
+    # interpolation (QuantLib's choice) keeps prices second order but injects O(1)-relative
+    # noise into L_h V right after the jump, so theta within a few steps of an ex-date was
+    # erratic (Phase 1D audit-patch study, docs/phase1d/02-audit-patch.md section 1).
+    out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(np.log(post[inside]))
     if below.any():
         sb = post[below]
         pv = float(_pv_remaining(np.array([tau_d]), later, r, q)[0]) if later else 0.0
@@ -378,22 +426,42 @@ def solve(
     grid: Grid, K: float, T: float, r: float, q: float, sigma: float, is_call: bool,
     american: bool, cfg: FDConfig, want_boundary: bool = False,
     dividends: tuple[tuple[float, float], ...] = (),
+    seg_counts: tuple[int, ...] | None = None,
 ) -> tuple[Solution | None, str | None, PricingStatus, dict[str, object]]:  # fmt: skip
     """March from tau = 0 to tau = T. ``dividends`` are (tau_d, amount) with 0 < tau_d < T.
-    Returns (solution, reason, status, grid diagnostics)."""
+    Returns (solution, reason, status, grid diagnostics). Every input is validated before
+    arithmetic or allocation; failures are statuses, never exceptions."""
     div_taus = [d[0] for d in dividends]
-    steps, jumps = _schedule(T, cfg, div_taus)
+    if not (math.isfinite(T) and T > 0.0) or any(not 0.0 < t < T for t in div_taus):
+        return None, "time to expiry or ex-date levels invalid", PricingStatus.INVALID_GRID, {}
+    if seg_counts is not None and len(seg_counts) != len(div_taus) + 1:
+        return None, "frozen schedule does not match the dividends", PricingStatus.INVALID_GRID, {}
+    steps, jumps, counts = _schedule(T, cfg, div_taus, seg_counts)
+    k_max = max(kk for kk, _ in steps)
+    if not (k_max > 0.0 and math.isfinite(k_max)):
+        return None, "time step not positive and finite", PricingStatus.INVALID_GRID, {}
+    if grid.size * len(steps) > MAX_WORK:
+        why = f"work {grid.size * len(steps):.3g} node-steps above {MAX_WORK:.3g}"
+        return None, why, PricingStatus.INVALID_GRID, {}
     op = operator(r, q, sigma, grid.h, cfg.convection)
-    diag: dict[str, object] = {"convection_used": op.scheme}
+    diag: dict[str, object] = {"convection_used": op.scheme, "segment_steps": counts}
+    issue = operator_issue(op, k_max)
+    if issue is not None:
+        return None, issue, PricingStatus.INVALID_GRID, diag
     checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
     worst = min(checks.values(), key=lambda c: c.dominance_margin)
     diag["m_matrix"] = worst.ok
     diag["m_matrix_margin"] = worst.dominance_margin
     cn_explicit = [1.0 + (1.0 - th) * kk * op.diag for kk, th in set(steps) if th < 1.0]
-    #: CN's explicit part I + k/2 L_h has a non-negative diagonal iff this is >= 0; when it is
-    #: not, the scheme is not monotone (oscillation risk), which Rannacher start-up damps.
+    #: CN's explicit part I + (1 - theta) k L_h is a non-negative matrix (monotone) iff its
+    #: off-diagonals are >= 0 (they are, once the Z-pattern holds) and this diagonal is >= 0.
+    #: When it is not, positivity is not guaranteed and the output guard below applies.
     diag["cn_explicit_diag_min"] = min(cn_explicit) if cn_explicit else None
-    if american and not worst.ok:
+    diag["cn_explicit_monotone"] = (min(cn_explicit) >= 0.0) if cn_explicit else True
+    # The implicit operator must be a (sufficient-condition) M-matrix for *every* contract:
+    # for American exercise it is the policy-iteration assumption, and for European pricing it
+    # is what makes the implicit solve positivity-preserving (audit 1D-2, finding 2).
+    if not worst.ok:
         return None, worst.reason, PricingStatus.INVALID_GRID, diag
     x = grid.x()
     s = np.exp(x)
@@ -434,7 +502,10 @@ def solve(
             dl = np.full(ni - 1, a_l)
             dd = np.full(ni, a_d)
             du = np.full(ni - 1, a_u)
-            xi = _gtsv(dl, dd, du, rhs)
+            try:
+                xi = _gtsv(dl, dd, du, rhs)
+            except np.linalg.LinAlgError as exc:
+                return None, str(exc), PricingStatus.NUMERICAL_FAILURE, diag
         else:
             # Policy iteration (RW Algorithm 2.1). Policy True = continuation row of A,
             # False = exercise row x_i = c_i; ties go to continuation (RW (2.4)). Stop when the
@@ -465,7 +536,10 @@ def solve(
                 dd = np.where(ex, 1.0, a_d)
                 dl = np.where(ex[1:], 0.0, a_l)
                 du = np.where(ex[:-1], 0.0, a_u)
-                x_new = _gtsv(dl, dd, du, np.where(ex, c, rhs))
+                try:
+                    x_new = _gtsv(dl, dd, du, np.where(ex, c, rhs))
+                except np.linalg.LinAlgError as exc:
+                    return None, str(exc), PricingStatus.NUMERICAL_FAILURE, diag
                 its += 1
                 stationary = bool(np.all(np.abs(x_new - xi) <= 4.0 * EPS * np.abs(x_new) + TINY))
                 xi = x_new
@@ -474,14 +548,33 @@ def solve(
                     converged = True
                     stats.stationary_stops += 1
                     break
+            # Independent acceptance test (audit 1D-2, finding 4): whatever rule stopped the
+            # iteration, the final iterate must satisfy, componentwise and scaling-aware,
+            #   primal feasibility  x - c >= -tol,  dual feasibility  A x - b >= -tol,
+            #   complementarity     |min(A x - b, x - c)| <= tol,
+            # tol_i = 64 eps ((|A||x|)_i + |b_i| + |c_i|): the rounding bound of the residual of
+            # a backward-stable tridiagonal solve (looser than the 16 eps policy tie, so an
+            # unchanged policy always passes; a stationary stop must earn it).
+            res = _tridiag_matvec(a_l, a_d, a_u, xi) - rhs
+            gap = xi - c
+            acc = 64.0 * EPS * (_tridiag_matvec(abs(a_l), abs(a_d), abs(a_u), np.abs(xi))
+                                + np.abs(rhs) + np.abs(c)) + TINY  # fmt: skip
+            primal = float(np.max(-gap / acc))
+            dual = float(np.max(-res / acc))
+            compl = float(np.max(np.abs(np.minimum(res, gap)) / acc))
+            stats.lcp_primal_violation_max = max(stats.lcp_primal_violation_max, primal)
+            stats.lcp_dual_violation_max = max(stats.lcp_dual_violation_max, dual)
+            stats.lcp_scaled_residual_max = max(stats.lcp_scaled_residual_max, compl)
+            if converged and max(primal, dual, compl) > 1.0:
+                converged = False
+                stats.acceptance_failures += 1
             if not converged:
                 stats.not_converged_steps += 1
             policy = used
             stats.lcp_solves += 1
             stats.pi_iterations_total += its
             stats.pi_iterations_max = max(stats.pi_iterations_max, its)
-            res = _tridiag_matvec(a_l, a_d, a_u, xi) - rhs
-            comp = np.minimum(res, xi - c)
+            comp = np.minimum(res, gap)
             scale = max(1.0, float(np.max(np.abs(rhs))))
             stats.complementarity_residual_max = max(
                 stats.complementarity_residual_max, float(np.max(np.abs(comp))) / scale
@@ -518,9 +611,12 @@ def solve(
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
         if not np.all(np.isfinite(xi)):
             return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
-    sol = Solution(V, prev, stats, raw)
+    sol = Solution(V, prev, stats, raw, counts)
     if stats.not_converged_steps:
-        return sol, "policy iteration hit its cap", PricingStatus.NOT_CONVERGED, diag
+        why = (f"policy iteration not accepted at {stats.not_converged_steps} steps "
+               f"({stats.acceptance_failures} failed the residual test, "
+               "the others hit the cap)")  # fmt: skip
+        return sol, why, PricingStatus.NOT_CONVERGED, diag
     return sol, None, PricingStatus.OK, diag
 
 
@@ -603,6 +699,20 @@ class FDEngine:
         if sol is None:
             return result(math.nan, st, reason=why, **diag)
         value, delta, gamma, _ = spot_greeks(grid, sol.values, S)
+        # Output guard (audit 1D-2, findings 2-3): a non-finite or materially negative price is
+        # never returned as OK, and it is not clipped either.
+        neg_tol = NEG_TOL_REL * max(S, K)
+        diag["min_grid_value"] = float(np.min(sol.values))
+        diag["negative_grid_nodes"] = int(np.sum(sol.values < -neg_tol))
+        if not math.isfinite(value):
+            return result(math.nan, PricingStatus.NUMERICAL_FAILURE,
+                          reason="non-finite price", **diag)  # fmt: skip
+        if value < -neg_tol:
+            mono = (
+                "" if diag.get("cn_explicit_monotone", True) else " (CN explicit part not monotone)"
+            )
+            return result(value, PricingStatus.NUMERICAL_FAILURE,
+                          reason=f"negative price {value:.3g}{mono}", **diag)  # fmt: skip
         if not divs:
             diag["bsm_european"] = float(ref.price)
         if american:
@@ -612,10 +722,15 @@ class FDEngine:
                 "pi_iterations_mean": sol.stats.pi_iterations_total / max(1, sol.stats.lcp_solves),
                 "complementarity_residual_max": sol.stats.complementarity_residual_max,
                 "pi_stationary_stops": sol.stats.stationary_stops,
+                "lcp_primal_violation_max": sol.stats.lcp_primal_violation_max,
+                "lcp_dual_violation_max": sol.stats.lcp_dual_violation_max,
+                "lcp_scaled_residual_max": sol.stats.lcp_scaled_residual_max,
+                "lcp_acceptance_failures": sol.stats.acceptance_failures,
                 "dividend_exercise_nodes": list(sol.stats.dividend_exercise_nodes),
             })  # fmt: skip
             if cfg.european_twin:
-                eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs)
+                eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs,
+                                    sol.counts)  # fmt: skip
                 if eu is not None:
                     e = float(eu.values[grid.spot_index])
                     diag["fd_european"] = e
@@ -632,15 +747,33 @@ class FDEngine:
         return result(value, PricingStatus.OK, regime="grid", **diag)
 
     def _reprice(self, grid: Grid, K: float, T: float, r: float, q: float, v: float,
-                 call: bool, am: bool, cash: tuple[CashDividend, ...] = ()
-                 ) -> tuple[float, str]:  # fmt: skip
-        """Reprice on the frozen x grid (only k = T/M and the coefficients change). Cash
-        dividends keep their calendar ex-dates, so their tau_d move with T."""
-        divs, _ = dividends_for(T, cash)
-        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs)
+                 call: bool, am: bool, divs: tuple[tuple[float, float], ...],
+                 counts: tuple[int, ...]) -> tuple[float, str]:  # fmt: skip
+        """Reprice on the frozen x grid with the frozen steps per segment: only k, the
+        coefficients and the given dividend levels change."""
+        if not (math.isfinite(v) and v > 0.0 and math.isfinite(T) and T > 0.0):
+            return math.nan, "unavailable: bumped sigma or T not positive"
+        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs, counts)
         if sol is None or st is not PricingStatus.OK:
             return math.nan, f"unavailable: {why}"
-        return float(sol.values[grid.spot_index]), "ok"
+        val = float(sol.values[grid.spot_index])
+        if not math.isfinite(val):
+            return math.nan, "unavailable: non-finite repriced value"
+        return val, "ok"
+
+    @staticmethod
+    def _shifted(T: float, cash: tuple[CashDividend, ...], shift: float
+                 ) -> tuple[tuple[tuple[float, float], ...] | None, str]:  # fmt: skip
+        """Dividend levels when the valuation date moves by ``shift`` (years) with the calendar
+        expiry and ex-dates fixed: remaining maturity T - shift and remaining ex-date times
+        t_i - shift, so each tau_i = T - t_i is unchanged. None if the shift crosses an
+        ex-date (t_i <= shift) or expiry."""
+        if not T - shift > 0.0:
+            return None, "bump crosses expiry"
+        live = [d for d in cash if d.time < T and d.amount > 0.0]
+        if any(d.time - shift <= 0.0 for d in live):
+            return None, "bump crosses an ex-dividend date"
+        return tuple((T - d.time, d.amount) for d in live), "ok"
 
     def _greeks(
         self, grid: Grid, sol: Solution, contract: VanillaContract, state: MarketState,
@@ -651,21 +784,62 @@ class FDEngine:
         r, q, v = state.rate, state.dividend_yield, state.volatility
         call, am = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
         avail: dict[str, str] = {"delta": "ok", "gamma": "ok"}
+        cash = state.cash_dividends
+        base_divs, _ = dividends_for(T, cash)
+        counts = sol.counts
 
         def central(lo: tuple[float, float, float], hi: tuple[float, float, float],
                     h: float, name: str) -> float:  # fmt: skip
-            a, wa = self._reprice(grid, K, lo[0], lo[1], q, lo[2], call, am, state.cash_dividends)
-            b, wb = self._reprice(grid, K, hi[0], hi[1], q, hi[2], call, am, state.cash_dividends)
+            a, wa = self._reprice(grid, K, lo[0], lo[1], q, lo[2], call, am, base_divs, counts)
+            b, wb = self._reprice(grid, K, hi[0], hi[1], q, hi[2], call, am, base_divs, counts)
             if wa != "ok" or wb != "ok":
                 avail[name] = wa if wa != "ok" else wb
                 return math.nan
             avail[name] = "ok"
             return (b - a) / (2.0 * h)
 
+        # Calendar-time theta (audit 1D-2, finding 1): dV/dt with S fixed, moving the valuation
+        # date while the calendar expiry and ex-dates stay put. V(t + s) prices maturity T - s
+        # with ex-dates t_i - s (tau_i unchanged). Central difference when neither bump crosses
+        # an event; the backward bump never crosses one, so if the forward bump crosses an
+        # ex-date the second-order one-sided backward formula (3V(t) - 4V(t-h) + V(t-2h))/(2h)
+        # is used (V jumps at an ex-date at fixed S, so a central difference is undefined).
         ht = cfg.theta_bump_rel * T
-        theta = -central((T - ht, r, v), (T + ht, r, v), ht, "theta")
-        if avail["theta"] == "ok":
-            avail["theta"] = "ok (calendar-time repricing at fixed S, frozen grid)"
+        vals: dict[float, float] = {0.0: value}
+        notes: dict[float, str] = {}
+        for sft in (ht, -ht, -2.0 * ht):
+            dv, why = self._shifted(T, cash, sft)
+            if dv is None:
+                vals[sft], notes[sft] = math.nan, why
+                continue
+            vals[sft], notes[sft] = self._reprice(grid, K, T - sft, r, q, v, call, am, dv, counts)
+        if notes[ht] == "ok" and notes[-ht] == "ok":
+            theta = (vals[ht] - vals[-ht]) / (2.0 * ht)
+            avail["theta"] = "ok (calendar-time central repricing at fixed S, frozen grid)"
+        elif (
+            notes[ht].startswith("bump crosses") and notes[-ht] == "ok" and notes[-2.0 * ht] == "ok"
+        ):
+            theta = (3.0 * value - 4.0 * vals[-ht] + vals[-2.0 * ht]) / (2.0 * ht)
+            avail["theta"] = f"ok (one-sided backward: forward {notes[ht]})"
+        else:
+            theta = math.nan
+            bad = next(n for n in (notes[ht], notes[-ht], notes[-2.0 * ht]) if n != "ok")
+            avail["theta"] = bad if bad.startswith("unavailable") else f"unavailable: {bad}"
+        expiry: dict[str, object] = {}
+        if base_divs:
+            # dV/dT with the ex-dates fixed relative to valuation: an expiry sensitivity, not
+            # theta (it moves the ex-dates relative to expiry). Diagnostic only.
+            a, wa = self._reprice(grid, K, T - ht, r, q, v, call, am,
+                                  dividends_for(T - ht, cash)[0], counts)  # fmt: skip
+            b, wb = self._reprice(grid, K, T + ht, r, q, v, call, am,
+                                  dividends_for(T + ht, cash)[0], counts)  # fmt: skip
+            same = (
+                len(dividends_for(T - ht, cash)[0])
+                == len(base_divs)
+                == len(dividends_for(T + ht, cash)[0])
+            )
+            expiry["expiry_sensitivity_dV_dT"] = (
+                (b - a) / (2.0 * ht) if wa == wb == "ok" and same else math.nan)  # fmt: skip
         hv = cfg.vega_bump_rel * v
         vega = central((T, r, v - hv), (T, r, v + hv), hv, "vega")
         hr = cfg.rho_bump_abs
@@ -677,6 +851,7 @@ class FDEngine:
         exercised = am and g > 0.0 and abs(value - g) <= cfg.tie_rel_tol * max(g, 1.0)
         # dV/dt = -V_tau = -(L_h V) in the continuation region; 0 at an exercised spot.
         extra: dict[str, object] = {
+            **expiry,
             "theta_operator": 0.0 if exercised else -float(lv),
             # one-sided difference over the last time step (first order in k)
             "theta_last_step": float((sol.prev_values[j] - Vg[j]) / (T / cfg.time_steps)),

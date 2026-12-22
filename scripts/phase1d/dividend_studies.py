@@ -27,13 +27,17 @@ ST = MarketState(100.0, 0.05, 0.0, 0.25, DIVS)
 NS = (250, 500, 1000, 2000, 4000)
 
 
-def _no_restart(T: float, cfg: FDConfig, div_taus: list[float]) -> Any:
+def _no_restart(T: float, cfg: FDConfig, div_taus: list[float],
+                counts: tuple[int, ...] | None = None) -> Any:  # fmt: skip
     marks = [0.0, *sorted(div_taus), T]
     steps: list[tuple[float, float]] = []
     jumps: dict[int, int] = {}
     order = sorted(range(len(div_taus)), key=lambda i: div_taus[i])
+    used: list[int] = []
+    n_min = 8 if div_taus else 1  # same minimum as the engine
     for seg, (a, b) in enumerate(itertools.pairwise(marks)):
-        n = max(1, round(cfg.time_steps * (b - a) / T))
+        n = counts[seg] if counts is not None else max(n_min, round(cfg.time_steps * (b - a) / T))
+        used.append(n)
         k = (b - a) / n
         if seg == 0:
             R = min(cfg.rannacher_half_steps // 2, n)
@@ -42,7 +46,7 @@ def _no_restart(T: float, cfg: FDConfig, div_taus: list[float]) -> Any:
             steps += [(k, 0.5)] * n
         if seg < len(order):
             jumps[len(steps) - 1] = order[seg]
-    return steps, jumps
+    return steps, jumps, tuple(used)
 
 
 def run(label: str) -> dict[str, Any]:

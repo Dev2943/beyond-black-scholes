@@ -198,3 +198,21 @@ reproductions = [
 revision = 1
 history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "hold-to-maturity call" }]
 notes = ""
+
+[[benchmark]]
+id = "bermudan-put-S36-K40-T1-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 36.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.20, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 4.478
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The literature value is printed to 3 decimals (rounding <= 5e-4). Two amopt lattices with exercise restricted to the 50 dates agree with each other within 2e-6 (CRR pair-average Richardson 4.477813, Leisen-Reimer first-order Richardson 4.477811; scripts/phase1d/bermudan_ls_check.py), 1.9e-4 below the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1, row S = 36, sigma = 0.20, T = 1: finite difference 4.478, LSM 4.472 (s.e. 0.010), exercise 50 times per year. TRANSCRIBED by the Phase 1D reviewer; amopt could not fetch the full text in this session, so the transcription is NOT yet checked against the paper."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average n = 40000/40050 Richardson with 20000/20050", value = 4.477812838574751, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 4.477810994996431, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 1D audit patch)", reason = "discrete-exercise literature benchmark, kept separate from the continuous-exercise American put (it is a different problem: 50 exercise dates per year)" }]
+notes = "Discrete exercise only: NOT a continuous-exercise American value (that is american-put-S36-K40-T1-r6-s20, 4.486674). The LSM estimate 4.472 +/- 0.010 is 0.6 standard errors from the lattice value. amopt has no Bermudan engine; the reproductions are research-script lattices built on amopt's verified tree parameters."

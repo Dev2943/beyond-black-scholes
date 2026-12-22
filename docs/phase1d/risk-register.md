@@ -12,8 +12,8 @@ This supersedes the status columns of docs/phase1c/03-risk-register.md.
 | B-5 | Discrete-dividend model choice | **Resolved**: ADR-0014 (model A, jump condition, FD only) | — |
 | B-7 | WRDS / OptionMetrics access | Open, **time-critical** (graduation Dec 2026) | Dev |
 | B-10 | American put benchmark promotion | **Resolved**: register revision 3, independently reproduced, 4.486674 ± 5e-6 | — |
-| B-11 (new) | BAW approximation benchmark | **Blocked on sources**: Barone-Adesi & Whaley (1987) not obtained; not implemented | Obtain the paper; implement as an approximation benchmark only |
-| B-12 (new) | Longstaff & Schwartz (2001) Table 1 value for the benchmark put | Still unchecked (as in Phase 1C) | Library copy |
+| B-11 | BAW approximation benchmark | **Still blocked**: the full text was not fetchable in this session (URL refused, no open copy found). Not implemented | Dev: attach the PDF to the chat, then verify the formulas and implement it as a labelled approximation |
+| B-12 | Longstaff & Schwartz (2001) Table 1 | **Partly resolved**: registered separately as the 50-date Bermudan benchmark, 4.478 ± 5e-4, reproduced by amopt CRR and LR lattices (4.47781). The transcription is not yet checked against the paper | Dev: attach the PDF |
 
 ## Risks and issues
 
@@ -30,3 +30,9 @@ This supersedes the status columns of docs/phase1c/03-risk-register.md.
 | 34 (new) | Cash dividends unsupported in the lattices | By design (ADR-0014): explicit `UNSUPPORTED` |
 | 35 (new) | QuantLib tree drift is a numerically differentiated forward (error 1.2e-12) | Reference tests feed QuantLib's drift to amopt, so the two get identical inputs |
 | 15, 18, 19, 22, 24–26 | carried from Phase 1C | unchanged |
+| 36 (audit patch) | Dividend theta was an expiry sensitivity | **Fixed**: calendar theta, one-sided at ex-date crossings; regression against independent quadrature |
+| 37 (audit patch) | European PDE accepted a non-M-matrix operator and a negative price | **Fixed**: M-matrix check for all contracts; output guard; CN monotonicity diagnostics |
+| 38 (audit patch) | ZeroDivision / Overflow on degenerate grids | **Fixed**: validation before arithmetic or allocation |
+| 39 (audit patch) | PI stationary stop without a residual test | **Fixed**: scaled primal, dual and complementarity acceptance |
+| 40 (audit patch) | Linear dividend interpolation made near-ex-date theta erratic | **Fixed**: cubic-spline jump plus at least 8 steps per segment (measured) |
+| 41 (new) | The cubic spline can overshoot slightly where V ≈ 0 | Covered by the output guard and `negative_grid_nodes`; none observed in tests |

@@ -72,8 +72,12 @@ For central or upwind differences the dominance margin is exactly **1 + θ k r**
 always holds. With r < 0 it needs θ k |r| < 1, a real restriction for large negative rates on
 coarse time grids.
 
-If the check fails, an American price is **`INVALID_GRID`** with the reason, and nothing is
-patched. Each policy matrix replaces some rows of A by identity rows, which keeps it a strictly
+If the check fails, the price is **`INVALID_GRID`** with the reason, and nothing is patched.
+Since the audit patch this holds for **European as well as American** contracts: for European
+pricing the M-matrix property is what makes the implicit solve positivity-preserving. The CN
+explicit part is monotone iff 1 + (1 − θ)k c ≥ 0; this is reported (`cn_explicit_monotone`),
+not enforced. An output guard turns any non-finite or materially negative price
+(< −1024 ε max(S, K)) into `NUMERICAL_FAILURE`, unclipped. Each policy matrix replaces some rows of A by identity rows, which keeps it a strictly
 diagonally dominant Z-matrix, so every policy system is a nonsingular M-matrix, as the theorem's
 proof needs.
 
@@ -93,6 +97,28 @@ x ≈ 0, so both sides of the comparison were rounding noise, and the step hit i
   (`pi_stationary_stops`).
 - After the fix: the maximum is 38 solves per step on 16,000+ nodes, the mean 1.0–2.1, and the
   complementarity residual ≤ 2e-16 relative.
+
+**Acceptance test** (audit patch). Whichever stopping rule fired, the final iterate must
+satisfy, with tol_i = 64 ε ((|A||x|)_i + |b_i| + |c_i|):
+- primal feasibility x − c ≥ −tol;
+- dual feasibility A x − b ≥ −tol;
+- complementarity |min(A x − b, x − c)| ≤ tol.
+
+Otherwise the step is `NOT_CONVERGED`. 64 ε is the rounding bound of a backward-stable
+tridiagonal solve's residual. It is looser than the 16 ε policy tie, so an unchanged policy
+always passes and a stationary stop must earn it. Reported as `lcp_primal_violation_max`,
+`lcp_dual_violation_max`, `lcp_scaled_residual_max` (units of tol) and
+`lcp_acceptance_failures`.
+
+**Input validation** (audit patch), before any arithmetic or allocation:
+- domain width > 0;
+- log step positive, finite and ≥ 8 ε max(1, |x|);
+- node count ≤ 2·10⁶;
+- nodes × levels ≤ 2·10¹⁰;
+- operator coefficients finite (α formed as ½(σ/h)²);
+- time steps positive and finite.
+
+Failures are `INVALID_GRID`.
 
 **Diagnostics:**
 - `pi_iterations_mean`, `pi_iterations_max`;
@@ -118,8 +144,10 @@ Nodal resolution only: there is no sub-grid interpolation of the boundary.
 
 - **At the spot node:** Δ = V_x/S and Γ = (V_xx − V_x)/S², with central differences, second
   order.
-- **Θ:** central calendar-time repricing on the *frozen* x-grid. Only k = T/M and τ_d move, so
-  the difference is smooth in T. `theta_operator` = −(L_h V)_spot (0 at an exercised spot) and
+- **Θ:** calendar-time repricing on the *frozen* x-grid with frozen steps per segment. The
+  valuation date moves while the calendar expiry and ex-dates stay fixed (τ_d unchanged). It is
+  central, or one-sided backward when the forward bump crosses an ex-date (audit patch). The
+  fixed-ex-date expiry derivative is the separate diagnostic `expiry_sensitivity_dV_dT`. `theta_operator` = −(L_h V)_spot (0 at an exercised spot) and
   `theta_last_step` are also reported.
 - **Vega and rho:** central bump repricing on the frozen grid.
 

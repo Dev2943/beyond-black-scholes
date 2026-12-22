@@ -3,6 +3,10 @@
     "revision": 3,
     "sha256": "6bf4c3918347efe9dbacf103f95002deeea233e75d47868db534e689a0679b40"
   },
+  "bermudan-put-S36-K40-T1-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "6ede20a5073ce99491b193d1f94062684377f959bc9f8364b3161513ffa50e65"
+  },
   "bsm-euro-call-S100-K100-T1-r5-s20": {
     "revision": 1,
     "sha256": "7194bd3f7688aad669413d3cdeb61ad5db5710bf7655bca60cc37da6af03f46e"
