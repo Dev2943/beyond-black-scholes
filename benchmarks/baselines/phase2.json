@@ -1,7 +1,7 @@
 {
  "chain": {
-  "exact_hash": "2ce9768109a98e828d964a0c499be3abe6212a12ea66df0b2f66ecb97a7ef5d4",
-  "rounded_hash": "10f099cf39114bbccfe02675ff1dd9fba9da3b16d7502f20e80b9eb362b528b5",
+  "exact_hash": "81be6a64808e5c08cc05671eaea4257fc473d9f06ce89176b19624e782208904",
+  "rounded_hash": "20f167e3ed2df5ad74736e9f1d2ea8e81f82e3de8053636c87e8e61fc75f77c8",
   "spec": {
    "expiries": [
     0.5
@@ -650,10 +650,7 @@
    },
    "status": "OK",
    "value": 10.447926000985996,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_graded:atm-call-european": {
    "greeks": {
@@ -724,10 +721,7 @@
    },
    "status": "OK",
    "value": 2.1727824666693247,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_graded:bench-call-european": {
    "greeks": {
@@ -946,10 +940,7 @@
    },
    "status": "OK",
    "value": 19.925490114811634,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_graded:neg-rate-dcr-call-european": {
    "greeks": {
@@ -1094,10 +1085,7 @@
    },
    "status": "OK",
    "value": 10.447911567765695,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_uniform:atm-call-european": {
    "greeks": {
@@ -1168,10 +1156,7 @@
    },
    "status": "OK",
    "value": 2.1727802195804964,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_uniform:bench-call-european": {
    "greeks": {
@@ -1390,10 +1375,7 @@
    },
    "status": "OK",
    "value": 19.925477432702735,
-   "work": {
-    "pi_iterations_max": 1,
-    "pi_iterations_total": 302
-   }
+   "work": {}
   },
   "fd_uniform:neg-rate-dcr-call-european": {
    "greeks": {
@@ -1918,6 +1900,13 @@
    "date": "2026-12-22",
    "reason": "chain hash normalisation: absolute rounding to 1e-9 (CI showed significant-digit rounding is machine-dependent for noise-level fields); engine entries unchanged",
    "revision": 2
+  },
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-22",
+   "reason": "Phase 2 patch (review of e91bf96): FD no-exercise identity for American calls q<=min(r,0) / puts r<=min(q,0) without cash dividends (provenance in diagnostics; changes values/work counters of those entries); generator v2 records upper/model bounds and screen flags (chain hash)",
+   "revision": 3
   }
  ],
  "label": "SYNTHETIC regression cases; not market data",
@@ -1933,5 +1922,5 @@
   },
   "uv_lock_sha256": "c8f7cbd80086385171baea16f1e43c1915a3a1285d9a521ed92d2c317555624d"
  },
- "revision": 2
+ "revision": 3
 }

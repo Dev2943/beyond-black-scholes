@@ -35,7 +35,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Final
 
@@ -130,11 +130,21 @@ class FDConfig:
     #: derive for their selector near expiry; "adaptive", their selector (10.1)
     #:   k_new = min_i [dnorm * max(D, |V_i^new|, |V_i^old|) / |V_i^new - V_i^old|] * k_old
     #: with D = adaptive_scale * K (they use D = 1 for dollar options; K = 100 in their tests).
-    time_grid: str = "uniform"
+    #: "auto" (default since the Phase 2 patch, ADR-0018) resolves per contract: "graded" for
+    #: American contracts without applied cash dividends when time_steps >= AUTO_GRADED_MIN_STEPS
+    #: (the configuration where Phase 2C/2A demonstrated its advantage), "uniform" otherwise
+    #: (European, discrete dividends, coarse grids: not validated for graded). Pass "uniform"
+    #: explicitly to reproduce historical (pre-patch) results.
+    time_grid: str = "auto"
     adaptive_dnorm: float = 0.1
     #: Initial step of the adaptive selector as a fraction of T (FV: 1e-3 years at T = 0.25).
     adaptive_dt0_rel: float = 4e-3
     adaptive_scale: float = 0.01
+    #: American contracts for which early exercise is never optimal (no applied cash dividends;
+    #: call with q <= min(r, 0), put with r <= min(q, 0)) are priced by the European solve on the
+    #: same grid, with provenance in the diagnostics (Phase 2 patch, ADR-0018). Skipped when
+    #: boundary diagnostics are requested, because then the LCP itself is the object of study.
+    no_exercise_identity: bool = True
 
     def __post_init__(self) -> None:
         for name in ("space_steps", "time_steps"):
@@ -143,8 +153,8 @@ class FDConfig:
                 raise ValueError(f"{name} must be an int >= 2")
         if self.rannacher_half_steps not in (0, 2, 4):
             raise ValueError("rannacher_half_steps must be 0, 2 or 4")
-        if self.time_grid not in ("uniform", "graded", "adaptive"):
-            raise ValueError("time_grid must be 'uniform', 'graded' or 'adaptive'")
+        if self.time_grid not in ("auto", "uniform", "graded", "adaptive"):
+            raise ValueError("time_grid must be 'auto', 'uniform', 'graded' or 'adaptive'")
         dt0 = self.adaptive_dt0_rel
         if not (self.adaptive_dnorm > 0 and 0 < dt0 < 1 and self.adaptive_scale > 0):
             raise ValueError("adaptive parameters must be positive (dt0_rel < 1)")
@@ -877,6 +887,26 @@ def spot_greeks(grid: Grid, V: FloatArray, S: float) -> tuple[float, float, floa
     return float(V[j]), float(vx / S), float((vxx - vx) / (S * S)), float(vxx)
 
 
+#: Minimum step count for the "auto" -> "graded" resolution: graded gamma is erratic below about
+#: 200 steps (docs/phase2/time-stepping.md, finding T-6).
+AUTO_GRADED_MIN_STEPS: Final = 200
+
+
+def no_exercise_identity(is_call: bool, r: float, q: float) -> bool:
+    """Early exercise is never optimal without cash dividends: call if q <= min(r, 0), put if
+    r <= min(q, 0). Call, S >= K: S e^{-qT} - K e^{-rT} >= S - K because
+    S (e^{-qT} - 1) >= K (e^{-rT} - 1) when q <= 0 and q <= r (and S < K is worthless to
+    exercise); the put case is symmetric. So the European value dominates immediate exercise at
+    every date and the American value equals the European one (Merton 1973 for r >= 0, q = 0)."""
+    return (q <= min(r, 0.0)) if is_call else (r <= min(q, 0.0))
+
+
+def _with_diagnostics(res: ContractPrice, contract: VanillaContract | None = None,
+                      **extra: object) -> ContractPrice:  # fmt: skip
+    return replace(res, contract=contract or res.contract,
+                   diagnostics={**dict(res.diagnostics), **extra})  # fmt: skip
+
+
 class FDEngine:
     """Finite-difference BSM engine implementing :class:`amopt.pricing.contracts.Pricer`."""
 
@@ -890,6 +920,13 @@ class FDEngine:
         S, K, T = state.spot, contract.strike, contract.maturity
         r, q, v = state.rate, state.dividend_yield, state.volatility
         call, american = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
+        if cfg.time_grid == "auto":
+            applied, _ = dividends_for(T, state.cash_dividends) if T > 0 else ((), 0)
+            graded = (american and not applied and cfg.time_steps >= AUTO_GRADED_MIN_STEPS
+                      and cfg.scheme is TimeScheme.CRANK_NICOLSON)  # fmt: skip
+            resolved = "graded" if graded else "uniform"
+            res = FDEngine(replace(cfg, time_grid=resolved)).price(contract, state)
+            return _with_diagnostics(res, time_grid_requested="auto", time_grid=resolved)
 
         def result(value: float, status: PricingStatus, **d: object) -> ContractPrice:
             greeks = d.pop("_greeks", None)
@@ -916,6 +953,16 @@ class FDEngine:
             return result(cont.value, PricingStatus.OK, regime=label,
                           continuous_time_tau=cont.tau)  # fmt: skip
 
+        if (american and not divs and cfg.no_exercise_identity and not cfg.boundary
+                and no_exercise_identity(call, r, q)):  # fmt: skip
+            right = "call" if call else "put"
+            eu_res = self.price(VanillaContract.of(right, "european", K, T), state)
+            why_id = "call with q <= min(r, 0)" if call else "put with r <= min(q, 0)"
+            return _with_diagnostics(
+                eu_res, contract, exercise_policy="no_early_exercise_identity",
+                identity_condition=f"{why_id}, no cash dividends: American = European",
+                early_exercise_premium=0.0, fd_european=eu_res.value,
+            )  # fmt: skip
         div_total = sum(a for _, a in divs)
         grid, why = build_grid(S, K, T, r, q, v, cfg, div_total)
         if grid is None:

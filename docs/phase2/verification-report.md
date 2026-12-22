@@ -203,3 +203,29 @@ the runs finish, so that this report does not need a further commit.
   - R-2-05: an independent reference for two-boundary exercise regions.
 - **Out of scope until approved**: data ingestion, surface calibration, stochastic volatility,
   forecasting models, ML and Trading Lab integration.
+
+## Addendum: corrective patch after review of e91bf96
+
+- **Quote screening bounds** (ADR-0018 §1).
+  - Bounds are re-derived for capped dividends (paid = min(D, S⁻)) with q and cash dividends
+    together, and kept as screening (model-free given the payment rule) versus model-implied
+    (exact under model A).
+  - European and American bounds are handled separately; upper bounds are added.
+  - Injected and natural violations are distinguished.
+  - The reviewer's reproduction regenerates the same truth (13.967998642292422), bid 13.85 and
+    ask 14.17, and now screens VALID (screening lower bound 0, model lower bound 13.53).
+  - Regression cases cover the reproduction, large dividends, low spot, multiple dividends,
+    q plus cash, negative rates and σ-independence (`tests/unit/test_phase2_patch.py`).
+- **Failed engines** are never used as truth or references (ADR-0018 §2). Monkeypatched-failure
+  tests cover the generator and the harness.
+- **NOT_CONVERGED** is retained. The no-exercise identity is used with provenance (ADR-0018 §3).
+- **Default time grid**: "auto" → graded for American contracts without cash dividends at ≥ 200
+  steps (ADR-0018 §4). Explicit uniform reproduces pre-patch values bit for bit.
+- **Baselines**: revision 3, with the reason recorded. All 106 engine values are unchanged; work
+  counters changed for identity cases. No benchmark register value changed.
+- **Not re-run**: the 176-case harness study ran before the patch and was not repeated. It names
+  its grids explicitly. The identity changes only the no-exercise American cases, whose values
+  are reproduced exactly in the baselines.
+- **Local gate**: 686 default, 81 reference and 25 benchmark tests pass; ruff and mypy --strict
+  clean.
+- **CI**: run IDs are in the PR #4 description.

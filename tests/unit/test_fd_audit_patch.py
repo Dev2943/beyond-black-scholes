@@ -353,8 +353,11 @@ def test_rounding_negative_price_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> N
 def test_negative_premium_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
     # rounding-level: the American solve lowered by 1e-14 below a zero-premium case
     _shift_values(monkeypatch, -1e-14, only_american=True)
+    # Pinned to the LCP path: since the Phase 2 patch this no-exercise call would otherwise be
+    # priced by the European identity (ADR-0018), and this test targets the LCP's guard.
     res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
-                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+                 space_steps=300, time_steps=300, european_twin=True,
+                 no_exercise_identity=False)  # fmt: skip
     assert res.status is PricingStatus.OK
     assert res.diagnostics["early_exercise_premium"] < 0.0
     assert res.diagnostics["early_exercise_premium_class"] == "negative_rounding"
@@ -362,8 +365,11 @@ def test_negative_premium_is_classified(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_material_negative_premium_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     _shift_values(monkeypatch, -1e-6, only_american=True)
+    # Pinned to the LCP path: since the Phase 2 patch this no-exercise call would otherwise be
+    # priced by the European identity (ADR-0018), and this test targets the LCP's guard.
     res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
-                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+                 space_steps=300, time_steps=300, european_twin=True,
+                 no_exercise_identity=False)  # fmt: skip
     assert res.status is PricingStatus.NUMERICAL_FAILURE
     assert "American below European" in res.diagnostics["reason"]
 

@@ -51,6 +51,7 @@ __all__ = [
     "Case",
     "EngineSpec",
     "Reference",
+    "ReferenceUnavailableError",
     "case_references",
     "declared_support",
     "observed_order",
@@ -81,6 +82,18 @@ class Reference:
     greeks: dict[str, float] = field(default_factory=dict)
     greeks_uncertainty: dict[str, float] = field(default_factory=dict)
     condition_scale: float = math.nan  # closed form only
+    #: Why an attempted second reference is missing (failed or non-finite engine), if so.
+    notes: str = ""
+
+
+class ReferenceUnavailableError(RuntimeError):
+    """No valid reference: a failed or non-finite engine result is never used as a reference."""
+
+
+def _finite_ref(x: float, what: str) -> float:
+    if not math.isfinite(x):
+        raise ReferenceUnavailableError(f"{what}: non-finite reference value {x!r}")
+    return x
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +173,7 @@ def case_references(case: Case, fd_steps: int, lr_steps: tuple[int, int]) -> lis
     divs = [(d.time, d.amount) for d in st.cash_dividends]
     if not case.american or (call and q <= min(r, 0.0) and not divs):
         if divs:
-            val = european_model_a(S, K, T, r, q, v, divs, call)
+            val = _finite_ref(european_model_a(S, K, T, r, q, v, divs, call), "model A")
             return [Reference(val, "model_a_quadrature", "quadrature", math.nan)]
         from amopt.validation.mpref import bsm_mp  # dev dependency (mpmath)
 
@@ -169,22 +182,29 @@ def case_references(case: Case, fd_steps: int, lr_steps: tuple[int, int]) -> lis
         greeks = {"delta": float(g.delta), "gamma": float(g.gamma), "theta": float(g.theta)}
         cs = g.condition_scale(S, K, T, r, q, v)
         zero = dict.fromkeys(greeks, 0.0)
-        return [Reference(float(g.price), method, "closed_form", 0.0, greeks, zero, cs)]
+        price = _finite_ref(float(g.price), "mpmath closed form")
+        return [Reference(price, method, "closed_form", 0.0, greeks, zero, cs)]
     pde = FDEngine(FDConfig(space_steps=fd_steps, time_steps=fd_steps, time_grid="graded",
                             greeks=True)).price(c, st)  # fmt: skip
     if pde.status is not PricingStatus.OK:
-        raise RuntimeError(f"PDE reference failed for {case.case_id}: {pde.status}")
+        raise ReferenceUnavailableError(f"PDE reference failed for {case.case_id}: {pde.status}")
+    pde_v = _finite_ref(pde.value, "PDE reference")
     pg = _greek_dict(pde)
     if divs:
-        return [Reference(pde.value, "fd_bsm_graded_ref", "pde", math.nan, pg, {})]
+        return [Reference(pde_v, "fd_bsm_graded_ref", "pde", math.nan, pg, {})]
     n1, n2 = lr_steps
     l1 = LREngine(LRConfig(steps=n1, european_twin=False)).price(c, st)
     l2 = LREngine(LRConfig(steps=n2, european_twin=False, greeks=True)).price(c, st)
+    bad = [f"LR n={n}: {x.status.value}" for n, x in ((n1, l1), (n2, l2))
+           if x.status is not PricingStatus.OK or not math.isfinite(x.value)]  # fmt: skip
+    if bad:  # the lattice reference is dropped, never used; PDE engines become self-consistent
+        return [Reference(pde_v, "fd_bsm_graded_ref", "pde", math.nan, pg, {},
+                          notes="lattice reference unavailable: " + "; ".join(bad))]  # fmt: skip
     lat = (n2 * l2.value - n1 * l1.value) / (n2 - n1)
     lg = _greek_dict(l2)
-    u = abs(pde.value - lat)
+    u = abs(pde_v - lat)
     gu = {k: abs(pg[k] - lg[k]) for k in pg if k in lg}
-    return [Reference(pde.value, "fd_bsm_graded_ref", "pde", u, pg, gu),
+    return [Reference(pde_v, "fd_bsm_graded_ref", "pde", u, pg, gu),
             Reference(lat, "leisen_reimer_richardson_ref", "lattice", u, lg, gu)]  # fmt: skip
 
 
