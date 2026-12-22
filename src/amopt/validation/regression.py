@@ -18,7 +18,8 @@ What a regression test checks (``tests/unit/test_regression_baselines.py``):
   threshold survives different hardware);
 * dependency drift: the ``uv.lock`` hash must equal the baseline's, so a dependency update
   forces a deliberate, reviewed baseline regeneration;
-* determinism: a seeded synthetic chain must reproduce its stored rounded-value hash.
+* determinism: a seeded synthetic chain must reproduce its stored hash (floats rounded to 1e-9
+  absolute; the exact-bit hash is machine-specific).
 
 Regeneration: ``scripts/phase2/make_baseline.py --reason "..."``. It bumps the revision,
 appends a history line and refuses to run if accuracy regresses unless
@@ -118,15 +119,20 @@ def uv_lock_sha256(root: Path) -> str:
     return hashlib.sha256((root / "uv.lock").read_bytes()).hexdigest()
 
 
-def rounded_chain_hash(records: list[dict[str, Any]], digits: int = 10) -> str:
-    """Hash of a synthetic chain with floats rounded to ``digits`` significant digits, so the
-    determinism check is insensitive to last-bit platform differences."""
+def rounded_chain_hash(records: list[dict[str, Any]], decimals: int = 9) -> str:
+    """Hash of a synthetic chain with every float rounded to ``decimals`` decimal places.
+
+    Absolute (not significant-digit) rounding: some recorded quantities are pure rounding noise
+    (e.g. the ~1e-14 difference between the closed form and its quadrature check), whose
+    leading digits differ between machines. Phase 2 CI showed a 10-significant-digit hash
+    differing between the development container and the GitHub runners (identical on both
+    runner interpreters) while every engine value agreed to 1e-10."""
 
     def rnd(x: Any) -> Any:
         if isinstance(x, float):
             if not math.isfinite(x):
                 return repr(x)
-            return float(f"{x:.{digits}g}")
+            return round(x, decimals) + 0.0  # + 0.0 maps -0.0 to 0.0
         if isinstance(x, dict):
             return {str(k): rnd(v) for k, v in x.items()}
         if isinstance(x, list | tuple):

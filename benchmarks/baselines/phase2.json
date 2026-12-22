@@ -1,7 +1,7 @@
 {
  "chain": {
   "exact_hash": "2ce9768109a98e828d964a0c499be3abe6212a12ea66df0b2f66ecb97a7ef5d4",
-  "rounded_hash": "3548113acf4dc0a40e68a24bbb0d6fc3e944bca36fa89f87747e112e2dae4952",
+  "rounded_hash": "10f099cf39114bbccfe02675ff1dd9fba9da3b16d7502f20e80b9eb362b528b5",
   "spec": {
    "expiries": [
     0.5
@@ -1911,6 +1911,13 @@
    "date": "2026-12-21",
    "reason": "initial Phase 2 regression baseline",
    "revision": 1
+  },
+  {
+   "accuracy_regressions_allowed": [],
+   "changed_entries": 0,
+   "date": "2026-12-22",
+   "reason": "chain hash normalisation: absolute rounding to 1e-9 (CI showed significant-digit rounding is machine-dependent for noise-level fields); engine entries unchanged",
+   "revision": 2
   }
  ],
  "label": "SYNTHETIC regression cases; not market data",
@@ -1926,5 +1933,5 @@
   },
   "uv_lock_sha256": "c8f7cbd80086385171baea16f1e43c1915a3a1285d9a521ed92d2c317555624d"
  },
- "revision": 1
+ "revision": 2
 }
