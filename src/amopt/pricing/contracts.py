@@ -14,6 +14,7 @@ Values are per one unit of the underlying. ``value_per_contract`` multiplies by 
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -41,10 +42,22 @@ class PricingStatus(StrEnum):
     #: The lattice violates d < e^{(r-q)dt} < u (risk-neutral probability outside (0, 1)).
     #: Never clipped; ``diagnostics['min_admissible_steps']`` says how many steps would work.
     INVALID_LATTICE = "INVALID_LATTICE"
+    #: The smallest admissible step count exists mathematically but exceeds what the engine
+    #: supports (or is not representable). Reported with the closed-form threshold.
+    INFEASIBLE_STEPS = "INFEASIBLE_STEPS"
     #: The engine does not price this contract (e.g. American exercise with a European engine).
     UNSUPPORTED = "UNSUPPORTED"
     #: Non-finite result inside the domain (defect guard; never observed in testing).
     NUMERICAL_FAILURE = "NUMERICAL_FAILURE"
+    #: The finite-difference grid is unusable: too many nodes, a domain beyond float64, or an
+    #: implicit operator that is not a strictly diagonally dominant Z-matrix (the M-matrix
+    #: assumption of the policy-iteration convergence theorem). Reported, never patched.
+    INVALID_GRID = "INVALID_GRID"
+    #: An iterative solver stopped at its iteration cap without meeting its stopping rule.
+    NOT_CONVERGED = "NOT_CONVERGED"
+    #: The computed price is negative but within its rounding bound (the true value is >= 0
+    #: and below the engine's resolution). Not a valid price; reported unclipped.
+    ROUNDING_NEGATIVE = "ROUNDING_NEGATIVE"
 
 
 def _finite(name: str, value: float) -> float:
@@ -95,13 +108,31 @@ class VanillaContract:
 
 
 @dataclass(frozen=True, slots=True)
+class CashDividend:
+    """A known cash dividend: ex-date ``time`` (years from valuation, same clock as maturity)
+    and ``amount`` >= 0 per share. Model and conventions: ADR-0014 (spot-drop model)."""
+
+    time: float
+    amount: float
+
+    def __post_init__(self) -> None:
+        if _finite("dividend time", self.time) <= 0:
+            raise ValueError("dividend time must be > 0 (an ex-date at valuation is spot)")
+        if _finite("dividend amount", self.amount) < 0:
+            raise ValueError("dividend amount must be >= 0")
+
+
+@dataclass(frozen=True, slots=True)
 class MarketState:
-    """Spot, continuously compounded rate and dividend yield (any sign), and volatility."""
+    """Spot, continuously compounded rate and dividend yield (any sign), volatility, and an
+    optional schedule of discrete cash dividends (strictly increasing ex-dates; ADR-0014).
+    Engines that cannot model cash dividends return UNSUPPORTED; none ignores them."""
 
     spot: float
     rate: float
     dividend_yield: float
     volatility: float
+    cash_dividends: tuple[CashDividend, ...] = ()
 
     def __post_init__(self) -> None:
         if _finite("spot", self.spot) < 0:
@@ -110,6 +141,12 @@ class MarketState:
         _finite("dividend_yield", self.dividend_yield)
         if _finite("volatility", self.volatility) < 0:
             raise ValueError("volatility must be >= 0")
+        divs = tuple(self.cash_dividends)
+        if not all(isinstance(d, CashDividend) for d in divs):
+            raise TypeError("cash_dividends must be CashDividend instances")
+        if any(b.time <= a.time for a, b in itertools.pairwise(divs)):
+            raise ValueError("cash dividend times must be strictly increasing")
+        object.__setattr__(self, "cash_dividends", divs)
 
 
 @dataclass(frozen=True, slots=True)

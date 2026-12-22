@@ -90,3 +90,73 @@ def test_reproduced_deterministic_american_hold(b: Benchmark) -> None:
         is_call=i["right"] == "C",
     )
     assert math.isclose(out.value, b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+AMERICAN_BSM = [
+    b
+    for b in REG
+    if b.status == "independently_reproduced"
+    and b.inputs.get("exercise") == "american"
+    and b.model == "black-scholes-merton"
+]
+
+
+@pytest.mark.parametrize("b", AMERICAN_BSM, ids=[b.id for b in AMERICAN_BSM])
+def test_reproduced_american_bsm_references_hold(b: Benchmark) -> None:
+    """Both independent amopt methods, at CI-affordable resolutions with their verified
+    extrapolations: LR first-order Richardson (12801/25601) and the PDE joint refinement
+    Richardson (h = ln(K/S)/128, /256 with M = 10 m; order from the last two differences)."""
+    from amopt.pricing.contracts import MarketState, VanillaContract
+    from amopt.pricing.fd import FDConfig, FDEngine
+    from amopt.pricing.lattice.lr import LRConfig, LREngine
+
+    i = b.inputs
+    S, K, T, r, q, v = (float(i[k]) for k in ("S", "K", "T", "r", "q", "sigma"))
+    c = VanillaContract.of("call" if i["right"] == "C" else "put", "american", K, T)
+    st = MarketState(S, r, q, v)
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    na, nb = 12801, 25601
+    la = LREngine(LRConfig(steps=na, european_twin=False)).price(c, st).value
+    lb = LREngine(LRConfig(steps=nb, european_twin=False)).price(c, st).value
+    assert math.isclose(
+        (nb * lb - na * la) / (nb - na), b.value, abs_tol=b.tolerance_abs, rel_tol=0
+    )
+    D = abs(math.log(K / S))
+    vals = [
+        FDEngine(FDConfig(log_step=D / m, time_steps=10 * m)).price(c, st).value
+        for m in (64, 128, 256)
+    ]
+    d1, d2 = vals[1] - vals[0], vals[2] - vals[1]
+    p = math.log2(d1 / d2)
+    assert math.isclose(vals[2] + d2 / (2**p - 1), b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+BERMUDAN = [
+    b
+    for b in REG
+    if b.status == "independently_reproduced" and b.inputs.get("exercise") == "bermudan"
+]
+
+
+@pytest.mark.parametrize("b", BERMUDAN, ids=[b.id for b in BERMUDAN])
+def test_reproduced_bermudan_references_hold(b: Benchmark) -> None:
+    """Independent check at CI cost: CRR lattice (exact probability) with exercise only at
+    the 50 dates, n = 10000 (measured 4.477870; converged 4.477813)."""
+    import numpy as np
+
+    from amopt.pricing.lattice.crr import lattice_params
+
+    i = b.inputs
+    S, K, T, r, q, v = (float(i[k]) for k in ("S", "K", "T", "r", "q", "sigma"))
+    assert i["exercise_times"] == "j/50, j = 1..50"
+    n, dates = 10000, 50
+    lp = lattice_params(T, r, q, v, n)
+    vals = np.maximum(K - S * np.exp(lp.a * (2.0 * np.arange(n + 1) - n)), 0.0)
+    for step in range(n - 1, -1, -1):
+        vals = lp.disc * (lp.p_up * vals[1:] + lp.p_down * vals[:-1])
+        if step % (n // dates) == 0 and step > 0:
+            vals = np.maximum(vals, K - S * np.exp(lp.a * (2.0 * np.arange(step + 1) - step)))
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    assert math.isclose(float(vals[0]), b.value, abs_tol=b.tolerance_abs, rel_tol=0)

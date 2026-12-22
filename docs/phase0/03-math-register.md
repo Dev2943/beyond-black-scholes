@@ -118,3 +118,15 @@ Correction 10, recorded here: a European implied-volatility surface does not det
 | **R13 (new)** deterministic σ = 0 American stopping | **proved**: at most one stationary point, so the optimum lies in {0, T, τ*}. Continuous-time and discrete-date versions are distinguished | crr-math.md §4; Z1–Z5 in the register |
 | **R14 (new)** lattice-exact properties (domination, monotone in S, convex in K, homogeneity, no early call exercise for q ≤ 0 and r ≥ 0, put-call symmetry, maturity monotone at fixed Δt) | proved, with the symmetry as a proof sketch, plus property tests | crr-math.md §3 |
 | QuantLib "crr" probability | **measured**: log-drift p, matched to 5e-11. Not read from source | crr-math.md §5 |
+
+## Phase 1D status update (2026-12-21)
+
+| Entry | New status | Evidence |
+|---|---|---|
+| R3 CRR (LOG_DRIFT admissibility) | corrected to n > (r − q − σ²/2)² T/σ² (Phase 1C used σ⁴) | docs/phase1c/crr-math.md §5; docs/phase1d/01-audit-resolution.md |
+| R4 Leisen-Reimer | **`V-SRC`** working paper SFB 303 B-309 (1995): tree (24:1)–(24:4), odd n. **`V-IMPL`** QuantLib 1.40 Peizer-Pratt method 2. **`V-NUM`** inversion O(n⁻²). Journal version (1996) **not read** | docs/phase1d/literature.md, lr-math.md |
+| R5 American FD (LCP) | implemented. Policy iteration **`V-SRC`** Reisinger & Witte (2012), with the M-matrix assumption checked numerically | docs/phase1d/pde-math.md §5 |
+| R6 PSOR | not implemented (closed by policy iteration) | ADR-0013 |
+| R7 Rannacher | **`V-SRC`** Giles & Carter (2006) for European payoffs: four half-steps. American effect measured only | pde-math.md §3, §8 |
+| R8 discrete cash dividends | model A (spot drop) with a **derived** jump condition and conventions; no literature formula used | ADR-0014 |
+| R15 (new) double continuation region | **`V-SRC`** Battauz, De Donno & Sbuelz (2015), statements; near-expiry region derived | crr-math.md §3.6 |

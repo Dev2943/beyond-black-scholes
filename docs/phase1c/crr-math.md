@@ -80,6 +80,38 @@ be max(g, L V). L is linear with non-negative weights.
   boundary is a sawtooth. It is monotone within each parity (unit test), not across consecutive
   dates.
 
+### 3.6 Exercise regions that are not a tail (Phase 1D, audit finding 4)
+
+The Phase 1C boundary code assumed the exercised set at each date is one tail of the node
+range. That is false when both the rate and the payout are negative.
+
+Battauz, De Donno & Sbuelz, "Real Options and American Derivatives: The Double Continuation
+Region", *Management Science* 61(5):1094–1107 (2015), doi 10.1287/mnsc.2013.1891, characterise a
+**double continuation region**. Read from the ICTP-hosted copy, whose text extraction garbled
+some formulas:
+- for the call (Section 3, Theorem 3.3) it needs negative r and δ, plus conditions (15)–(16);
+- for the put (Section 2, Theorem 2.3) it likewise needs negative rates;
+- at maturity the call's lower boundary tends to K and the upper to a finite value above K.
+
+My independent local derivation [proved], which does not rely on the garbled formulas:
+- Near expiry, holding the call one more instant earns rK·dt in interest on the strike and loses
+  qS·dt in payout. So exercise is optimal iff qS > rK.
+- On S > K with q < 0 this is S < K·r/q. The region [K, K·r/q] is non-empty iff r/q > 1, i.e.
+  **r < q < 0** for the call.
+- For the put, rK > qS on S < K gives [K·r/q, K], non-empty iff **q < r < 0**.
+
+**Implementation:**
+- Each date's strictly exercised set is split into contiguous runs.
+- `region_kind` records the shape: LOWER_TAIL, UPPER_TAIL, BOUNDED_INTERVAL, ALL_NODES or
+  MULTIPLE_SEGMENTS.
+- `exercise_lower` and `exercise_upper` give both boundaries.
+- `disconnected_dates` now counts only MULTIPLE_SEGMENTS. A bounded interval is not a defect.
+- `double_continuation_expected` flags the parameter region above.
+
+On the audit case (S = K = 100, T = 2, r = −10%, q = −5%, σ = 20%, n = 400): 361 dates are
+BOUNDED_INTERVAL and 0 are multi-segment. At t = 1.5 the region is [121.9, 181.1], approaching
+[100, 200] at expiry.
+
 ## 4. Deterministic (σ = 0) American stopping [proved]
 
 The path is S_t = S e^{(r−q)t}. Exercise at τ is worth f(τ) = (±h(τ))⁺, with
@@ -122,7 +154,13 @@ pu + (1−p)d = e^{(r−q)Δt}. It differs from the paper's p by O(Δt), which m
 1.3e-4 at n = 101 on the benchmark put.
 
 amopt's default is the paper's exact probability. `Probability.LOG_DRIFT` exists only so the
-lattice machinery can be compared with QuantLib under identical assumptions. I infer the formula
+lattice machinery can be compared with QuantLib under identical assumptions.
+
+**Admissibility for LOG_DRIFT (corrected in Phase 1D, audit finding 1):**
+|p − ½| < ½ ⇔ |r − q − σ²/2|√Δt < σ ⇔ n > (r − q − σ²/2)² T / **σ²**. The Phase 1C code divided
+by σ⁴. Its open-ended search still returned the right n, but only after walking from the wrong
+start. Both modes now use the closed form with a bounded ±3-step float64 verification. A
+threshold of 10⁷ or more (or non-finite) is INFEASIBLE_STEPS, never searched. I infer the formula
 from matching outputs; I did not read QuantLib's C++ source.
 
 ## 6. Lattice Greeks

@@ -293,3 +293,128 @@ def test_ties_are_not_reported_as_early_exercise() -> None:
     assert abs(tie.diagnostics["early_exercise_premium"]) < 1e-12  # type: ignore[arg-type]
     strict = crr("put", "american", 100, 140, 1.0, 1e-4, 0.0, 0.2, steps=400, boundary=True)
     assert strict.diagnostics["boundary"].exercised_nodes.sum() > 0  # type: ignore[attr-defined]
+
+
+# ---- Phase 1D audit corrections ----------------------------------------------------------------
+
+from amopt.pricing.lattice import RegionKind, step_requirement  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("T", "r", "q", "v"),
+    [(1.0, 0.5, 0.0, 0.05), (10.0, 0.3, -0.1, 0.02), (2.0, -0.2, 0.1, 0.03), (1.0, 0.05, 0.0, 0.4)],
+)
+def test_log_drift_min_steps_uses_sigma_squared(T: float, r: float, q: float, v: float) -> None:
+    """Audit 1: n > (r - q - sigma^2/2)^2 T / sigma^2 (the Phase 1C code had sigma^4)."""
+    req = step_requirement(T, r, q, v, Probability.LOG_DRIFT)
+    expected = math.floor((r - q - 0.5 * v * v) ** 2 * T / v**2) + 1
+    assert req.min_steps == expected
+    assert req.verified
+    assert lattice_params(T, r, q, v, expected, Probability.LOG_DRIFT).admissible
+    if expected > 1:
+        assert not lattice_params(T, r, q, v, expected - 1, Probability.LOG_DRIFT).admissible
+
+
+@pytest.mark.parametrize("v", [1e-3, 1e-5, 1e-200])
+def test_low_vol_high_carry_requirement_is_bounded(v: float) -> None:
+    """Audit 1: no open-ended search; infeasible requirements are reported, not searched."""
+    import time
+
+    t0 = time.perf_counter()
+    req = step_requirement(1.0, 0.25, 0.0, v)
+    assert time.perf_counter() - t0 < 0.05
+    c = (0.25 / v) * (0.25 / v)  # "*" gives inf on overflow; "**" would raise
+    if c < 1e7:
+        assert req.feasible
+        assert req.min_steps == math.floor(c) + 1
+    else:
+        assert not req.feasible
+        assert req.min_steps is None
+
+
+def _avail(res: ContractPrice) -> dict[str, str]:
+    out = res.diagnostics["greek_availability"]
+    assert isinstance(out, dict)
+    return out
+
+
+def test_unsupported_inputs_give_statuses_not_exceptions() -> None:
+    """Audit 2: OverflowError and ZeroDivisionError reproduced in Phase 1C."""
+    a = crr("call", "american", 100, 100, 1.0, 0.0, 0.0, 1000.0, steps=1)
+    assert a.status is PricingStatus.OUT_OF_DOMAIN
+    b = crr("call", "american", 100, 100, 1.0, 0.05, 0.0, 1e-200, steps=1)
+    assert b.status is PricingStatus.INFEASIBLE_STEPS
+    assert math.isnan(a.value)
+    assert math.isnan(b.value)
+
+
+def test_failed_refinement_does_not_invalidate_base_price() -> None:
+    """Audit 3: the 2n lattice overflows; the base price stays OK and no inf is reported."""
+    res = crr(
+        "call", "american", 100, 100, 1.0, 0.0, 0.0, 20.0, steps=900, richardson=True, greeks=True
+    )
+    assert res.status is PricingStatus.OK
+    assert math.isfinite(res.value)
+    assert res.diagnostics["richardson"] is None
+    assert res.diagnostics["value_2n"] is None
+    assert str(res.diagnostics["richardson_status"]).startswith("unavailable")
+    assert res.greeks is not None
+    for name in ("delta", "gamma", "vega", "theta", "rho"):
+        val = getattr(res.greeks, name)
+        assert math.isfinite(val) or _avail(res)[name] != "ok"
+
+
+def test_bumped_greek_failure_is_reported() -> None:
+    # sigma + bump pushes ln S + sigma sqrt(T n) over 700 while the base lattice is fine
+    S, T, n = 100.0, 1.0, 10000
+    v = (700 - math.log(S)) / math.sqrt(T * n) * (1 - 1e-6)
+    res = crr("call", "european", S, 100, T, 0.0, 0.0, v, steps=n, greeks=True, european_twin=False)
+    assert res.status is PricingStatus.OK
+    avail = _avail(res)
+    assert avail["vega"] != "ok"
+    assert res.greeks is not None
+    assert math.isnan(res.greeks.vega)
+
+
+def test_negative_rate_call_has_bounded_exercise_interval() -> None:
+    """Audit 4: r < q < 0 call. Exercise between two boundaries (double continuation region,
+    Battauz, De Donno & Sbuelz 2015) is legitimate and must not be flagged as disconnected."""
+    res = crr("call", "american", 100, 100, 2.0, -0.10, -0.05, 0.2, steps=400, boundary=True)
+    b = res.diagnostics["boundary"]
+    assert b.double_continuation_expected  # type: ignore[attr-defined]
+    assert b.bounded_interval_dates > 300  # type: ignore[attr-defined]
+    assert b.disconnected_dates == 0  # type: ignore[attr-defined]
+    kinds = b.region_kind  # type: ignore[attr-defined]
+    i = int(np.flatnonzero(kinds == RegionKind.BOUNDED_INTERVAL)[-1])
+    lo, hi = b.exercise_lower[i], b.exercise_upper[i]  # type: ignore[attr-defined]
+    # near expiry the interval approaches [K, K r/q] = [100, 200]
+    assert 100 <= lo < hi <= 200 * 1.01
+
+
+def test_standard_put_region_is_lower_tail() -> None:
+    res = crr("put", "american", 36, 40, 1.0, 0.06, 0.0, 0.2, steps=500, boundary=True)
+    b = res.diagnostics["boundary"]
+    k = b.region_kind[b.exercised_nodes > 0]  # type: ignore[attr-defined]
+    assert (k == RegionKind.LOWER_TAIL).all()
+    assert not b.double_continuation_expected  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("n", [2, 3])
+def test_two_and_three_step_greeks_available(n: int) -> None:
+    """Audit 5: with n = 2 the date-2 values are the terminal payoffs and must be retained."""
+    res = crr("call", "american", 100, 100, 1.0, 0.05, 0.0, 0.2, steps=n, greeks=True)
+    assert res.greeks is not None
+    for name in ("delta", "gamma", "theta"):
+        assert math.isfinite(getattr(res.greeks, name)), name
+        assert _avail(res)[name] == "ok"
+
+
+def test_one_step_greeks_report_unavailability() -> None:
+    res = crr("call", "american", 100, 100, 1.0, 0.05, 0.0, 0.2, steps=1, greeks=True)
+    assert res.greeks is not None
+    assert math.isfinite(res.greeks.delta)
+    av = _avail(res)
+    assert av["gamma"].startswith("unavailable")
+    assert math.isnan(res.greeks.gamma)
+    assert av["theta"].startswith("unavailable")
+    assert math.isnan(res.greeks.theta)

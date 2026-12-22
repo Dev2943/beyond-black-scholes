@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from typing import Final
 
 import numpy as np
@@ -46,11 +46,15 @@ from amopt.pricing.contracts import (
     VanillaContract,
 )
 from amopt.pricing.deterministic import continuous_american, discrete_american
+from amopt.pricing.lattice._tree import Induction, TreeSpec, induct, tree_greeks
 
 FloatArray = NDArray[np.float64]
 EPS: Final = float(np.finfo(np.float64).eps)
 #: Largest exponent of a lattice node, ln S + sigma sqrt(T n); keeps every node price finite.
 MAX_NODE_EXPONENT: Final = 700.0
+#: Largest step count the engine will build (one float64 vector of n + 1 values; O(n^2) time).
+#: A minimum admissible step count above this is reported as INFEASIBLE_STEPS.
+MAX_LATTICE_STEPS: Final = 10_000_000
 
 
 class Probability(StrEnum):
@@ -99,21 +103,57 @@ class LatticeParams:
     admissible: bool
 
 
+class RegionKind(IntEnum):
+    """Shape of the strictly-exercised node set at one lattice date."""
+
+    NONE = 0
+    LOWER_TAIL = 1  # nodes 0..j: the standard put region S <= S*
+    UPPER_TAIL = 2  # nodes j..i: the standard call region S >= S*
+    #: One run touching neither end: exercise between a lower and an upper boundary, with
+    #: continuation on both sides (a double continuation region). Legitimate for a call when
+    #: r < q < 0 and for a put when q < r < 0 (Battauz, De Donno & Sbuelz 2015; crr-math.md 3.6).
+    BOUNDED_INTERVAL = 3
+    ALL_NODES = 4  # the run covers every node of the date
+    MULTIPLE_SEGMENTS = 5  # two or more separate runs (not expected by the theory cited)
+
+
 @dataclass(frozen=True, slots=True)
 class ExerciseBoundary:
     """Per lattice date t_i = i dt (i = 0..n-1).
 
-    ``critical_spot`` is the boundary spot (the highest exercised node for a put, the lowest
-    for a call), or NaN when no node is strictly exercised at that date.
+    ``critical_spot`` is kept for compatibility: the highest exercised node for a put, the lowest
+    for a call, NaN if none. ``exercise_lower`` and ``exercise_upper`` are the lowest and highest
+    exercised node spots. ``region_kind`` says whether they bound a tail or an interval.
     """
 
     times: FloatArray
     critical_spot: FloatArray
     exercised_nodes: NDArray[np.int64]
     tie_nodes: NDArray[np.int64]
-    #: Dates where the exercised set is not one connected tail of nodes (a diagnostic; the
-    #: continuous-time theory says it should be connected).
+    #: Dates whose exercised set has two or more separate runs (MULTIPLE_SEGMENTS). A bounded
+    #: single interval is *not* counted here: it is a legitimate double continuation region.
     disconnected_dates: int
+    exercise_lower: FloatArray
+    exercise_upper: FloatArray
+    segments: NDArray[np.int64]
+    region_kind: NDArray[np.int8]
+    bounded_interval_dates: int
+    #: True when the parameters are in the region where the cited theory predicts a double
+    #: continuation region (call: r < q < 0; put: q < r < 0).
+    double_continuation_expected: bool
+
+
+def lattice_domain_issue(S: float, T: float, sigma: float, n: int) -> str | None:
+    """Reason the n-step lattice cannot be built in float64, or None. Checked *before* any
+    exponential is evaluated (audit finding 2)."""
+    if n > MAX_LATTICE_STEPS:
+        return f"steps {n} above the supported maximum {MAX_LATTICE_STEPS}"
+    a = sigma * math.sqrt(T / n)
+    if not a <= MAX_NODE_EXPONENT:
+        return "sigma sqrt(dt) above 700: u = e^{sigma sqrt(dt)} overflows"
+    if S > 0.0 and not math.log(S) + sigma * math.sqrt(T * n) <= MAX_NODE_EXPONENT:
+        return "lattice node prices exceed float64 range (ln S + sigma sqrt(T n) > 700)"
+    return None
 
 
 def lattice_params(
@@ -124,6 +164,7 @@ def lattice_params(
     n: int,
     probability: Probability = Probability.EXACT,
 ) -> LatticeParams:
+    """Probabilities and factors. Precondition: lattice_domain_issue(...) is None."""
     dt = T / n
     a = sigma * math.sqrt(dt)
     g = (r - q) * dt
@@ -143,118 +184,115 @@ def lattice_params(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class StepRequirement:
+    """Closed-form admissibility threshold n > c and the verified smallest admissible n."""
+
+    threshold: float  # c; inf if not representable
+    min_steps: int | None  # None when infeasible or undefined
+    feasible: bool
+    verified: bool  # the float64 probabilities agree with the closed form at min_steps
+    reason: str
+
+
+def step_requirement(
+    T: float, r: float, q: float, sigma: float, probability: Probability = Probability.EXACT
+) -> StepRequirement:
+    """Admissibility in closed form (crr-math.md section 2; audit finding 1):
+
+    - EXACT: d < e^{(r-q)dt} < u  <=>  |r - q| dt < sigma sqrt(dt)
+      <=>  n > c = (r - q)^2 T / sigma^2.
+    - LOG_DRIFT: |r - q - sigma^2/2| sqrt(dt) < sigma
+      <=>  n > c = (r - q - sigma^2/2)^2 T / sigma^2.
+      (The Phase 1C code wrongly divided by sigma^4; its unbounded search hid the error.)
+
+    The ratio (r - q)/sigma is formed first, so sigma ~ 1e-200 gives c = inf rather than a
+    division by an underflowed sigma^2. The float64 probabilities are checked at most at
+    n0 - 3 .. n0 + 3, a bounded verification with no open-ended search.
+    """
+    if not (sigma > 0.0 and T > 0.0):
+        return StepRequirement(math.nan, None, False, False, "sigma = 0 or T = 0: no lattice")
+    drift = (r - q) if probability is Probability.EXACT else (r - q - 0.5 * sigma * sigma)
+    with np.errstate(over="ignore"):
+        ratio = abs(drift) / sigma
+        c = T * ratio * ratio if math.isfinite(ratio) else math.inf
+    if not math.isfinite(c) or c >= MAX_LATTICE_STEPS:
+        return StepRequirement(
+            c, None, False, False, f"needs n > {c:.3g}, above the supported {MAX_LATTICE_STEPS}"
+        )
+    n0 = max(1, math.floor(c) + 1)
+
+    def ok(n: int) -> bool:
+        if n < 1:
+            return False
+        if lattice_domain_issue(0.0, T, sigma, n) is not None:
+            # not buildable in float64: use the exponential-free form |drift| dt < sigma sqrt(dt)
+            dt = T / n
+            return abs(drift) * math.sqrt(dt) < sigma
+        return lattice_params(T, r, q, sigma, n, probability).admissible
+
+    if ok(n0) and not ok(n0 - 1):
+        return StepRequirement(c, n0, True, True, "closed form verified")
+    for n in range(max(1, n0 - 3), n0 + 4):  # rounding at the threshold: bounded scan
+        if ok(n) and not ok(n - 1):
+            return StepRequirement(c, n, True, True, f"float64 threshold at {n} (closed form {n0})")
+    return StepRequirement(c, n0, True, False, "float64 probabilities disagree near threshold")
+
+
 def min_admissible_steps(
     T: float, r: float, q: float, sigma: float, probability: Probability = Probability.EXACT
 ) -> int | None:
-    """Smallest admissible n. None if sigma = 0 or T = 0.
-
-    EXACT needs d < e^{(r-q)dt} < u, i.e. n > (r-q)^2 T / sigma^2. LOG_DRIFT needs
-    |r - q - sigma^2/2| sqrt(dt) < sigma, i.e. n > (r-q-sigma^2/2)^2 T / sigma^4. The closed
-    form is a starting point; the floating-point probabilities decide, and the search moves
-    until they are strictly inside (0, 1). Admissibility is monotone in n for both modes.
-    """
-    if sigma <= 0.0 or T <= 0.0:
-        return None
-    if probability is Probability.EXACT:
-        c = (r - q) ** 2 * T / sigma**2
-    else:
-        c = (r - q - 0.5 * sigma**2) ** 2 * T / sigma**4
-    n = max(1, math.floor(min(c, 1e15)) + 1)
-    while not lattice_params(T, r, q, sigma, n, probability).admissible:
-        n += 1
-    while n > 1 and lattice_params(T, r, q, sigma, n - 1, probability).admissible:
-        n -= 1
-    return n
+    """Smallest admissible n (see :func:`step_requirement`); None if undefined or infeasible."""
+    return step_requirement(T, r, q, sigma, probability).min_steps
 
 
-@dataclass(slots=True)
-class _Induction:
-    value: float
-    v1: FloatArray | None
-    v2: FloatArray | None
-    boundary: ExerciseBoundary | None
-
-
-def _payoff(spot: FloatArray, K: float, is_call: bool) -> FloatArray:
-    return np.maximum(spot - K, 0.0) if is_call else np.maximum(K - spot, 0.0)
-
-
-def _induct(
-    S: float,
-    K: float,
-    T: float,
-    r: float,
-    q: float,
-    sigma: float,
-    n: int,
-    is_call: bool,
-    american: bool,
-    want_boundary: bool,
-    tie_rel_tol: float,
-    probability: Probability = Probability.EXACT,
-) -> _Induction:
+def tree_spec(
+    T: float, r: float, q: float, sigma: float, n: int, probability: Probability = Probability.EXACT
+) -> TreeSpec:
     lp = lattice_params(T, r, q, sigma, n, probability)
-    log_s, a = math.log(S), lp.a
-    with np.errstate(under="ignore"):
-        V = _payoff(np.exp(log_s + a * (2.0 * np.arange(n + 1) - n)), K, is_call)
-    v1 = v2 = None
-    crit = np.full(n, np.nan)
-    n_ex = np.zeros(n, dtype=np.int64)
-    n_tie = np.zeros(n, dtype=np.int64)
-    disconnected = 0
-    pu, pd, disc = lp.p_up, lp.p_down, lp.disc
-    for i in range(n - 1, -1, -1):
-        cont = disc * (pu * V[1 : i + 2] + pd * V[0 : i + 1])
-        if american:
-            with np.errstate(under="ignore"):
-                Si = np.exp(log_s + a * (2.0 * np.arange(i + 1) - i))
-            g = _payoff(Si, K, is_call)
-            V = np.maximum(g, cont)
-            if want_boundary:
-                tol = tie_rel_tol * np.maximum(np.abs(cont), g)
-                ex = g > cont + tol
-                tie = (g > 0.0) & ~ex & (np.abs(g - cont) <= tol)
-                n_ex[i], n_tie[i] = int(ex.sum()), int(tie.sum())
-                if n_ex[i]:
-                    idx = np.flatnonzero(ex)
-                    if is_call:  # exercise region S >= S*: nodes j >= j_min
-                        jb = int(idx[0])
-                        crit[i] = Si[jb]
-                        connected = bool(ex[jb:].all())
-                    else:  # put: S <= S*: nodes j <= j_max
-                        jb = int(idx[-1])
-                        crit[i] = Si[jb]
-                        connected = bool(ex[: jb + 1].all())
-                    disconnected += not connected
-        else:
-            V = cont
-        if i == 2:
-            v2 = V.copy()
-        elif i == 1:
-            v1 = V.copy()
-    boundary = (
-        ExerciseBoundary(np.arange(n, dtype=np.float64) * lp.dt, crit, n_ex, n_tie, disconnected)
-        if (american and want_boundary)
-        else None
+    return TreeSpec(n, lp.dt, lp.a, -lp.a, lp.p_up, lp.p_down, lp.disc)
+
+
+def double_continuation_expected(is_call: bool, r: float, q: float) -> bool:
+    """Parameters where a bounded exercise interval is expected (crr-math.md section 3.6):
+    near expiry a call is exercised iff qS > rK, so on S > K the region is [K, K r/q], non-empty
+    iff r < q < 0; for a put, rK > qS on S < K gives [K r/q, K], non-empty iff q < r < 0."""
+    return (r < q < 0.0) if is_call else (q < r < 0.0)
+
+
+def _boundary(
+    ind: Induction, spec: TreeSpec, is_call: bool, r: float, q: float
+) -> ExerciseBoundary:
+    raw = ind.raw
+    kind = np.asarray(raw["kind"], dtype=np.int8)
+    return ExerciseBoundary(
+        times=np.arange(spec.n, dtype=np.float64) * spec.dt,
+        critical_spot=np.asarray(raw["crit"], dtype=np.float64),
+        exercised_nodes=np.asarray(raw["n_ex"], dtype=np.int64),
+        tie_nodes=np.asarray(raw["n_tie"], dtype=np.int64),
+        disconnected_dates=int((kind == RegionKind.MULTIPLE_SEGMENTS).sum()),
+        exercise_lower=np.asarray(raw["lo"], dtype=np.float64),
+        exercise_upper=np.asarray(raw["hi"], dtype=np.float64),
+        segments=np.asarray(raw["segs"], dtype=np.int64),
+        region_kind=kind,
+        bounded_interval_dates=int((kind == RegionKind.BOUNDED_INTERVAL).sum()),
+        double_continuation_expected=double_continuation_expected(is_call, r, q),
     )
-    return _Induction(float(V[0]), v1, v2, boundary)
 
 
-def _tree_greeks(
-    S: float, value: float, ind: _Induction, lp: LatticeParams
-) -> tuple[float, float, float]:
-    """Delta, gamma, theta from the first two lattice levels (standard CRR estimators)."""
-    if ind.v1 is None or ind.v2 is None:
-        return math.nan, math.nan, math.nan
-    s1 = S * np.exp(lp.a * np.array([-1.0, 1.0]))
-    s2 = S * np.exp(lp.a * np.array([-2.0, 0.0, 2.0]))
-    v1, v2 = ind.v1, ind.v2
-    delta = float((v1[1] - v1[0]) / (s1[1] - s1[0]))
-    d_up = (v2[2] - v2[1]) / (s2[2] - s2[1])
-    d_dn = (v2[1] - v2[0]) / (s2[1] - s2[0])
-    gamma = float((d_up - d_dn) / (0.5 * (s2[2] - s2[0])))
-    theta = float((v2[1] - value) / (2.0 * lp.dt))  # dV/dt at fixed S (centre node = S)
-    return delta, gamma, theta
+def _lattice_ready(
+    S: float, T: float, r: float, q: float, sigma: float, n: int, probability: Probability
+) -> tuple[TreeSpec | None, str | None, PricingStatus]:
+    """Validate one lattice before building it: domain first (no exponential is evaluated on
+    an unsupported input), then admissibility. Used for the base lattice and for every
+    auxiliary one (Richardson 2n, Greek bumps, European twin)."""
+    issue = lattice_domain_issue(S, T, sigma, n)
+    if issue is not None:
+        return None, issue, PricingStatus.OUT_OF_DOMAIN
+    spec = tree_spec(T, r, q, sigma, n, probability)
+    if not (0.0 < spec.p_up < 1.0 and 0.0 < spec.p_down < 1.0):
+        return None, "risk-neutral probability outside (0, 1)", PricingStatus.INVALID_LATTICE
+    return spec, None, PricingStatus.OK
 
 
 class CRREngine:
@@ -284,6 +322,12 @@ class CRREngine:
                 diagnostics=diag,
             )
 
+        if state.cash_dividends:  # ADR-0014: a recombining tree cannot carry model A
+            return result(
+                math.nan,
+                PricingStatus.UNSUPPORTED,
+                reason="cash dividends need the FD engine (ADR-0014)",
+            )
         ref = bsm_price(S, K, T, r, q, v, is_call=call)
         regime = int(ref.regime)
         if regime == Regime.OUT_OF_DOMAIN:
@@ -310,55 +354,48 @@ class CRREngine:
             )
 
         # ---- lattice ---------------------------------------------------------------------
-        n = cfg.steps
-        pm = cfg.probability
-        lp = lattice_params(T, r, q, v, n, pm)
-        n_min = min_admissible_steps(T, r, q, v, pm)
-        lattice_diag: dict[str, object] = {
+        n, pm = cfg.steps, cfg.probability
+        req = step_requirement(T, r, q, v, pm)
+        diag: dict[str, object] = {
             "steps": n,
             "probability": pm.value,
-            "u": lp.u,
-            "d": lp.d,
-            "p_up": lp.p_up,
-            "p_down": lp.p_down,
-            "dt": lp.dt,
-            "min_admissible_steps": n_min,
+            "min_admissible_steps": req.min_steps,
+            "admissibility_threshold": req.threshold,
+            "admissibility_verified": req.verified,
         }
-        if not lp.admissible:
-            return result(
-                math.nan,
-                PricingStatus.INVALID_LATTICE,
-                reason="risk-neutral probability outside (0, 1): need sigma sqrt(dt) > |r - q| dt",
-                **lattice_diag,
-            )
-        if math.log(S) + v * math.sqrt(T * n) > MAX_NODE_EXPONENT:
-            return result(
-                math.nan,
-                PricingStatus.OUT_OF_DOMAIN,
-                reason="lattice node prices exceed float64 range (ln S + sigma sqrt(T n) > 700)",
-                **lattice_diag,
-            )
-
-        ind = _induct(S, K, T, r, q, v, n, call, american, cfg.boundary, cfg.tie_rel_tol, pm)
+        spec, why, st = _lattice_ready(S, T, r, q, v, n, pm)
+        if spec is None:
+            if st is PricingStatus.INVALID_LATTICE and not req.feasible:
+                st, why = PricingStatus.INFEASIBLE_STEPS, req.reason
+            return result(math.nan, st, reason=why, **diag)
+        diag.update(
+            {
+                "u": math.exp(spec.log_u),
+                "d": math.exp(spec.log_d),
+                "p_up": spec.p_up,
+                "p_down": spec.p_down,
+                "dt": spec.dt,
+            }
+        )
+        ind = induct(spec, S, K, call, american, cfg.boundary, cfg.tie_rel_tol)
         value = ind.value
-        diag: dict[str, object] = dict(lattice_diag)
+        if not math.isfinite(value):
+            return result(math.nan, PricingStatus.NUMERICAL_FAILURE, **diag)
         diag["bsm_european"] = float(ref.price)
         if american and cfg.european_twin:
-            euro = _induct(S, K, T, r, q, v, n, call, False, False, cfg.tie_rel_tol, pm).value
+            euro = induct(spec, S, K, call, False, False, cfg.tie_rel_tol).value
             diag["lattice_european"] = euro
             diag["early_exercise_premium"] = value - euro
             diag["early_exercise_premium_vs_bsm"] = value - float(ref.price)
-        if ind.boundary is not None:
-            diag["boundary"] = ind.boundary
+        if american and cfg.boundary:
+            diag["boundary"] = _boundary(ind, spec, call, r, q)
         if cfg.richardson:
-            ind2 = _induct(S, K, T, r, q, v, 2 * n, call, american, False, cfg.tie_rel_tol, pm)
-            diag["value_2n"] = ind2.value
-            diag["richardson"] = 2.0 * ind2.value - value
+            diag.update(self._richardson(S, K, T, r, q, v, call, american, value))
         if cfg.greeks:
-            diag["_greeks"] = self._greeks(contract, state, value, ind, lp)
+            greeks, avail = self._greeks(contract, state, ind, spec)
+            diag["_greeks"] = greeks
+            diag["greek_availability"] = avail
 
-        if not math.isfinite(value):
-            return result(math.nan, PricingStatus.NUMERICAL_FAILURE, **diag)
         # A lattice value of exactly 0 is a property of the finite lattice (no terminal node
         # pays), not an underflow; only a positive value below the normal range is flagged.
         tiny = float(np.finfo(np.float64).tiny)
@@ -366,49 +403,82 @@ class CRREngine:
         return result(value, status, regime="lattice", **diag)
 
     # -- internals ---------------------------------------------------------------------------
+    def _aux_value(
+        self,
+        S: float,
+        K: float,
+        T: float,
+        r: float,
+        q: float,
+        v: float,
+        n: int,
+        call: bool,
+        american: bool,
+    ) -> tuple[float, str]:
+        """An auxiliary lattice (refinement or bump), validated on its own before it is run.
+        Returns (value, "ok") or (nan, reason); never an infinity presented as a value."""
+        spec, why, _ = _lattice_ready(S, T, r, q, v, n, self.config.probability)
+        if spec is None:
+            return math.nan, f"unavailable: {why}"
+        val = induct(spec, S, K, call, american, False, self.config.tie_rel_tol).value
+        if not math.isfinite(val):
+            return math.nan, "unavailable: non-finite auxiliary lattice value"
+        return val, "ok"
+
+    def _richardson(
+        self,
+        S: float,
+        K: float,
+        T: float,
+        r: float,
+        q: float,
+        v: float,
+        call: bool,
+        am: bool,
+        base: float,
+    ) -> dict[str, object]:
+        v2n, why = self._aux_value(S, K, T, r, q, v, 2 * self.config.steps, call, am)
+        if why != "ok":  # audit finding 3: a failed refinement never invalidates the base price
+            return {"value_2n": None, "richardson": None, "richardson_status": why}
+        return {"value_2n": v2n, "richardson": 2.0 * v2n - base, "richardson_status": "ok"}
+
     def _greeks(
         self,
         contract: VanillaContract,
         state: MarketState,
-        value: float,
-        ind: _Induction,
-        lp: LatticeParams,
-    ) -> GreekSet:
+        ind: Induction,
+        spec: TreeSpec,
+    ) -> tuple[GreekSet, dict[str, str]]:
         cfg = self.config
-        delta, gamma, theta = _tree_greeks(state.spot, value, ind, lp)
-        bare = CRREngine(
-            CRRConfig(
-                steps=cfg.steps,
-                probability=cfg.probability,
-                european_twin=False,
-                tie_rel_tol=cfg.tie_rel_tol,
-            )
-        )
+        tg = tree_greeks(spec, ind)
+        avail = dict(tg.availability)
+        S, K, T = state.spot, contract.strike, contract.maturity
+        r, q, v = state.rate, state.dividend_yield, state.volatility
+        call, am = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
+        n = cfg.steps
 
-        def reprice(**kw: float) -> float:
-            s = MarketState(
-                spot=state.spot,
-                rate=kw.get("rate", state.rate),
-                dividend_yield=state.dividend_yield,
-                volatility=kw.get("volatility", state.volatility),
-            )
-            res = bare.price(contract, s)
-            return res.value if res.status is PricingStatus.OK else math.nan
+        def central(lo_kw: dict[str, float], hi_kw: dict[str, float], h: float, name: str) -> float:
+            a, wa = self._aux_value(S, K, T, lo_kw.get("r", r), q, lo_kw.get("v", v), n, call, am)
+            b, wb = self._aux_value(S, K, T, hi_kw.get("r", r), q, hi_kw.get("v", v), n, call, am)
+            if wa != "ok" or wb != "ok":
+                avail[name] = wa if wa != "ok" else wb
+                return math.nan
+            avail[name] = "ok"
+            return (b - a) / (2.0 * h)
 
-        hv = cfg.vega_bump_rel * state.volatility
-        vega = (
-            reprice(volatility=state.volatility + hv) - reprice(volatility=state.volatility - hv)
-        ) / (2.0 * hv)
+        hv = cfg.vega_bump_rel * v
+        vega = central({"v": v - hv}, {"v": v + hv}, hv, "vega")
         hr = cfg.rho_bump_abs
-        rho = (reprice(rate=state.rate + hr) - reprice(rate=state.rate - hr)) / (2.0 * hr)
-        return GreekSet(
-            delta=delta,
-            gamma=gamma,
+        rho = central({"r": r - hr}, {"r": r + hr}, hr, "rho")
+        greeks = GreekSet(
+            delta=tg.delta,
+            gamma=tg.gamma,
             vega=vega,
-            theta=theta,
+            theta=tg.theta,
             rho=rho,
-            method="crr: delta/gamma/theta from lattice levels 1-2; vega/rho central bump-reprice",
+            method="crr: delta/gamma/theta from lattice dates 1-2; vega/rho central bump-reprice",
         )
+        return greeks, avail
 
 
 def crr_price(
