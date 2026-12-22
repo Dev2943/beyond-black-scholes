@@ -17,19 +17,34 @@
   :class:`HoldoutGuard` serves development rows freely and holdout rows only with the key that
   the single opening returned.
 
-Limits (stated, not hidden): local files cannot stop a determined actor who rewrites the lock,
-the registry and every hash consistently. The defence against that is the external anchor:
-registrations and lock files are committed to git (and pushed) before the holdout is opened, so
-history shows any rewrite. What this module guarantees is detection of accidental access,
-repeated evaluation and inconsistent edits.
+Review 2 (finding 1) hardening: holdout consumption is PERSISTED in the hash-chained registry
+(a ``holdout_served`` entry is written before any row is returned), so a new guard object or a
+new process cannot serve the holdout again; the guard takes the holdout dates from the
+registered lock definition (never from the caller) and checks the caller's dataset fingerprint
+against it; the key carries a random nonce whose hash is recorded at opening; opening requires
+the CURRENT registered protocol (an amendment invalidates locks made under the old one), and an
+experiment can be opened at most once across all lock files.
+
+Limits (stated, not hidden). These are controls on the evaluation INTERFACE, not access control:
+
+* anyone with the data files can read holdout rows directly, without this module;
+* local files can be rewritten consistently (lock, registry, every hash); the external anchor
+  is git: registrations and lock files are committed and pushed before opening, so history
+  shows a rewrite;
+* deleting the registry file loses the record; ``verify`` cannot detect a file that is gone.
+
+What the module guarantees is detection of accidental access, repeated evaluation through the
+interface (across objects and processes), mismatched data or protocol, and inconsistent edits.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import secrets
 import tomllib
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -304,6 +319,7 @@ class HoldoutKey:
     experiment_id: str
     definition_sha256: str
     opened_utc: str
+    nonce: str = ""  # random; only its SHA-256 is recorded in the registry
 
 
 @dataclass
@@ -320,6 +336,11 @@ class HoldoutLock:
     ) -> dict[str, Any]:
         if self.path.exists():
             raise GovernanceError("a lock file already exists (holdouts are defined once)")
+        missing = {"dates", "dataset_fingerprint"} - set(definition)
+        if missing:
+            raise GovernanceError(f"holdout definition needs {sorted(missing)}")
+        if not list(definition["dates"]):
+            raise GovernanceError("holdout definition has no dates")
         reg = self.registry.current_sha256(experiment_id)
         if reg != protocol_sha256:
             raise RegistrationMismatchError("the protocol hash is not the registered one")
@@ -355,7 +376,12 @@ class HoldoutLock:
         ]
         if not locks or locks[-1]["data"]["definition_sha256"] != body["definition_sha256"]:
             raise TamperError("the holdout definition differs from the registered lock")
-        opened = self.registry.holdout_opened(body["experiment_id"])
+        opened = any(
+            e["kind"] == "holdout_open"
+            and e["experiment_id"] == body["experiment_id"]
+            and e["data"]["definition_sha256"] == body["definition_sha256"]
+            for e in self.registry.verify()
+        )  # an opening of THIS lock's definition
         if opened and body["state"] != "opened":
             raise TamperError("the registry records an opening the lock file does not show")
         return body
@@ -372,15 +398,22 @@ class HoldoutLock:
             self._write(body)
             self.registry.log("holdout_denied", eid, {"actor": actor, "reason": "reopen"})
             raise HoldoutReuseError(f"the holdout of {eid} was already opened")
-        if protocol_sha256 != body["protocol_sha256"]:
+        if self.registry.holdout_opened(eid):  # opened through another lock file
+            self.registry.log("holdout_denied", eid, {"actor": actor, "reason": "reopen"})
+            raise HoldoutReuseError(f"the holdout of {eid} was already opened (another lock)")
+        current = self.registry.current_sha256(eid)
+        if protocol_sha256 != body["protocol_sha256"] or protocol_sha256 != current:
+            why = (
+                "protocol hash differs from the frozen protocol"
+                if protocol_sha256 != body["protocol_sha256"]
+                else "the registration was amended after this lock was made"
+            )
             body["events"].append({"utc": _now(), "event": "denied_protocol", "actor": actor})
             self._write(body)
-            self.registry.log("holdout_denied", eid, {"actor": actor, "reason": "protocol"})
-            raise RegistrationMismatchError("protocol hash differs from the frozen protocol")
-        self.registry.check_unchanged(
-            Preregistration(self.registry_content(eid))
-        )  # registration itself intact
+            self.registry.log("holdout_denied", eid, {"actor": actor, "reason": why})
+            raise RegistrationMismatchError(why)
         opened = _now()
+        nonce = secrets.token_hex(16)
         body["state"] = "opened"
         body["events"].append({"utc": opened, "event": "opened", "actor": actor})
         self._write(body)
@@ -391,9 +424,10 @@ class HoldoutLock:
                 "actor": actor,
                 "protocol_sha256": protocol_sha256,
                 "definition_sha256": body["definition_sha256"],
+                "nonce_sha256": hashlib.sha256(nonce.encode()).hexdigest(),
             },
         )
-        return HoldoutKey(eid, body["definition_sha256"], opened)
+        return HoldoutKey(eid, body["definition_sha256"], opened, nonce)
 
     def registry_content(self, experiment_id: str) -> dict[str, Any]:
         cur: dict[str, Any] | None = None
@@ -407,32 +441,65 @@ class HoldoutLock:
 
 @dataclass
 class HoldoutGuard:
-    """Serves development rows; holdout rows only with the key of the single opening."""
+    """Serves development rows freely; holdout rows once per experiment, ever, and only with the
+    key of the single opening and the registered dataset.
 
-    dates: Any  # array of row dates
-    holdout_dates: Sequence[Any]
+    ``dates`` are the row dates of the caller's dataset and ``dataset_fingerprint`` its
+    :func:`dataset_fingerprint`; the holdout dates come from the registered lock definition."""
+
+    dates: Any
+    dataset_fingerprint: str
     lock: HoldoutLock
-    _served_holdout: int = field(default=0, init=False)
+
+    def _definition(self) -> dict[str, Any]:
+        body = self.lock.read()
+        if self.dataset_fingerprint != body["definition"]["dataset_fingerprint"]:
+            self.lock.registry.log(
+                "holdout_denied",
+                body["experiment_id"],
+                {"reason": "dataset fingerprint differs from the definition"},
+            )
+            raise HoldoutAccessError("the dataset is not the one the holdout was defined on")
+        return body
+
+    def _holdout(self, body: Mapping[str, Any]) -> np.ndarray:
+        return np.isin(np.asarray(self.dates), np.asarray(body["definition"]["dates"]))
 
     def development_mask(self) -> np.ndarray:
-        return ~np.isin(np.asarray(self.dates), np.asarray(self.holdout_dates))
+        return ~self._holdout(self._definition())
 
     def holdout_mask(self, key: HoldoutKey | None) -> np.ndarray:
-        body = self.lock.read()
-        if (
-            key is None
-            or body["state"] != "opened"
-            or key.definition_sha256 != body["definition_sha256"]
-            or key.experiment_id != body["experiment_id"]
-        ):
-            self.lock.registry.log(
-                "holdout_denied", body["experiment_id"], {"reason": "access without a valid key"}
-            )
+        body = self._definition()
+        eid = body["experiment_id"]
+        reg = self.lock.registry
+        opens = [
+            e for e in reg.verify() if e["kind"] == "holdout_open" and e["experiment_id"] == eid
+        ]
+        valid = (
+            key is not None
+            and body["state"] == "opened"
+            and len(opens) == 1
+            and key.experiment_id == eid
+            and key.definition_sha256 == body["definition_sha256"]
+            and opens[0]["data"]["definition_sha256"] == body["definition_sha256"]
+            and hashlib.sha256(key.nonce.encode()).hexdigest()
+            == opens[0]["data"].get("nonce_sha256")
+            and opens[0]["data"]["protocol_sha256"] == reg.current_sha256(eid)
+        )
+        if not valid:
+            reg.log("holdout_denied", eid, {"reason": "access without a valid key"})
             raise HoldoutAccessError("holdout rows need the key from the single opening")
-        self._served_holdout += 1
-        if self._served_holdout > 1:
-            self.lock.registry.log(
-                "holdout_denied", body["experiment_id"], {"reason": "repeated evaluation"}
-            )
+        if any(e["kind"] == "holdout_served" and e["experiment_id"] == eid for e in reg.verify()):
+            reg.log("holdout_denied", eid, {"reason": "repeated evaluation"})
             raise HoldoutReuseError("the holdout has already been served once")
-        return np.isin(np.asarray(self.dates), np.asarray(self.holdout_dates))
+        mask = self._holdout(body)
+        reg.log(
+            "holdout_served",
+            eid,
+            {
+                "definition_sha256": body["definition_sha256"],
+                "dataset_fingerprint": self.dataset_fingerprint,
+                "rows": int(mask.sum()),
+            },
+        )
+        return mask

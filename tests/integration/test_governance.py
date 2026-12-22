@@ -13,6 +13,7 @@ from amopt.validation.governance import (
     GovernanceError,
     HoldoutAccessError,
     HoldoutGuard,
+    HoldoutKey,
     HoldoutLock,
     HoldoutReuseError,
     Preregistration,
@@ -26,7 +27,9 @@ pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "configs" / "phase2v" / "example_registration.toml"
-DEFINITION = {"dates": [380, 499], "dataset_fingerprint": "abc"}
+DATES = np.arange(500)
+FP = dataset_fingerprint({"dates": DATES})
+DEFINITION = {"dates": list(range(380, 500)), "dataset_fingerprint": FP}
 
 
 def _setup(tmp_path: Path) -> tuple[Registry, Preregistration, HoldoutLock]:
@@ -149,8 +152,7 @@ def test_lock_tampering_is_detected(tmp_path: Path, attack: str) -> None:
 
 def test_guard_serves_holdout_only_with_the_key_and_once(tmp_path: Path) -> None:
     reg, p, lock = _setup(tmp_path)
-    dates = np.arange(500)
-    guard = HoldoutGuard(dates, list(range(380, 500)), lock)
+    guard = HoldoutGuard(DATES, FP, lock)
     assert guard.development_mask().sum() == 380
     with pytest.raises(HoldoutAccessError):
         guard.holdout_mask(None)  # not opened, no key
@@ -158,7 +160,95 @@ def test_guard_serves_holdout_only_with_the_key_and_once(tmp_path: Path) -> None
     assert guard.holdout_mask(key).sum() == 120
     with pytest.raises(HoldoutReuseError):
         guard.holdout_mask(key)  # repeated evaluation
-    assert [e["kind"] for e in reg.verify()].count("holdout_denied") == 2
+    kinds = [e["kind"] for e in reg.verify()]
+    assert kinds.count("holdout_denied") == 2
+    assert kinds.count("holdout_served") == 1
+
+
+# ------------------------------------------------------- review 2, finding 1 (regressions)
+def _small(tmp_path: Path) -> tuple[Registry, Preregistration, HoldoutLock, str]:
+    reg = Registry(tmp_path / "registry.jsonl")
+    p = Preregistration.from_toml(EXAMPLE)
+    reg.register(p)
+    fp = dataset_fingerprint({"dates": np.arange(6)})
+    lock = HoldoutLock(tmp_path / "lock.json", reg)
+    lock.create(p.experiment_id, {"dates": [3, 4], "dataset_fingerprint": fp}, p.sha256)
+    return reg, p, lock, fp
+
+
+def test_reviewer_reproduction_new_guard_cannot_reserve(tmp_path: Path) -> None:
+    """Lock dates [3, 4]; open once; serve via a guard; a NEW guard with the same key must be
+    refused (consumption is persisted, not held in the object)."""
+    _, p, lock, fp = _small(tmp_path)
+    key = lock.open(p.sha256, "dev")
+    assert HoldoutGuard(np.arange(6), fp, lock).holdout_mask(key).tolist() == [
+        False,
+        False,
+        False,
+        True,
+        True,
+        False,
+    ]
+    with pytest.raises(HoldoutReuseError):
+        HoldoutGuard(np.arange(6), fp, lock).holdout_mask(key)
+
+
+def test_consumption_survives_process_restart(tmp_path: Path) -> None:
+    _, p, lock, fp = _small(tmp_path)
+    key = lock.open(p.sha256, "dev")
+    HoldoutGuard(np.arange(6), fp, lock).holdout_mask(key)
+    # a "restart": every object rebuilt from the files on disk
+    reg2 = Registry(tmp_path / "registry.jsonl")
+    lock2 = HoldoutLock(tmp_path / "lock.json", reg2)
+    with pytest.raises(HoldoutReuseError):
+        HoldoutGuard(np.arange(6), fp, lock2).holdout_mask(key)
+
+
+def test_guard_cannot_choose_its_own_holdout_dates(tmp_path: Path) -> None:
+    """The reviewer's second request (dates [0, 1]) is impossible: the guard takes the dates from
+    the registered definition, and the dataset must match its fingerprint."""
+    _, p, lock, _ = _small(tmp_path)
+    key = lock.open(p.sha256, "dev")
+    other = np.array([0, 1, 2, 3, 4, 6])  # a different dataset
+    with pytest.raises(HoldoutAccessError):
+        HoldoutGuard(other, dataset_fingerprint({"dates": other}), lock).holdout_mask(key)
+    with pytest.raises(HoldoutAccessError):
+        HoldoutGuard(np.arange(6), "0" * 64, lock).holdout_mask(key)
+
+
+def test_forged_key_is_refused(tmp_path: Path) -> None:
+    _, p, lock, fp = _small(tmp_path)
+    key = lock.open(p.sha256, "dev")
+    forged = HoldoutKey(key.experiment_id, key.definition_sha256, key.opened_utc, "f" * 32)
+    with pytest.raises(HoldoutAccessError):
+        HoldoutGuard(np.arange(6), fp, lock).holdout_mask(forged)
+
+
+def test_amendment_invalidates_the_old_lock(tmp_path: Path) -> None:
+    """A lock made under the old protocol cannot be opened after an amendment, with either hash;
+    and once any lock of the experiment is opened, no other lock can be opened."""
+    reg, p, lock, fp = _small(tmp_path)
+    new = Preregistration(dict(p.content) | {"title": p.content["title"] + " (amended)"})
+    reg.amend(new, "clarified before access")
+    with pytest.raises(RegistrationMismatchError, match="amended"):
+        lock.open(p.sha256, "dev")  # old protocol: no longer the registered one
+    with pytest.raises(RegistrationMismatchError):
+        lock.open(new.sha256, "dev")  # the lock is bound to the old protocol
+    lock2 = HoldoutLock(tmp_path / "lock2.json", reg)
+    lock2.create(p.experiment_id, {"dates": [3, 4], "dataset_fingerprint": fp}, new.sha256)
+    lock2.open(new.sha256, "dev")
+    lock3 = HoldoutLock(tmp_path / "lock3.json", reg)
+    lock3.create(p.experiment_id, {"dates": [5], "dataset_fingerprint": fp}, new.sha256)
+    with pytest.raises(HoldoutReuseError):
+        lock3.open(new.sha256, "dev")  # the experiment was already opened via lock2
+
+
+def test_definition_must_name_dates_and_dataset(tmp_path: Path) -> None:
+    reg = Registry(tmp_path / "r.jsonl")
+    p = Preregistration.from_toml(EXAMPLE)
+    reg.register(p)
+    with pytest.raises(GovernanceError, match="dataset_fingerprint"):
+        HoldoutLock(tmp_path / "l.json", reg).create(p.experiment_id, {"dates": [1]}, p.sha256)
 
 
 def test_dataset_fingerprint_detects_any_change() -> None:

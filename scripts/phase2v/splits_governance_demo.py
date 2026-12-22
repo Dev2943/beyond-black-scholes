@@ -91,10 +91,13 @@ def main() -> None:
         lock = HoldoutLock(Path(tmp) / "holdout.lock.json", reg)
         lock.create(
             pr.experiment_id,
-            {"origins": [hold.start, hold.stop - 1], "fingerprint": content["data"]["fingerprint"]},
+            {
+                "dates": list(range(dev.stop, N)),
+                "dataset_fingerprint": content["data"]["fingerprint"],
+            },
             pr.sha256,
         )
-        guard = HoldoutGuard(dates, list(range(dev.stop, N)), lock)
+        guard = HoldoutGuard(dates, content["data"]["fingerprint"], lock)
         for label, fn in (
             ("holdout rows before opening", lambda: guard.holdout_mask(None)),
             ("open with a different protocol", lambda: lock.open("f" * 64, "analyst")),
@@ -109,6 +112,10 @@ def main() -> None:
         L.append(f"  holdout rows served once: {int(guard.holdout_mask(key).sum())}")
         for label, fn in (
             ("second evaluation", lambda: guard.holdout_mask(key)),
+            (
+                "second evaluation from a NEW guard object",
+                lambda: HoldoutGuard(dates, content["data"]["fingerprint"], lock).holdout_mask(key),
+            ),
             ("second opening", lambda: lock.open(pr.sha256, "analyst")),
         ):
             try:
