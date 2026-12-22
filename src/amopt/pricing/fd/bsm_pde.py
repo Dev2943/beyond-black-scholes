@@ -448,6 +448,7 @@ def _apply_dividend(
     V: FloatArray, x: FloatArray, s: FloatArray, amount: float, tau_d: float, K: float,
     r: float, q: float, sigma: float, is_call: bool, american: bool,
     later: tuple[tuple[float, float], ...], method: str = "cubic",
+    pre_out: list[FloatArray] | None = None,
 ) -> FloatArray:  # fmt: skip
     """Jump condition V(S, t_d-) = V(S - D, t_d+), then the obstacle for American (ADR-0014
     item 4). Interpolation in x = ln S by ``method``; below the grid, the boundary formula;
@@ -481,21 +482,61 @@ def _apply_dividend(
             vals = np.maximum(vals, (sb - K) if is_call else (K - sb))
         out[below] = vals
     out[~pos] = _zero_stock_value(K, tau_d, r, is_call, american)
+    if pre_out is not None:
+        pre_out.append(out.copy())  # the continuation value before the obstacle
     if american:
         out = np.maximum(out, _payoff(x, K, is_call))
     return out
 
 
+def _dividend_boundary(
+    pre: FloatArray, s: FloatArray, g: FloatArray, is_call: bool
+) -> tuple[float, float, float] | None:
+    """Cum-dividend critical spot from the unconstrained jump value (Phase 2D).
+
+    At an ex-date the obstacle is crossed transversally (h = V(S - D) - g(S) changes sign with a
+    nonzero slope: no smooth pasting), so the root of h is located by linear interpolation
+    between the two nodes that bracket the sign change; the uncertainty is the distance to the
+    root of the quadratic through three nodes, capped at the bracket. Returns (nodal outermost
+    exercised spot, estimate, uncertainty), or None when there is no sign change."""
+    h = pre - g
+    idx = np.flatnonzero((g > 0.0) & (h <= 0.0))
+    if idx.size == 0:
+        return None
+    e = int(idx[0]) if is_call else int(idx[-1])
+    c = e - 1 if is_call else e + 1  # its continuation neighbour
+    if not (0 <= c < s.size) or not h[c] > 0.0:
+        return None
+    s0, s1, h0, h1 = float(s[c]), float(s[e]), float(h[c]), float(h[e])
+    est = s0 + (s1 - s0) * h0 / (h0 - h1)
+    width = abs(s1 - s0)
+    f = c - 1 if is_call else c + 1
+    unc = width
+    if 0 <= f < s.size:
+        coef = np.polyfit(np.array([s[f], s0, s1]) - est, np.array([h[f], h0, h1]), 2)
+        real = [abs(float(z.real)) for z in np.roots(coef)
+                if abs(z.imag) < 1e-12 and abs(z.real) <= width]  # fmt: skip
+        if real:
+            unc = min(real)
+    return s1, est, unc
+
+
 def _subgrid_end(si: FloatArray, gap: FloatArray, e: int, d: int) -> tuple[float, float]:
-    """Free boundary between exercised node e and its continuation neighbour e + d (d = +-1).
+    """Free boundary near exercised node e whose continuation neighbour is e + d (d = +-1).
 
     Smooth pasting makes V - g ~ (Gamma/2)(S - S*)^2 near S*, so sqrt(V - g) is close to linear:
-    the line through the next two continuation nodes is extrapolated to zero. A second estimate
-    uses V - g itself (linear, biased toward the far node). The result is restricted to the raw
-    bracket [S_e, S_{e+d}]; the uncertainty is the gap between the two estimates, capped at the
-    bracket width. Returns (nan, bracket width) if the neighbours do not allow an estimate."""
-    c1, c2 = e + d, e + 2 * d
-    lo_b, hi_b = sorted((float(si[e]), float(si[c1]))) if 0 <= c1 < si.size else (math.nan,) * 2
+    the line through the next two continuation nodes is extrapolated to zero. The estimate is
+    kept inside the two-cell range [S_{e-d}, S_{e+d}]: the discrete LCP can place the last
+    exercised node on either side of the true boundary. Phase 2D measured this choice against
+    an independent integral-equation boundary (docs/phase2/boundary.md): clamping to the
+    one-cell bracket was 2.4x worse in median. The uncertainty is |estimate - estimate linear in
+    V - g| (the linear one is biased toward continuation, so this is conservative), capped at
+    the two-cell width. Returns (nan, width) when no estimate exists."""
+    c1, c2, o = e + d, e + 2 * d, e - d
+    if not (0 <= c1 < si.size):
+        return math.nan, math.nan
+    far = float(si[o]) if 0 <= o < si.size else float(si[e])
+    lo_b, hi_b = sorted((far, float(si[c1])))
     width = hi_b - lo_b
     if not (0 <= c2 < si.size) or not (gap[c1] > 0.0 and gap[c2] > gap[c1]):
         return math.nan, width
@@ -504,7 +545,7 @@ def _subgrid_end(si: FloatArray, gap: FloatArray, e: int, d: int) -> tuple[float
     est_sqrt = s1 - y1 * (s2 - s1) / (y2 - y1)
     est_lin = s1 - float(gap[c1]) * (s2 - s1) / float(gap[c2] - gap[c1])
     est = min(max(est_sqrt, lo_b), hi_b)
-    unc = min(abs(est_sqrt - est_lin), width)
+    unc = min(abs(est - est_lin), width)
     return est, unc
 
 
@@ -757,26 +798,19 @@ def solve(
             tau_d, amount = dividends[jumps[m]]
             tau = tau_d
             later = tuple(d for d in dividends if d[0] < tau_d)
+            pre_l: list[FloatArray] = []
             V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later,
-                                cfg.dividend_interpolation)  # fmt: skip
+                                cfg.dividend_interpolation, pre_out=pre_l)  # fmt: skip
             bound = NEG_TOL_REL * max(math.exp(grid.x0), K)
             stats.jump_min_value = min(stats.jump_min_value, float(np.min(V)))
             stats.jump_negative_nodes_rounding += int(np.sum((V < 0.0) & (-bound <= V)))
             stats.jump_negative_nodes_material += int(np.sum(-bound > V))
             if american:
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
-                g_in = _payoff(x, K, is_call)[1:-1]
-                gap_j = V[1:-1] - g_in
-                exer_j = (g_in > 0.0) & (np.abs(gap_j) <= 64 * EPS * np.maximum(g_in, 1.0))
-                runs_j = _runs(exer_j)
-                si_j = s[1:-1]
-                if runs_j:
-                    e_ = runs_j[0][0] if is_call else runs_j[-1][1]
-                    d_ = -1 if is_call else +1
-                    est_j, unc_j = _subgrid_end(si_j, gap_j, e_, d_)
-                    stats.dividend_exercise_boundary.append(
-                        (T - tau_d, float(si_j[e_]), est_j, unc_j)
-                    )
+                db = _dividend_boundary(pre_l[0][1:-1], s[1:-1], _payoff(x, K, is_call)[1:-1],
+                                        is_call)  # fmt: skip
+                if db is not None:
+                    stats.dividend_exercise_boundary.append((T - tau_d, *db))
         if not np.all(np.isfinite(xi)):
             return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
         if adaptive and tau < T * (1.0 - 1e-14):

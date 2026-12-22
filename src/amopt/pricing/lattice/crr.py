@@ -144,8 +144,8 @@ class ExerciseBoundary:
     #: Sub-grid boundary estimates (FD engine only, Phase 2D; None for lattices): the free
     #: boundary between the outermost exercised node and its continuation neighbour, by
     #: extrapolating sqrt(V - g) linearly to zero (smooth pasting: V - g ~ Gamma/2 (S - S*)^2),
-    #: with an uncertainty = |sqrt estimate - linear-in-(V - g) estimate|, never wider than the
-    #: raw node bracket. The raw nodal values above are always kept.
+    #: kept within two cells of the last exercised node, with a conservative uncertainty
+    #: |sqrt estimate - linear-in-(V - g) estimate|. The raw nodal values above are always kept.
     exercise_lower_interp: FloatArray | None = None
     exercise_upper_interp: FloatArray | None = None
     interp_uncertainty_lower: FloatArray | None = None

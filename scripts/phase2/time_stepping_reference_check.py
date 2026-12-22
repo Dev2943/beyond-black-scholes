@@ -28,7 +28,7 @@ def price(c: dict[str, float | str], cfg: FDConfig) -> tuple[float, float, float
     S, K, T, r, q, v = (float(c[k]) for k in ("S", "K", "T", "r", "q", "sigma"))
     grid, _ = build_grid(S, K, T, r, q, v, cfg)
     assert grid is not None
-    sol, why, st, _ = solve(grid, K, T, r, q, v, call, True, cfg)
+    sol, why, _, _ = solve(grid, K, T, r, q, v, call, True, cfg)
     assert sol is not None, why
     val, d, g, _ = spot_greeks(grid, sol.values, S)
     return val, d, g
@@ -41,12 +41,21 @@ def main() -> None:
         u40 = price(c, FDConfig(space_steps=nodes, time_steps=40000))
         g40 = price(c, FDConfig(space_steps=nodes, time_steps=40000, time_grid="graded"))
         g80 = price(c, FDConfig(space_steps=nodes, time_steps=80000, time_grid="graded"))
-        ad = price(c, FDConfig(space_steps=nodes, time_grid="adaptive", adaptive_dnorm=0.003,
-                               adaptive_dt0_rel=1e-6))  # fmt: skip
-        rec = {"case": ci, "uniform40000": u40, "graded40000": g40, "graded80000": g80,
-               "adaptive0.003": ad,
-               "ref_uncertainty_price": abs(g80[0] - g40[0]),
-               "predefined_ref_error_price": u40[0] - g80[0]}  # fmt: skip
+        ad = price(
+            c,
+            FDConfig(
+                space_steps=nodes, time_grid="adaptive", adaptive_dnorm=0.003, adaptive_dt0_rel=1e-6
+            ),
+        )
+        rec = {
+            "case": ci,
+            "uniform40000": u40,
+            "graded40000": g40,
+            "graded80000": g80,
+            "adaptive0.003": ad,
+            "ref_uncertainty_price": abs(g80[0] - g40[0]),
+            "predefined_ref_error_price": u40[0] - g80[0],
+        }
         print(c["name"])
         print(
             f"   price  uniform40k {u40[0]:.11f}  graded40k {g40[0]:.11f}  graded80k "
@@ -58,8 +67,10 @@ def main() -> None:
         )
         # re-score
         for s in CFG["schedules"]:
-            sel = sorted((r for r in DATA["rows"] if r["case"] == ci and r["schedule"] == s),
-                         key=lambda r: r["level"])  # fmt: skip
+            sel = sorted(
+                (r for r in DATA["rows"] if r["case"] == ci and r["schedule"] == s),
+                key=lambda r: r["level"],
+            )
             e = np.array([abs(r["price"] - g80[0]) for r in sel])
             n = np.array([r["steps"] for r in sel], dtype=float)
             p = [math.log(e[i] / e[i + 1]) / math.log(n[i + 1] / n[i]) for i in range(len(e) - 1)]

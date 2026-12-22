@@ -36,9 +36,13 @@ def _cfg(sched: str, level: int, steps: int | None = None) -> FDConfig:
     if sched == "be":
         return FDConfig(**base, scheme="be", time_steps=steps or CFG["budgets"][level])
     if sched == "adaptive":
-        return FDConfig(**base, time_grid="adaptive", time_steps=CFG["budgets"][0],
-                        adaptive_dnorm=CFG["adaptive_dnorm"][level],
-                        adaptive_dt0_rel=CFG["adaptive_dt0_rel"][level])  # fmt: skip
+        return FDConfig(
+            **base,
+            time_grid="adaptive",
+            time_steps=CFG["budgets"][0],
+            adaptive_dnorm=CFG["adaptive_dnorm"][level],
+            adaptive_dt0_rel=CFG["adaptive_dt0_rel"][level],
+        )
     return FDConfig(**base, time_grid=sched, time_steps=steps or CFG["budgets"][level])
 
 
@@ -58,19 +62,31 @@ def run(args: tuple[int, str, int]) -> dict[str, Any]:
     dt = time.perf_counter() - t0
     assert sol is not None, why
     v, delta, gamma, _ = spot_greeks(grid, sol.values, c["S"])
-    steps = d.get("adaptive_steps") or (
-        cfg.time_steps if cfg.scheme.value == "be" or cfg.time_grid != "uniform" else cfg.time_steps
-    )
+    steps = d.get("adaptive_steps") or cfg.time_steps
     if sched in ("uniform", "graded", "reference"):
         steps = cfg.time_steps + 2  # + 2: four BE half steps replace two CN steps
-    return {"case": ci, "schedule": sched, "level": level, "status": st.value, "steps": steps,
-            "nodes": grid.size, "price": v, "delta": delta, "gamma": gamma, "seconds": dt}  # fmt: skip
+    return {
+        "case": ci,
+        "schedule": sched,
+        "level": level,
+        "status": st.value,
+        "steps": steps,
+        "nodes": grid.size,
+        "price": v,
+        "delta": delta,
+        "gamma": gamma,
+        "seconds": dt,
+    }
 
 
 def main() -> None:
     jobs = [(ci, "reference", -1) for ci in range(len(CFG["case"]))]
-    jobs += [(ci, s, lv) for ci in range(len(CFG["case"])) for s in CFG["schedules"]
-             for lv in range(len(CFG["budgets"]))]  # fmt: skip
+    jobs += [
+        (ci, s, lv)
+        for ci in range(len(CFG["case"]))
+        for s in CFG["schedules"]
+        for lv in range(len(CFG["budgets"]))
+    ]
     with Pool(2) as pool:
         rows = pool.map(run, jobs, chunksize=1)
     ref = {r["case"]: r for r in rows if r["schedule"] == "reference"}
@@ -78,10 +94,15 @@ def main() -> None:
         if r["schedule"] != "reference":
             for g in ("price", "delta", "gamma"):
                 r[f"err_{g}"] = r[g] - ref[r["case"]][g]
-    out: dict[str, Any] = {"manifest": {
-        "config_sha256": hashlib.sha256(CFG_PATH.read_bytes()).hexdigest(),
-        "uv_lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
-        "python": platform.python_version(), "numpy": np.__version__}, "rows": rows}  # fmt: skip
+    out: dict[str, Any] = {
+        "manifest": {
+            "config_sha256": hashlib.sha256(CFG_PATH.read_bytes()).hexdigest(),
+            "uv_lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+        },
+        "rows": rows,
+    }
     # analysis: observed orders vs steps, steps/runtime to targets
     summary = []
     for ci, c in enumerate(CFG["case"]):
@@ -90,8 +111,10 @@ def main() -> None:
             f"{ref[ci]['nodes']} nodes, {ref[ci]['steps']} steps)"
         )
         for s in CFG["schedules"]:
-            sel = sorted((r for r in rows if r["case"] == ci and r["schedule"] == s),
-                         key=lambda r: r["level"])  # fmt: skip
+            sel = sorted(
+                (r for r in rows if r["case"] == ci and r["schedule"] == s),
+                key=lambda r: r["level"],
+            )
             n = np.array([r["steps"] for r in sel], dtype=float)
             row: dict[str, Any] = {"case": ci, "schedule": s, "steps": n.tolist()}
             for g in ("price", "delta", "gamma"):
@@ -104,8 +127,9 @@ def main() -> None:
                 ]
                 row[f"err_{g}"] = e.tolist()
                 row[f"order_{g}"] = p
-                row[f"second_order_{g}"] = bool(all(x >= CFG["criteria"]["second_order_min"]
-                                                    for x in p[-3:]))  # fmt: skip
+                row[f"second_order_{g}"] = bool(
+                    all(x >= CFG["criteria"]["second_order_min"] for x in p[-3:])
+                )
             secs = np.array([r["seconds"] for r in sel])
             for tgt in CFG["criteria"]["targets"]:
                 e = np.array(row["err_price"])
@@ -129,7 +153,8 @@ def main() -> None:
             print(f"{s:9s} steps {[int(x) for x in n]}")
             print(
                 f"          price err {[f'{x:.1e}' for x in row['err_price']]}  orders "
-                f"{[round(x, 2) for x in row['order_price']]}  2nd-order: {row['second_order_price']}"
+                f"{[round(x, 2) for x in row['order_price']]}  "
+                f"2nd-order: {row['second_order_price']}"
             )
             print(
                 f"          delta err {[f'{x:.1e}' for x in row['err_delta']]}  orders "

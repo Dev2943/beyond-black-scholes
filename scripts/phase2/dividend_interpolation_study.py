@@ -24,8 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests" / "unit"))
 
-import amopt.pricing.fd.bsm_pde as pde  # noqa: E402
 from _model_a import european_model_a  # noqa: E402
+
+import amopt.pricing.fd.bsm_pde as pde  # noqa: E402
 from amopt.pricing.contracts import CashDividend, MarketState, VanillaContract  # noqa: E402
 from amopt.pricing.fd import FDConfig, FDEngine  # noqa: E402
 
@@ -72,8 +73,13 @@ def shape_metrics(call: bool, bound: float) -> dict[str, float]:
         ex = _conv_excess(si, vi) - base
         conv += int(np.sum(ex > 0.0))
         conv_excess_max = max(conv_excess_max, float(np.max(ex)) if ex.size else 0.0)
-    return {"post_min": vmin, "neg": neg, "mono": mono, "conv": conv,
-            "conv_excess_max": conv_excess_max}  # fmt: skip
+    return {
+        "post_min": vmin,
+        "neg": neg,
+        "mono": mono,
+        "conv": conv,
+        "conv_excess_max": conv_excess_max,
+    }
 
 
 def ref_greeks(right: str, S: float, v: float, td: float, D: float) -> dict[str, float]:
@@ -87,26 +93,44 @@ def ref_greeks(right: str, S: float, v: float, td: float, D: float) -> dict[str,
         th = (3 * p0 - 4 * f(S, -ht) + f(S, -2 * ht)) / (2 * ht)
     else:
         th = (f(S, ht) - f(S, -ht)) / (2 * ht)
-    return {"price": p0, "delta": (up - dn) / (2 * hs), "gamma": (up - 2 * p0 + dn) / hs**2,
-            "theta": th}  # fmt: skip
+    return {
+        "price": p0,
+        "delta": (up - dn) / (2 * hs),
+        "gamma": (up - 2 * p0 + dn) / hs**2,
+        "theta": th,
+    }
 
 
-def run_case(args: tuple[str, str, float, float, float, float, str, int, float, bool]
-             ) -> dict[str, Any]:  # fmt: skip
+def run_case(
+    args: tuple[str, str, float, float, float, float, str, int, float, bool],
+) -> dict[str, Any]:
     ex, right, S, v, td, D, method, N, r_, greeks = args
     _POST.clear()
     _PRE.clear()
     cfg = FDConfig(space_steps=N, time_steps=N, greeks=greeks, dividend_interpolation=method)
-    res = FDEngine(cfg).price(VanillaContract.of(right, ex, K, T),
-                              MarketState(S, r_, Q, v, (CashDividend(td, D),)))  # fmt: skip
-    out: dict[str, Any] = {"set": "stress" if r_ != R else ex, "ex": ex, "right": right, "S": S,
-                           "sigma": v, "td": td, "D": D, "r": r_,
-                           "method": method, "N": N, "status": res.status.value,
-                           "price": res.value, "min_grid": res.diagnostics.get("min_grid_value")}  # fmt: skip
+    res = FDEngine(cfg).price(
+        VanillaContract.of(right, ex, K, T), MarketState(S, r_, Q, v, (CashDividend(td, D),))
+    )
+    out: dict[str, Any] = {
+        "set": "stress" if r_ != R else ex,
+        "ex": ex,
+        "right": right,
+        "S": S,
+        "sigma": v,
+        "td": td,
+        "D": D,
+        "r": r_,
+        "method": method,
+        "N": N,
+        "status": res.status.value,
+        "price": res.value,
+        "min_grid": res.diagnostics.get("min_grid_value"),
+    }
     out.update(shape_metrics(right == "call", BOUND * max(S, K)))
     if res.greeks is not None:
-        out.update({"delta": res.greeks.delta, "gamma": res.greeks.gamma,
-                    "theta": res.greeks.theta})  # fmt: skip
+        out.update(
+            {"delta": res.greeks.delta, "gamma": res.greeks.gamma, "theta": res.greeks.theta}
+        )
     return out
 
 
@@ -132,8 +156,13 @@ def main() -> None:
         jobs.append((ex, right, S, v, td, D, method, N, st["r"], False))
     with Pool(2) as pool:
         rows = pool.map(run_case, jobs, chunksize=4)
-        eu_keys = sorted({(r_["right"], r_["S"], r_["sigma"], r_["td"], r_["D"])
-                          for r_ in rows if r_["set"] == "european"})  # fmt: skip
+        eu_keys = sorted(
+            {
+                (r_["right"], r_["S"], r_["sigma"], r_["td"], r_["D"])
+                for r_ in rows
+                if r_["set"] == "european"
+            }
+        )
         refs_list = pool.starmap(ref_greeks, eu_keys)
     refs = {k: v for k, v in zip(eu_keys, refs_list, strict=True)}
     for r_ in rows:
@@ -146,9 +175,13 @@ def main() -> None:
     import numpy
     import scipy
 
-    manifest = {"config_sha256": cfg_hash, "python": platform.python_version(),
-                "numpy": numpy.__version__, "scipy": scipy.__version__,
-                "uv_lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest()}  # fmt: skip
+    manifest = {
+        "config_sha256": cfg_hash,
+        "python": platform.python_version(),
+        "numpy": numpy.__version__,
+        "scipy": scipy.__version__,
+        "uv_lock_sha256": hashlib.sha256((ROOT / "uv.lock").read_bytes()).hexdigest(),
+    }
     (ROOT / "docs" / "phase2" / "data" / "dividend_interpolation.json").write_text(
         json.dumps({"manifest": manifest, "rows": rows}, indent=1)
     )
@@ -156,20 +189,27 @@ def main() -> None:
     for method in CFG["methods"]:
         for N in sorted({*CFG["grids"], *st["grids"]}):
             for setname in ("european", "american", "stress"):
-                sel = [r_ for r_ in rows if r_["method"] == method and r_["N"] == N
-                       and r_["set"] == setname]  # fmt: skip
+                sel = [
+                    r_
+                    for r_ in rows
+                    if r_["method"] == method and r_["N"] == N and r_["set"] == setname
+                ]
                 if not sel:
                     continue
-                line = (f"{method:6s} {setname:8s} N={N:5d} cases={len(sel):3d} "
-                        f"neg_nodes={sum(r_['neg'] for r_ in sel):6d} "
-                        f"neg_cases={sum(r_['neg'] > 0 for r_ in sel):3d} "
-                        f"min={min(r_['post_min'] for r_ in sel):+.2e} "
-                        f"mono={sum(r_['mono'] for r_ in sel):5d} "
-                        f"conv_cases={sum(r_['conv'] > 0 for r_ in sel):3d} "
-                        f"conv_excess_max={max(r_['conv_excess_max'] for r_ in sel):.2e}")  # fmt: skip
+                line = (
+                    f"{method:6s} {setname:8s} N={N:5d} cases={len(sel):3d} "
+                    f"neg_nodes={sum(r_['neg'] for r_ in sel):6d} "
+                    f"neg_cases={sum(r_['neg'] > 0 for r_ in sel):3d} "
+                    f"min={min(r_['post_min'] for r_ in sel):+.2e} "
+                    f"mono={sum(r_['mono'] for r_ in sel):5d} "
+                    f"conv_cases={sum(r_['conv'] > 0 for r_ in sel):3d} "
+                    f"conv_excess_max={max(r_['conv_excess_max'] for r_ in sel):.2e}"
+                )
                 if setname == "european":
-                    e = {g: [abs(r_[f"err_{g}"]) for r_ in sel]
-                         for g in ("price", "delta", "gamma", "theta")}  # fmt: skip
+                    e = {
+                        g: [abs(r_[f"err_{g}"]) for r_ in sel]
+                        for g in ("price", "delta", "gamma", "theta")
+                    }
                     line += " | " + " ".join(
                         f"{g} max={max(v):.2e} med={float(np.median(v)):.2e}" for g, v in e.items()
                     )

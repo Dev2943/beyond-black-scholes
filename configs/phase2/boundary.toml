@@ -1,5 +1,15 @@
 # Phase 2D: early-exercise boundary validation. PREDEFINED before the study is run.
-version = 1
+version = 2
+# Changelog
+#  v1 (predefined, committed d46c751): reference = PDE sub-grid boundary at m = 512.
+#  v2 (added AFTER the v1 run; v1 output kept as docs/phase2/data/boundary_v1.*): v1's reference
+#     shares its method with the PDE under test, so it is not independent. v2 adds, for put cases
+#     with r > 0, an independent reference: the early-exercise-premium integral equation
+#     (amopt.validation.boundary_ie) at n = 2000, uncertainty |B(2000) - B(1000)|. The coverage
+#     criterion for those cases becomes |PDE interp - IE| <= 2 (unc_PDE + unc_IE). Also in v2:
+#     the dividend-date sub-grid estimate uses the root of the unconstrained jump value (no smooth
+#     pasting at an ex-date); v1 used the smooth-pasting estimator there, which was biased.
+ie_n = 2000
 # Comparison times as fractions of T (nearest lattice / grid date is used; the time offset is
 # reported). Boundaries compared: CRR (n), LR (n odd), PDE nodal and PDE sub-grid, against a
 # reference PDE sub-grid boundary on a finer grid.
