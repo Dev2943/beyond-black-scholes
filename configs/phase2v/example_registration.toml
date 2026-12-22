@@ -1,0 +1,84 @@
+# A filled registration for the Phase 2V synthetic demonstration (governance tests and study).
+# SYNTHETIC: it demonstrates the machinery and says nothing about market predictability.
+experiment_id = "EXP-2V-SYN-001"
+title = "Synthetic demonstration: candidate vs frozen-vol benchmark on simulated chains"
+evaluation_track = "future_forecast"
+price_provenance = "synthetic"
+synthetic_disclaimer = "Synthetic data from amopt.validation; no market predictability is claimed."
+exercise_styles = ["european", "american"]
+
+success_criteria = ["H1 and H2 rejected by Holm at 0.05 on the holdout AND the median improvement exceeds the provisional 10% threshold"]
+failure_criteria = ["either primary not rejected on the holdout; or an improvement only in development; or a leakage check fails"]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "Candidate date-level squared spread-normalised error is below the frozen-vol benchmark (European)."
+metric = "M1"
+benchmark = "B1"
+test = "dm_hac"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "primary"
+statement = "Same comparison for American contracts."
+metric = "M1"
+benchmark = "B1"
+test = "dm_hac"
+direction = "less"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "Early-exercise premium error is lower for the candidate (exploratory, unadjusted)."
+metric = "M2"
+benchmark = "B1"
+test = "dm_hac"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "frozen implied volatility at the origin"
+
+[[metrics]]
+id = "M1"
+loss = "squared_error"
+normalisation = "spread"
+aggregation = "date_level"
+
+[[metrics]]
+id = "M2"
+loss = "absolute_error"
+normalisation = "dollar"
+aggregation = "date_level"
+
+[splits]
+scheme = "expanding"
+horizon = 5
+initial_window = 250
+test_size = 20
+embargo = 5
+holdout = 120
+
+[inference]
+alpha = 0.05
+holm_family = ["H1", "H2"]
+hac_lag = 4
+bootstrap_block = 5
+bootstrap_reps = 2000
+bootstrap_seed = 7
+power_target = 0.8
+economic_threshold = 0.10
+economic_threshold_status = "provisional"
+
+[holdout]
+definition = "last 120 dates of the synthetic panel"
+
+[data]
+dataset = "synthetic-2v-panel"
+fingerprint = "computed at registration by the study script"
+vintage = "known"
+
+[seeds]
+root = 20261222

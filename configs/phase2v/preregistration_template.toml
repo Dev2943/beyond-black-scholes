@@ -1,0 +1,67 @@
+# Pre-registration template (Phase 2V-E). Copy, fill EVERY field, validate, then register:
+#   from amopt.validation.governance import Preregistration, Registry
+#   p = Preregistration.from_toml("configs/experiments/<id>.toml"); assert not p.validate()
+#   Registry(Path("registry/experiments.jsonl")).register(p)
+# Registration happens BEFORE any result of the experiment is seen. Once the holdout is opened
+# the registration is frozen; earlier changes go through Registry.amend(..., reason=...).
+experiment_id = "EXP-YYYY-NNN"
+title = ""
+# theoretical_pricing | calibration_fit | held_out_pricing | future_forecast  (never pooled)
+evaluation_track = "future_forecast"
+# observed_market | synthetic | synthetic_counterfactual
+price_provenance = "observed_market"
+# required when price_provenance is not observed_market and the track is future_forecast:
+# synthetic_disclaimer = "Synthetic: says nothing about market predictability."
+exercise_styles = ["european", "american"]   # what the comparison covers
+
+success_criteria = [""]
+failure_criteria = [""]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"                 # primary (in the Holm family) or secondary (labelled, unadjusted)
+statement = ""
+metric = "M1"
+benchmark = "B1"
+test = "dm_hac"                  # Diebold-Mariano, date-level, HAC lag >= h - 1, HLN correction
+direction = "less"               # candidate loss lower than benchmark
+
+[[benchmarks]]
+id = "B1"
+description = ""                 # e.g. frozen implied volatility, sticky strike, ...
+
+[[metrics]]
+id = "M1"
+loss = "squared_error"           # matching loss: squared (mean), absolute (median), pinball (quantile), crps
+normalisation = "spread"         # dollar | relative | spread
+aggregation = "date_level"       # equal weight within (date, underlying), then across underlyings
+
+[splits]
+scheme = "expanding"             # or rolling (then rolling_window)
+horizon = 5                      # trading days
+initial_window = 250
+test_size = 20
+embargo = 5                      # >= horizon
+holdout = 120                    # final dates reserved, opened once
+
+[inference]
+alpha = 0.05
+holm_family = ["H1"]             # exactly the primary hypotheses
+hac_lag = 4                      # >= horizon - 1
+bootstrap_block = 5              # >= horizon
+bootstrap_reps = 2000
+bootstrap_seed = 0
+power_target = 0.8
+economic_threshold = 0.10        # provisional: 10% lower date-level median spread-normalised error
+economic_threshold_status = "provisional"
+
+[holdout]
+definition = "last 120 trading dates of the dataset fingerprinted below"
+
+[data]
+dataset = ""                     # dataset id from data/licences.toml
+fingerprint = ""                 # amopt.validation.governance.dataset_fingerprint
+vintage = "known"                # or "unknown" (then claims are restricted)
+
+[seeds]
+root = 0
