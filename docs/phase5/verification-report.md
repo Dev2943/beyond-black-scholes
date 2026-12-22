@@ -188,3 +188,13 @@ CI: see the addendum below, which records the remote runs.
    Until then, nothing derived from WRDS is committed.
 4. **Merge PRs #4, #5 and #6 in order** (instructions in each PR). This PR stacks on #6.
 5. **Review Phase 5.** I have stopped here and will not begin Phase 6 without your approval.
+
+## Addendum: remote CI (genuine GitHub Actions runs on commit 9b3f0ff)
+
+| run | event | Python 3.12.3 | Python 3.13.14 |
+|---|---|---|---|
+| 51171134500 | push (`phase-5`) | 959 default, 85 reference, 27 benchmark passed | 959 / 85 / 27 passed |
+| 51171173384 | pull_request (#7) | 959 / 85 / 27 passed | 959 / 85 / 27 passed |
+
+The job logs were read for these counts and for the interpreter assertion ("expected Python
+3.1x; running 3.1x.y"). This addendum is a documentation-only commit on top of 9b3f0ff.
