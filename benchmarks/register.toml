@@ -208,11 +208,356 @@ value = 4.478
 status = "independently_reproduced"
 tolerance_abs = 5e-4
 tolerance_justification = "The literature value is printed to 3 decimals (rounding <= 5e-4). Two amopt lattices with exercise restricted to the 50 dates agree with each other within 2e-6 (CRR pair-average Richardson 4.477813, Leisen-Reimer first-order Richardson 4.477811; scripts/phase1d/bermudan_ls_check.py), 1.9e-4 below the printed value."
-sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1, row S = 36, sigma = 0.20, T = 1: finite difference 4.478, LSM 4.472 (s.e. 0.010), exercise 50 times per year. TRANSCRIBED by the Phase 1D reviewer; amopt could not fetch the full text in this session, so the transcription is NOT yet checked against the paper."]
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 36, sigma = 0.20, T = 1: finite difference American 4.478, closed-form European 3.844, LSM 4.472 (s.e. .010). Setup, Section 3 p. 126: K = 40, r = 0.06, no dividends, put exercisable 50 times per year up to and including expiry; FD = implicit scheme with 40,000 time steps per year and 1,000 stock steps; LSM = 100,000 paths (50,000 plus 50,000 antithetic), constant plus three Laguerre polynomials. VERIFIED against the paper (PDF supplied by the user, read in Phase 2, 2026-12-21; the user also verified it independently against the University of Chicago copy)."]
 reproductions = [
   { method = "amopt CRR exact probability, exercise at 50 dates, pair average n = 40000/40050 Richardson with 20000/20050", value = 4.477812838574751, date = "2026-12-21" },
   { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 4.477810994996431, date = "2026-12-21" },
 ]
-revision = 1
-history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 1D audit patch)", reason = "discrete-exercise literature benchmark, kept separate from the continuous-exercise American put (it is a different problem: 50 exercise dates per year)" }]
+revision = 2
+history = [
+  { revision = 1, date = "2026-12-21", change = "created (Phase 1D audit patch)", reason = "discrete-exercise literature benchmark, kept separate from the continuous-exercise American put (it is a different problem: 50 exercise dates per year)" },
+  { revision = 2, date = "2026-12-21", change = "sources: transcription verified against the paper (Table 1 p. 127, Section 3 p. 126); no change to inputs, value, tolerance or status", reason = "Phase 2: the paper was obtained and read" },
+]
 notes = "Discrete exercise only: NOT a continuous-exercise American value (that is american-put-S36-K40-T1-r6-s20, 4.486674). The LSM estimate 4.472 +/- 0.010 is 0.6 standard errors from the lattice value. amopt has no Bermudan engine; the reproductions are research-script lattices built on amopt's verified tree parameters."
+
+[[benchmark]]
+id = "bermudan-put-S36-K40-T2-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 36.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 4.84
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 100 exercise dates agree within 9.5e-07 (CRR pair-average Richardson 4.840227, Leisen-Reimer first-order Richardson 4.840226; scripts/phase2/ls_table1_reproduce.py), +2.3e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 36, sigma = 0.20, T = 2: finite difference American 4.840, closed-form European 3.763, LSM 4.821 (s.e. 0.012); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 4.840226707348975, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 4.840225757048545, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates); not a continuous-exercise American value. LSM 4.821 (s.e. 0.012) is -1.60 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S36-K40-T1-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 36.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 7.101
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 1.5e-07 (CRR pair-average Richardson 7.101266, Leisen-Reimer first-order Richardson 7.101266; scripts/phase2/ls_table1_reproduce.py), +2.7e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 36, sigma = 0.40, T = 1: finite difference American 7.101, closed-form European 6.711, LSM 7.091 (s.e. 0.020); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 7.101266155813963, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 7.101266000907005, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 7.091 (s.e. 0.02) is -0.51 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S36-K40-T2-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 36.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 8.508
+status = "provisional"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). It is NOT reproduced within that tolerance: the predefined rule (configs/phase2/ls_table1.toml) therefore keeps it provisional. Tests may report against it but must not treat it as truth."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 36, sigma = 0.40, T = 2: finite difference American 8.508, closed-form European 7.700, LSM 8.488 (s.e. 0.024); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 8.50677972193776, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 8.506784308973968, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 4.6e-06 at 8.506780, -1.2e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 8.488 (s.e. 0.024) is -0.78 s.e. from the lattice value and does not discriminate."
+
+[[benchmark]]
+id = "bermudan-put-S38-K40-T1-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 38.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 3.25
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 1.0e-05 (CRR pair-average Richardson 3.250138, Leisen-Reimer first-order Richardson 3.250128; scripts/phase2/ls_table1_reproduce.py), +1.4e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 38, sigma = 0.20, T = 1: finite difference American 3.250, closed-form European 2.852, LSM 3.244 (s.e. 0.009); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 3.250138107506146, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 3.250127733549347, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 3.244 (s.e. 0.009) is -0.68 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S38-K40-T2-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 38.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 3.745
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 100 exercise dates agree within 5.0e-06 (CRR pair-average Richardson 3.744767, Leisen-Reimer first-order Richardson 3.744763; scripts/phase2/ls_table1_reproduce.py), -2.3e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 38, sigma = 0.20, T = 2: finite difference American 3.745, closed-form European 2.991, LSM 3.735 (s.e. 0.011); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 3.7447674925244803, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 3.744762542055334, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates); not a continuous-exercise American value. LSM 3.735 (s.e. 0.011) is -0.89 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S38-K40-T1-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 38.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 6.148
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 2.7e-05 (CRR pair-average Richardson 6.147614, Leisen-Reimer first-order Richardson 6.147587; scripts/phase2/ls_table1_reproduce.py), -3.9e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 38, sigma = 0.40, T = 1: finite difference American 6.148, closed-form European 5.834, LSM 6.139 (s.e. 0.019); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 6.147614403200947, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 6.147587029773581, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 6.139 (s.e. 0.019) is -0.45 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S38-K40-T2-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 38.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 7.67
+status = "provisional"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). It is NOT reproduced within that tolerance: the predefined rule (configs/phase2/ls_table1.toml) therefore keeps it provisional. Tests may report against it but must not treat it as truth."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 38, sigma = 0.40, T = 2: finite difference American 7.670, closed-form European 6.979, LSM 7.669 (s.e. 0.022); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 7.668047598698769, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 7.668029521268644, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 1.8e-05 at 7.668048, -2.0e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 7.669 (s.e. 0.022) is +0.04 s.e. from the lattice value and does not discriminate."
+
+[[benchmark]]
+id = "bermudan-put-S40-K40-T1-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 40.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 2.314
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 6.9e-06 (CRR pair-average Richardson 2.314072, Leisen-Reimer first-order Richardson 2.314065; scripts/phase2/ls_table1_reproduce.py), +7.2e-05 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 40, sigma = 0.20, T = 1: finite difference American 2.314, closed-form European 2.066, LSM 2.313 (s.e. 0.009); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 2.3140716154770606, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 2.3140646825983784, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 2.313 (s.e. 0.009) is -0.12 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S40-K40-T2-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 40.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 2.885
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 100 exercise dates agree within 2.6e-06 (CRR pair-average Richardson 2.884561, Leisen-Reimer first-order Richardson 2.884558; scripts/phase2/ls_table1_reproduce.py), -4.4e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 40, sigma = 0.20, T = 2: finite difference American 2.885, closed-form European 2.356, LSM 2.879 (s.e. 0.010); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 2.8845609039832, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 2.884558300570359, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates); not a continuous-exercise American value. LSM 2.879 (s.e. 0.01) is -0.56 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S40-K40-T1-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 40.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 5.312
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 1.2e-05 (CRR pair-average Richardson 5.311960, Leisen-Reimer first-order Richardson 5.311972; scripts/phase2/ls_table1_reproduce.py), -4.0e-05 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 40, sigma = 0.40, T = 1: finite difference American 5.312, closed-form European 5.060, LSM 5.308 (s.e. 0.018); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 5.311960183961437, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 5.311972453829589, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 5.308 (s.e. 0.018) is -0.22 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S40-K40-T2-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 40.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 6.92
+status = "provisional"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). It is NOT reproduced within that tolerance: the predefined rule (configs/phase2/ls_table1.toml) therefore keeps it provisional. Tests may report against it but must not treat it as truth."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 40, sigma = 0.40, T = 2: finite difference American 6.920, closed-form European 6.326, LSM 6.921 (s.e. 0.022); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 6.9170704282758155, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 6.917078162615303, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 7.7e-06 at 6.917070, -2.9e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 6.921 (s.e. 0.022) is +0.18 s.e. from the lattice value and does not discriminate."
+
+[[benchmark]]
+id = "bermudan-put-S42-K40-T1-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 42.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 1.617
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 1.1e-05 (CRR pair-average Richardson 1.616985, Leisen-Reimer first-order Richardson 1.616973; scripts/phase2/ls_table1_reproduce.py), -1.5e-05 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 42, sigma = 0.20, T = 1: finite difference American 1.617, closed-form European 1.465, LSM 1.617 (s.e. 0.007); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 1.616984593369552, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 1.616973372962353, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 1.617 (s.e. 0.007) is +0.00 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S42-K40-T2-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 42.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 2.212
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 100 exercise dates agree within 5.7e-06 (CRR pair-average Richardson 2.212367, Leisen-Reimer first-order Richardson 2.212362; scripts/phase2/ls_table1_reproduce.py), +3.7e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 42, sigma = 0.20, T = 2: finite difference American 2.212, closed-form European 1.841, LSM 2.206 (s.e. 0.010); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 2.212367404279413, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 2.2123616738234015, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates); not a continuous-exercise American value. LSM 2.206 (s.e. 0.01) is -0.64 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S42-K40-T1-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 42.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 4.582
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 2.6e-05 (CRR pair-average Richardson 4.582439, Leisen-Reimer first-order Richardson 4.582465; scripts/phase2/ls_table1_reproduce.py), +4.4e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 42, sigma = 0.40, T = 1: finite difference American 4.582, closed-form European 4.379, LSM 4.588 (s.e. 0.017); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 4.5824390648640625, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 4.582465464692433, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 4.588 (s.e. 0.017) is +0.33 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S42-K40-T2-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 42.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 6.248
+status = "provisional"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). It is NOT reproduced within that tolerance: the predefined rule (configs/phase2/ls_table1.toml) therefore keeps it provisional. Tests may report against it but must not treat it as truth."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 42, sigma = 0.40, T = 2: finite difference American 6.248, closed-form European 5.736, LSM 6.243 (s.e. 0.021); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 6.24429249052832, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 6.244312400253493, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 2.0e-05 at 6.244292, -3.7e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 6.243 (s.e. 0.021) is -0.06 s.e. from the lattice value and does not discriminate."
+
+[[benchmark]]
+id = "bermudan-put-S44-K40-T1-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 44.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 1.11
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 1.1e-06 (CRR pair-average Richardson 1.109869, Leisen-Reimer first-order Richardson 1.109868; scripts/phase2/ls_table1_reproduce.py), -1.3e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 44, sigma = 0.20, T = 1: finite difference American 1.110, closed-form European 1.017, LSM 1.118 (s.e. 0.007); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 1.109869495991565, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 1.1098684434184827, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 1.118 (s.e. 0.007) is +1.16 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S44-K40-T2-r6-s20-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 44.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.2, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 1.69
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 100 exercise dates agree within 1.4e-06 (CRR pair-average Richardson 1.689827, Leisen-Reimer first-order Richardson 1.689826; scripts/phase2/ls_table1_reproduce.py), -1.7e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 44, sigma = 0.20, T = 2: finite difference American 1.690, closed-form European 1.429, LSM 1.675 (s.e. 0.009); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 1.6898274161780755, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 1.6898260404841567, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates); not a continuous-exercise American value. LSM 1.675 (s.e. 0.009) is -1.65 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S44-K40-T1-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 44.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..50" }
+value = 3.948
+status = "independently_reproduced"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). Two amopt lattices restricted to the 50 exercise dates agree within 7.0e-06 (CRR pair-average Richardson 3.947693, Leisen-Reimer first-order Richardson 3.947686; scripts/phase2/ls_table1_reproduce.py), -3.1e-04 from the printed value."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 44, sigma = 0.40, T = 1: finite difference American 3.948, closed-form European 3.783, LSM 3.957 (s.e. 0.017); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 50 dates, pair average (n, n + 50) at n = 20000 and 40000, Richardson", value = 3.9476927091859566, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 50 dates, first-order Richardson n = 20001/40001", value = 3.947685706145184, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (50 dates); not a continuous-exercise American value. LSM 3.957 (s.e. 0.017) is +0.55 s.e. from the lattice value."
+
+[[benchmark]]
+id = "bermudan-put-S44-K40-T2-r6-s40-50ex"
+model = "black-scholes-merton"
+quantity = "price"
+inputs = { S = 44.0, K = 40.0, T = 2.0, r = 0.06, q = 0.0, sigma = 0.4, right = "P", exercise = "bermudan", exercise_times = "j/50, j = 1..100" }
+value = 5.647
+status = "provisional"
+tolerance_abs = 5e-4
+tolerance_justification = "The printed value has 3 decimals (rounding <= 5e-4). It is NOT reproduced within that tolerance: the predefined rule (configs/phase2/ls_table1.toml) therefore keeps it provisional. Tests may report against it but must not treat it as truth."
+sources = ["Longstaff & Schwartz (2001), Review of Financial Studies 14(1):113-147, Table 1 p. 127, row S = 44, sigma = 0.40, T = 2: finite difference American 5.647, closed-form European 5.202, LSM 5.622 (s.e. 0.021); setup Section 3 p. 126 (read from the paper in Phase 2)."]
+reproductions = [
+  { method = "amopt CRR exact probability, exercise at 100 dates, pair average (n, n + 100) at n = 40000 and 80000, Richardson", value = 5.641241013129466, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, exercise at nearest steps to 100 dates, first-order Richardson n = 40001/80001", value = 5.641233145525819, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created (Phase 2, LS Table 1 rows)", reason = "discrete-exercise references for the validation harness; protocol predefined in configs/phase2/ls_table1.toml" }]
+notes = "Discrete exercise (100 dates). Two amopt lattices agree with each other within 7.9e-06 at 5.641241, -5.8e-03 from the printed FD value. The printed value lies between that Bermudan value and amopt's continuous-exercise American price (docs/phase2/sources.md, finding S-3), so the discrepancy is unresolved. Hypothesis, not verified: discretisation error of the paper's FD scheme (1,000 stock steps; the paper reports only that implicit and explicit FD agree 'generally within one cent'). LSM 5.622 (s.e. 0.021) is -0.92 s.e. from the lattice value and does not discriminate."

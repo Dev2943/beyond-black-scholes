@@ -141,22 +141,29 @@ BERMUDAN = [
 
 @pytest.mark.parametrize("b", BERMUDAN, ids=[b.id for b in BERMUDAN])
 def test_reproduced_bermudan_references_hold(b: Benchmark) -> None:
-    """Independent check at CI cost: CRR lattice (exact probability) with exercise only at
-    the 50 dates, n = 10000 (measured 4.477870; converged 4.477813)."""
+    """Independent check at CI cost: CRR lattice (exact probability) with exercise only at the
+    j/50 dates, pair average of n and n + dates with n = 10000 T (the pair average removes the
+    CRR odd/even oscillation; Phase 2 generalised this from the single 50-date entry)."""
     import numpy as np
 
     from amopt.pricing.lattice.crr import lattice_params
 
     i = b.inputs
     S, K, T, r, q, v = (float(i[k]) for k in ("S", "K", "T", "r", "q", "sigma"))
-    assert i["exercise_times"] == "j/50, j = 1..50"
-    n, dates = 10000, 50
-    lp = lattice_params(T, r, q, v, n)
-    vals = np.maximum(K - S * np.exp(lp.a * (2.0 * np.arange(n + 1) - n)), 0.0)
-    for step in range(n - 1, -1, -1):
-        vals = lp.disc * (lp.p_up * vals[1:] + lp.p_down * vals[:-1])
-        if step % (n // dates) == 0 and step > 0:
-            vals = np.maximum(vals, K - S * np.exp(lp.a * (2.0 * np.arange(step + 1) - step)))
+    dates = round(50 * T)
+    assert i["exercise_times"] == f"j/50, j = 1..{dates}"
+
+    def value(n: int) -> float:
+        lp = lattice_params(T, r, q, v, n)
+        vals = np.maximum(K - S * np.exp(lp.a * (2.0 * np.arange(n + 1) - n)), 0.0)
+        for step in range(n - 1, -1, -1):
+            vals = lp.disc * (lp.p_up * vals[1:] + lp.p_down * vals[:-1])
+            if step % (n // dates) == 0 and step > 0:
+                vals = np.maximum(vals, K - S * np.exp(lp.a * (2.0 * np.arange(step + 1) - step)))
+        return float(vals[0])
+
+    n = round(10000 * T)
+    est = 0.5 * (value(n) + value(n + dates))
     assert b.value is not None
     assert b.tolerance_abs is not None
-    assert math.isclose(float(vals[0]), b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+    assert math.isclose(est, b.value, abs_tol=b.tolerance_abs, rel_tol=0)

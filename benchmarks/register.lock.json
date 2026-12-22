@@ -4,8 +4,84 @@
     "sha256": "6bf4c3918347efe9dbacf103f95002deeea233e75d47868db534e689a0679b40"
   },
   "bermudan-put-S36-K40-T1-r6-s20-50ex": {
-    "revision": 1,
+    "revision": 2,
     "sha256": "6ede20a5073ce99491b193d1f94062684377f959bc9f8364b3161513ffa50e65"
+  },
+  "bermudan-put-S36-K40-T1-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "191eb9d7a221f8bf313d8fa75c6ee479897d8193e98e77e7120fe591d4f7f54a"
+  },
+  "bermudan-put-S36-K40-T2-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "d78e65b13b2dd43f05ced2fcfa2ec43f078715ee63cd5d2631b03b72baed3eb5"
+  },
+  "bermudan-put-S36-K40-T2-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "a394458ff0e5f404fd22f59f95001f87f9b2f6010f8e0b7adb89267930ecac34"
+  },
+  "bermudan-put-S38-K40-T1-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "27247ed4bc30dc6285756be548ecad077b5222c256f06a8b493ae4b7a3e7dd83"
+  },
+  "bermudan-put-S38-K40-T1-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "6d4f65a71c542ae12a244873a4db66ef05fb1172f43ed23343aa9e020d4c5db6"
+  },
+  "bermudan-put-S38-K40-T2-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "3e93854a67015ba829de36f324c36b9eedfad488de8ed1a12473d4fdfcfe0792"
+  },
+  "bermudan-put-S38-K40-T2-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "39f49fd3eb83c11bcb39923e9a1bc4e486dd1a8019fd051f1ba74872413de841"
+  },
+  "bermudan-put-S40-K40-T1-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "691c1d0cf9b1fcc35188589e6e430073f7b299907d554ff8052e9924d6da1c94"
+  },
+  "bermudan-put-S40-K40-T1-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "bd76c08ccc7efea65076c01d11f98a27eacbd0992b2f1c2ab54594205a99e2b5"
+  },
+  "bermudan-put-S40-K40-T2-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "4d7e909add549dabc9591db2ca9990220b7d9a380906cc298768f7fe3293142f"
+  },
+  "bermudan-put-S40-K40-T2-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "a39698f4fd1cd84daeeb2e32040f8cc165115611a6fd241270d1e0b4694a2a67"
+  },
+  "bermudan-put-S42-K40-T1-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "cd5f65d7a08f7538cb44f599ba73d1a670d22333be947402fd1b2a13c3ec9659"
+  },
+  "bermudan-put-S42-K40-T1-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "24b8cffe1a10714794f63c40c4155c555a26b5fbe86400899d50a70890ecd993"
+  },
+  "bermudan-put-S42-K40-T2-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "f33619b0ef7a81820ae7dd2bc6876f02686a6119158f07d23d3c9c44ec431546"
+  },
+  "bermudan-put-S42-K40-T2-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "ed6417d9a86b1699edfbbc7cb102102d6804ef6edf945033070c968477892461"
+  },
+  "bermudan-put-S44-K40-T1-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "4680dec03ea4a7e8b41f18bc1f83b919fec9343cb7ea0e53e58717ce77d8769b"
+  },
+  "bermudan-put-S44-K40-T1-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "9685fd7015812e198b8aa853a3abfff064ff5e79cc1b85cec8e05fe0b75ca16d"
+  },
+  "bermudan-put-S44-K40-T2-r6-s20-50ex": {
+    "revision": 1,
+    "sha256": "c2024729bd26e786beda5dc4bf80ae5027807486225b98873971dd7d68155f6b"
+  },
+  "bermudan-put-S44-K40-T2-r6-s40-50ex": {
+    "revision": 1,
+    "sha256": "3878c7edc4519cbab2770def125c5b8f527a885b6f210f88ea5ae25c945f7721"
   },
   "bsm-euro-call-S100-K100-T1-r5-s20": {
     "revision": 1,
