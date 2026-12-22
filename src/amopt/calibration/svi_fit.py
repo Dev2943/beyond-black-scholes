@@ -51,6 +51,7 @@ FloatArray = NDArray[np.float64]
 PENALTY = 1e3
 GRID_PENALTY = 1e5
 G_MARGIN = 1e-4  # g must clear this on the penalty grid (covers between-node dips)
+W_MARGIN = 1e-6  # total-variance margin over the previous slice on the penalty grid
 
 
 @dataclass
@@ -88,6 +89,7 @@ def fit_raw_svi(
     k, iv, tol, T = data.k, data.iv, data.tol, data.T
     w_obs = iv * iv * T
     kg = np.linspace(*k_grid)
+    w_prev = previous(kg) if previous is not None else None
     t0 = time.perf_counter()
 
     def resid(x: FloatArray) -> FloatArray:
@@ -106,8 +108,8 @@ def fit_raw_svi(
             g = g_function(np.maximum(wg, 1e-12), dw, d2, kg)
             # one residual per grid point with g below a small margin (vector penalty)
             extra.extend(GRID_PENALTY * np.minimum(g - G_MARGIN, 0.0))
-            if previous is not None:
-                extra.append(PENALTY * float(np.max(np.maximum(0.0, previous(kg) - wg))))
+            if w_prev is not None:  # calendar: one residual per grid point (vector penalty)
+                extra.extend(GRID_PENALTY * np.minimum(wg - w_prev - W_MARGIN, 0.0))
         return np.concatenate([r, np.array(extra)])
 
     rng = np.random.default_rng(seed)
@@ -134,6 +136,7 @@ def fit_raw_svi(
             )
             best = res
             continue
+        j = i - len(seeds)  # j == 0: the default start
         x0 = (
             np.array(
                 [
@@ -144,7 +147,7 @@ def fit_raw_svi(
                     0.05 + 0.3 * rng.random(),
                 ]
             )
-            if i
+            if j
             else np.array([0.5 * wmin, 0.2, -0.3, 0.0, 0.2])
         )
         x0 = np.clip(x0, lo + 1e-9, hi - 1e-9)

@@ -1,4 +1,4 @@
-# Reconciled roadmap (after Phase 1A/1B; status updated after Phase 4)
+# Reconciled roadmap (after Phase 1A/1B; status updated after Phase 5)
 
 **What this reconciles:**
 - amopt's Phase 0 roadmap (12 phases);
@@ -40,7 +40,7 @@ P10 → P11 (Lab export) ; any → P12 (report)
 | **2** | Numerical validation: unified harness (BSM, CRR, LR, PDE, BAW), convergence studies on 176 predefined synthetic cases, PDE time grids (uniform / graded / Forsyth–Vetzal adaptive), boundary validation against an independent integral equation, dividend-jump interpolation choice (PCHIP), seeded synthetic generator, regression baselines; BAW verified and implemented; LS Table 1 verified | 1C–1D | all failing cases listed, none hidden; independence enforced | done (conditionally approved; corrective patches in PR #4, incl. review-2 negative-carry call bound) (`docs/phase2/verification-report.md`) |
 | **2V** | Research validation framework: five-timestamp PIT store; walk-forward splits (expanding/rolling, purge, embargo, nested, locked holdout); L1–L9 leakage suite with 13 injected leaks; metrics with separated evaluation tracks and price provenance; date-level DM-HAC, date-block bootstrap, Holm, MDE/power with size/power validation; pre-registration, hash-chained registry, single-use holdout lock | 2 (synthetic data) | every active injected leak caught; nominal size at h ≤ 5 | done (conditionally approved; review-2 corrections in PR #5: holdout persistence, L6 on the training fold, exact metric pooling, lag h − 1; Holm FWER 0.061 not accepted as validated) (`docs/phase2v/verification-report.md`) |
 | **4** | Market data: schema `amopt.chain.v1`, provider-independent adapters (Massive, Tradier, Cboe EOD file), five-timestamp PIT bridge, persistent contract ids, quality screening with reasons, OCC-memo corporate actions, dividend schedule vs declaration, Treasury rates and parity carry, XNYS exchange calendar, Parquet store, manifests/fingerprints/licence controls, reproducible quality report, forward collection with health monitoring; Phase 2V integration; matched European-American panel | 2V | synthetic and sample tests pass; real data waits for G0 (provider approval) and G1 (fields checked on the first real response) | **done, awaiting review** (CONDITIONAL PASS; no market data acquired) (`docs/phase4/verification-report.md`) |
-| 5 | Surfaces: de-Americanisation as hypothesis H-ARCH-1, SVI/SSVI with Gatheral-Jacquier constraints, projection, SPX/XSP European control | 2, 4 (or synthetic) | zero violations after projection; synthetic recovery within noise | planned |
+| **5** | Surfaces: OptionMetrics (IvyDB US via WRDS) adapter and sample-first acquisition (ADR-0022); American IV with bounds, identifiability, bid-ask intervals and engine-error propagation; de-Americanization as hypothesis H-ARCH-1 (ADR-0023); raw SVI, SVI-JW, SSVI with Gatheral-Jacquier guarantees, finite-grid butterfly/calendar checks, Lemma 5.1 interpolation, penalised/constrained calibration vs flat and quadratic benchmarks (ADR-0024); `SurfaceSnapshot` per exercise style; three registered synthetic studies | 2, 4 (or synthetic) | synthetic recovery within noise; zero grid violations for the arbitrage controls | **done, awaiting review** (CONDITIONAL PASS; no real data processed) (`docs/phase5/verification-report.md`) |
 | 6 | Dynamic models, European first: Heston, Merton (pricer), Bates; local vol; the American version under each; H-DYN dispersion study | 2; Andersen / COS sources read | per-model Monte Carlo agreement; postpone Bates if Heston and Merton fail | planned |
 | 7 | Forecast benchmarks under identical scenarios (frozen IV, sticky variants, historical joint simulation, GARCH; HAR-RV needs intraday data; PCA, VAR) | 2V, 5 | all benchmarks run on the same draws | planned |
 | 8 | Architecture G (P-dynamics → Q-repricing) | 6, 7 | reproducible under a seed; passes leakage tests | planned |
@@ -66,7 +66,7 @@ P10 → P11 (Lab export) ; any → P12 (report)
   only. 1- and 5-day horizons are primary; 20-day is provisional.
 
 **Phase by phase:**
-- Phase 5 (surfaces) can start on synthetic chains. Its real-data acceptance needs G0, G1 and G3.
+- Phase 5 (surfaces) is done on synthetic chains. Its real-data acceptance needs G0 (WRDS account: approved 2026-12-22; licence entry still `pending`), G1 (the sample pull checked by `scripts/wrds/validate_sample.py`) and G3 (SPX/XSP coverage in IvyDB).
 - Phases 7, 8 and 10 need G0, G1 and G4, plus enough forward-collected or historical sessions
   for G4.
 - The locked holdout (Phase 10) is defined on a dataset manifest fingerprint

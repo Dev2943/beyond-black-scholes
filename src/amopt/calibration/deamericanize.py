@@ -69,7 +69,9 @@ class DeAmericanized:
         return self.status == "ok"
 
 
-def _black(price: float, F: float, D: float, K: float, T: float, call: bool) -> float:
+def black_iv_on_forward(price: float, F: float, D: float, K: float, T: float, call: bool) -> float:
+    """Black (1976) implied volatility of a European price on forward F with discount D
+    (NaN when the price admits none)."""
     r = -math.log(D) / T
     res = implied_vol(price, F * D, K, T, r, 0.0, is_call=call)
     return res.iv if res.ok else math.nan
@@ -137,7 +139,7 @@ def deamericanize(
             nan,
             american_iv=iv,
         )
-    biv = _black(pe.value, F, D, K, T, call)
+    biv = black_iv_on_forward(pe.value, F, D, K, T, call)
     eu_int = biv_int = None
     if iv.interval is not None:
         lo_s, hi_s = iv.interval
@@ -152,8 +154,8 @@ def deamericanize(
                 vals.append(nan)
         eu_int = (vals[0], vals[1])
         biv_int = (
-            _black(vals[0], F, D, K, T, call) if lo_s > 0 else 0.0,
-            _black(vals[1], F, D, K, T, call),
+            black_iv_on_forward(vals[0], F, D, K, T, call) if lo_s > 0 else 0.0,
+            black_iv_on_forward(vals[1], F, D, K, T, call),
         )
     return DeAmericanized(
         "ok",

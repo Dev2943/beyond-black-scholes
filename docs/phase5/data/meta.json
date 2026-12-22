@@ -1,0 +1,25 @@
+{
+ "SYNTHETIC": "every number here comes from simulated data; none is market data",
+ "fingerprints": {
+  "s1_american_iv": "213104b7de1de777ccea1ca1cd61497f29c5cbac1bfd974075e53f3fe1ecf0a0",
+  "s2_deamericanization": "ad742e6b2c8ad90124d5b0bebfdb7156ecb3961558c27d98312d7212c2214f33",
+  "s3_calibration": "10e0995d6506eb478af447fdc201abeaba986ef9ec3a3c353fe70015b7ef04a0",
+  "s4_held_out": "e087609fa849ed6d06ea780f8a27b510e7e2a53f454ba436f23ad1690bb447ed",
+  "s5_styles": "031a875726431f52350782192c2d3501c7a331ee6bce800a5e856694376ff117"
+ },
+ "numpy": "2.5.5",
+ "python": "3.12.3",
+ "quick": false,
+ "registrations": {
+  "EXP-5-SYN-001": "dc7ead00bef9b7b9c3444f70c502f3b20ec6760f831598b985c4526adca6559c",
+  "EXP-5-SYN-002": "7cdb76253c5750f1d45069eebd5793232810c4f4815ebea41ecbc5f9f38db6e0",
+  "EXP-5-SYN-003": "95c025cad4686c6ee1eaf8977d56abb9e550cd9d6762a2c9e133d63dd6afe568"
+ },
+ "timing_s": {
+  "s1_american_iv": 115.1,
+  "s2_deamericanization": 17.5,
+  "s3_calibration": 227.4,
+  "s4_held_out": 393.5,
+  "s5_styles": 51.2
+ }
+}

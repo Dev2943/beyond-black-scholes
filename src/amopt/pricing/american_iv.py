@@ -159,8 +159,31 @@ def american_implied_vol(
             name,
             price_bounds=(lo_b, up_b),
         )
+    # Some engines are invalid at very low sigma (a lattice whose branch probabilities leave
+    # [0, 1] when the drift dominates). The floor is then raised geometrically to the first
+    # sigma the engine supports, and the effective floor is reported; it never silently moves.
+    base_diag: dict[str, float] = {}
+    sig_lo = sigma_min
+    while True:
+        try:
+            p_lo = P(sig_lo)
+            break
+        except _EngineFailureError as e:
+            if 2.0 * sig_lo >= 0.5 * sigma_max:
+                return AmericanIVResult(
+                    math.nan,
+                    IVStatus.NON_CONVERGENCE,
+                    str(e),
+                    name,
+                    price_bounds=(lo_b, up_b),
+                    function_evals=evals,
+                )
+            sig_lo *= 2.0
+    if sig_lo > sigma_min:
+        base_diag["sigma_floor_effective"] = sig_lo
+        sigma_min = sig_lo
     try:
-        p_lo, p_hi = P(sigma_min), P(sigma_max)
+        p_hi = P(sigma_max)
     except _EngineFailureError as e:
         return AmericanIVResult(
             math.nan,
@@ -169,9 +192,11 @@ def american_implied_vol(
             name,
             price_bounds=(lo_b, up_b),
             function_evals=evals,
+            diagnostics=dict(base_diag),
         )
 
     def mk(iv: float, status: IVStatus, reason: str, **kw: Any) -> AmericanIVResult:
+        kw["diagnostics"] = {**base_diag, **kw.get("diagnostics", {})}
         return AmericanIVResult(
             iv,
             status,
@@ -193,8 +218,8 @@ def american_implied_vol(
         return mk(
             sigma_min,
             IVStatus.BOUNDARY_SOLUTION,
-            f"price below the engine value at sigma_min={sigma_min}: the "
-            "true sigma is below the search floor",
+            f"price below the engine value at the search floor sigma={sigma_min:.4g}: the "
+            "true sigma is below the floor (the engine's valid floor if it was raised)",
             root=sigma_min,
         )
     # flat region: P(sigma) == price over an interval starting at sigma_min

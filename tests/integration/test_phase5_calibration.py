@@ -179,3 +179,23 @@ def test_deamericanization_is_biased_under_time_varying_volatility(shape: str, s
     )
     err = d.european_equivalent - eu_true
     assert sign * err > 0.2  # about 4% of the price, far above engine error
+
+
+def test_penalised_svi_slices_do_not_cross_where_free_fits_do() -> None:
+    """Regression (Phase 5 first full study run): the scalar crossedness penalty left calendar
+    crossings of up to 7e-4 in total variance; the per-grid-point penalty removes them on the
+    grid. Free fits on the same noisy quotes do cross. Finite-grid statement, not a proof."""
+    from amopt.volsurface.arbitrage import crossedness
+
+    slices = synthetic_slices(2.0, 3)
+    prev_pen = prev_free = None
+    worst_pen = worst_free = 0.0
+    for s in slices:
+        pen = fit_raw_svi(s, mode="penalised", previous=prev_pen)
+        free = fit_raw_svi(s, mode="free")
+        if prev_pen is not None and prev_free is not None:
+            worst_pen = max(worst_pen, crossedness(prev_pen, pen.wfun))
+            worst_free = max(worst_free, crossedness(prev_free, free.wfun))
+        prev_pen, prev_free = pen.wfun, free.wfun
+    assert worst_pen == 0.0
+    assert worst_free > 0.0

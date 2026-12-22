@@ -124,3 +124,19 @@ def test_engine_error_propagates_to_sigma_uncertainty() -> None:
     strict = american_implied_vol(pc, c, st, coarse, error_engine=FD_FINE, max_rel_uncertainty=1e-4)
     assert strict.status is IVStatus.NOT_IDENTIFIABLE  # engine error dominates
     assert math.isfinite(strict.root)
+
+
+def test_floor_is_raised_and_reported_when_the_engine_is_invalid_at_low_sigma() -> None:
+    """Regression (Phase 5 first full study run): LR 801 is an invalid lattice at
+    sigma = 1e-3 for T = 0.25, q = 2%, so the inversion used to stop at NON_CONVERGENCE. The
+    floor now moves up to the first valid sigma and the move is reported."""
+    lr = LREngine(LRConfig(steps=801))
+    fd = FDEngine(FDConfig(space_steps=400, time_steps=400))
+    c = VanillaContract.of("put", "american", 90.0, 0.25)
+    st = MarketState(100.0, 0.04, 0.02, 0.25)
+    assert not lr.price(c, MarketState(100.0, 0.04, 0.02, 1e-3)).ok
+    r = american_implied_vol(fd.price(c, st).value, c, st, lr)
+    assert r.status is IVStatus.SUCCESS
+    assert r.iv == pytest.approx(0.25, abs=2e-3)  # FD 400 truth vs LR 801 inversion
+    assert r.diagnostics["sigma_floor_effective"] > 1e-3
+    assert lr.price(c, MarketState(100.0, 0.04, 0.02, r.diagnostics["sigma_floor_effective"])).ok
