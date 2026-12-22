@@ -8,10 +8,10 @@ adversarial split configurations:
   {'horizon': 20, 'initial_window': 100, 'test_size': 20, 'embargo': 5}: refused - embargo below the forecast horizon (set allow_short_embargo to override, and document why)
   {'horizon': 5, 'initial_window': 100, 'test_size': 20, 'scheme': 'rolling'}: refused - rolling scheme needs rolling_window >= 1
 governance sequence (temporary registry):
-  registered EXP-2V-SYN-001 sha256 ae9965cde3c6b195
+  registered EXP-2V-SYN-001 sha256 1ffc019af026e006
   holdout rows before opening: refused - HoldoutAccessError
   open with a different protocol: refused - RegistrationMismatchError
-  open with the registered protocol: OK at 2026-12-22T06:33:21
+  open with the registered protocol: OK at 2026-12-22T06:44:56
   holdout rows served once: 120
   second evaluation: refused - HoldoutReuseError
   second opening: refused - HoldoutReuseError

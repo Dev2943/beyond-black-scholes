@@ -95,6 +95,14 @@
     "revision": 1,
     "sha256": "c61815b9fa82bab23ea04d00ae9f3e62c9133e8aba210ede2bc6390452e1f09f"
   },
+  "crps-gaussian-mu0-s1-y0": {
+    "revision": 1,
+    "sha256": "ff19f3f86e3cc1cc582bfd0eb3b949368e6527a3a4328813d487fcf87e8d3500"
+  },
+  "crps-gaussian-mu0-s2-y1.5": {
+    "revision": 1,
+    "sha256": "8f397ea92de8dd7925564d424129c20f5412942e4aadde5b310b68c11d6e5ee8"
+  },
   "merton-jd-perplexity-11.6617": {
     "revision": 2,
     "sha256": "c1fd23c7670f6222f836a1d826acba9661e969abb322ca233f1fd895c4744bcd"
