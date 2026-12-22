@@ -41,6 +41,9 @@ class PricingStatus(StrEnum):
     #: The lattice violates d < e^{(r-q)dt} < u (risk-neutral probability outside (0, 1)).
     #: Never clipped; ``diagnostics['min_admissible_steps']`` says how many steps would work.
     INVALID_LATTICE = "INVALID_LATTICE"
+    #: The smallest admissible step count exists mathematically but exceeds what the engine
+    #: supports (or is not representable). Reported with the closed-form threshold.
+    INFEASIBLE_STEPS = "INFEASIBLE_STEPS"
     #: The engine does not price this contract (e.g. American exercise with a European engine).
     UNSUPPORTED = "UNSUPPORTED"
     #: Non-finite result inside the domain (defect guard; never observed in testing).

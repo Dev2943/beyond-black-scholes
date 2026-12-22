@@ -6,9 +6,13 @@ from amopt.pricing.lattice.crr import (
     ExerciseBoundary,
     LatticeParams,
     Probability,
+    RegionKind,
+    StepRequirement,
     crr_price,
+    lattice_domain_issue,
     lattice_params,
     min_admissible_steps,
+    step_requirement,
 )
 
 __all__ = [
@@ -17,7 +21,11 @@ __all__ = [
     "ExerciseBoundary",
     "LatticeParams",
     "Probability",
+    "RegionKind",
+    "StepRequirement",
     "crr_price",
+    "lattice_domain_issue",
     "lattice_params",
     "min_admissible_steps",
+    "step_requirement",
 ]
