@@ -16,3 +16,4 @@ studies:
 	uv run python scripts/phase1ab/iv_solver_study.py > $(D)/iv_solver_study.json
 	uv run python scripts/phase1ab/merton_benchmark.py > $(D)/merton_benchmark.json
 	uv run python scripts/phase1ab/perf.py > $(D)/performance.json
+	uv run python scripts/phase1c/crr_studies.py > docs/phase1c/data/crr_studies.json

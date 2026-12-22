@@ -43,3 +43,21 @@
   all five Greeks.
 - − Callers must check statuses before treating NaN as a bug.
 - − Scalar calls carry NumPy overhead, about 150 µs.
+
+**Amendment (Phase 1C corrective patch, audit finding 4).** At σ√T = 0 the kink F = K is
+classified three ways (mathematics.md §3.1; tests in `test_bsm_unit.py` and
+`test_bsm_properties.py`):
+- **true kink:** S == K and r == q. For float inputs ln(S/K) is transcendental unless S = K, so
+  F = K cannot hold any other way. Status `UNDEFINED`.
+- **side unresolved:** |x| is within its rounding bound 2ε(2|ln S/K| + |(r−q)T| + |x|/2) (+ε
+  away from the money). Status `UNRESOLVED_KINK`, value NaN.
+- **side resolved:** exact one-sided values with `EXACT_LIMIT`.
+
+The previous rule treated every |x| ≤ 4ε(1 + …) as a kink. That flagged resolvable cases such as
+S = 100.00000000000001, K = 100, r = q = 0 as undefined, and reported a guessed vega of 39.9
+where the true one-sided vega is 0.
+
+Validation: 20,000 random near-kink cases (±40 ulps) had 0 wrong sides against 60-digit
+arithmetic. 11% were unresolved, all with true |x| < 1e-14.
+
+New statuses from ADR-0010: `OUT_OF_DOMAIN`, `OVERFLOW`, `NUMERICAL_FAILURE`.

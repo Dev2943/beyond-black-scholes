@@ -70,6 +70,25 @@ def _legendre(n: int, upper: float) -> tuple[FloatArray, FloatArray]:
 
 _W_NODES, _W_WEIGHTS = _legendre(_N_NODES, _W_MAX)
 _U_NODES, _U_WEIGHTS = _legendre(_N_NODES, _U_MAX)
+_LOG_4_OVER_SQRT_PI: Final = math.log(4.0 / SQRT_PI)
+_LOG_SQRT_PI: Final = math.log(SQRT_PI)
+#: ln h = ln s - ln sqrt 2 is used instead of ln(s / sqrt 2): for subnormal s the division
+#: rounds to few significant bits (Phase 1C domain sweep).
+_LOG_SQRT2: Final = 0.5 * math.log(2.0)
+_LOG_SQRT2_PI: Final = _LOG_SQRT2 + _LOG_SQRT_PI  # ln(sqrt 2 sqrt pi)
+_LOG_4_OVER_SQRT_2PI: Final = _LOG_4_OVER_SQRT_PI - _LOG_SQRT2  # ln(4/sqrt(pi)) - ln(sqrt 2)
+
+
+def _one_minus_exp_ratio(z: FloatArray) -> FloatArray:
+    """(1 - e^{-z}) / z for z >= 0, accurate for subnormal z (series below 1e-5).
+
+    Factoring z out of 1 - e^{-z} keeps the quadrature integrands at O(1) magnitude even when
+    the total volatility s, and therefore h = s/sqrt(2), is far below the float64 normal
+    range. Without it the integrand itself is subnormal and loses its significant bits
+    (found by the Phase 1C domain sweep).
+    """
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(z < 1e-5, 1.0 - 0.5 * z + z * z / 6.0, -np.expm1(-z) / z)
 
 
 # --------------------------------------------------------------------------------------------
@@ -103,22 +122,31 @@ def log_norm_otm(x: FloatArray, s: FloatArray) -> tuple[FloatArray, NDArray[np.i
             regime[d_pos] = KERNEL_DIRECT_ERFCX
         if d_neg.any():
             xn, an, hn = x[d_neg], a[d_neg], h[d_neg]
-            b = 0.5 * (np.exp(0.5 * xn) * erfc(an) - np.exp(-0.5 * xn) * erfc(an + hn))
-            out[d_neg] = np.log(b)
+            # ln b = ln(1/2) + x/2 + ln(erfc(a) - e^{-x} erfc(a+h)). Keeping e^{x/2} outside
+            # avoids its underflow (x < -1490) and e^{-x/2}'s overflow; the bracket is
+            # >= erfc(a)/2 > 0 in this regime because the ratio test passed.
+            second = np.exp(-xn + np.log(erfc(an + hn)))
+            out[d_neg] = LOG_HALF + 0.5 * xn + np.log(erfc(an) - second)
             regime[d_neg] = KERNEL_DIRECT_ERFC
         if q_w.any():
             aw, hw = a[q_w][:, None], h[q_w][:, None]
             w = _W_NODES[None, :]
-            integrand = np.exp(-w - (w / (2.0 * aw)) ** 2) * -np.expm1(-hw * w / aw)
+            # 1 - e^{-hw/a} = (hw/a) * ratio(hw/a); h/a is taken out of the integral analytically
+            integrand = np.exp(-w - (w / (2.0 * aw)) ** 2) * w * _one_minus_exp_ratio(hw * w / aw)
             integral = integrand @ _W_WEIGHTS
-            out[q_w] = gauss_log[q_w] + np.log(integral) - np.log(SQRT_PI * a[q_w])
+            # sum the O(1)-to-O(1e3) terms first, then add the (possibly huge) Gaussian
+            # exponent once: one rounding at the |ln b| scale instead of five
+            log_d = np.log(integral) + np.log(s[q_w]) - 2.0 * np.log(a[q_w]) - _LOG_SQRT2_PI
+            out[q_w] = gauss_log[q_w] + log_d
             regime[q_w] = KERNEL_QUAD_W
         if q_u.any():
             au, hu = a[q_u][:, None], h[q_u][:, None]
             u = _U_NODES[None, :]
-            integrand = np.exp(-u * u - 2.0 * au * u) * -np.expm1(-2.0 * hu * u)
+            # 1 - e^{-2hu} = 2hu * ratio(2hu); the factor 2h is taken out analytically
+            integrand = np.exp(-u * u - 2.0 * au * u) * u * _one_minus_exp_ratio(2.0 * hu * u)
             integral = integrand @ _U_WEIGHTS
-            out[q_u] = gauss_log[q_u] + np.log(2.0 / SQRT_PI * integral)
+            log_d = np.log(integral) + np.log(s[q_u]) + _LOG_4_OVER_SQRT_2PI
+            out[q_u] = gauss_log[q_u] + log_d
             regime[q_u] = KERNEL_QUAD_U
     return out, regime
 
@@ -141,23 +169,26 @@ def log_norm_otm_scalar(x: float, s: float) -> float:
         if a >= 0.0:
             diff = ea - eb
             return gauss_log + math.log(diff) if diff > 0.0 else -math.inf
-        b = 0.5 * (math.exp(0.5 * x) * float(erfc(a)) - math.exp(-0.5 * x) * float(erfc(a + h)))
-        return math.log(b) if b > 0.0 else -math.inf
+        tail = float(erfc(a + h))
+        second = math.exp(min(-x + math.log(tail), 700.0)) if tail > 0.0 else 0.0
+        bracket = float(erfc(a)) - second
+        return LOG_HALF + 0.5 * x + math.log(bracket) if bracket > 0.0 else -math.inf
     if a >= _A_SWITCH:
         with np.errstate(under="ignore"):
             w = _W_NODES
-            integrand = np.exp(-w - (w / (2.0 * a)) ** 2) * -np.expm1(-h * w / a)
+            integrand = np.exp(-w - (w / (2.0 * a)) ** 2) * w * _one_minus_exp_ratio(h * w / a)
             integral = float(integrand @ _W_WEIGHTS)
         if integral <= 0.0 or not math.isfinite(gauss_log):
             return -math.inf
-        return gauss_log + math.log(integral) - math.log(SQRT_PI * a)
+        log_d = math.log(integral) + math.log(s) - 2.0 * math.log(a) - _LOG_SQRT2_PI
+        return gauss_log + log_d
     with np.errstate(under="ignore"):
         u = _U_NODES
-        integrand = np.exp(-u * u - 2.0 * a * u) * -np.expm1(-2.0 * h * u)
+        integrand = np.exp(-u * u - 2.0 * a * u) * u * _one_minus_exp_ratio(2.0 * h * u)
         integral = float(integrand @ _U_WEIGHTS)
     if integral <= 0.0:
         return -math.inf
-    return gauss_log + math.log(2.0 / SQRT_PI * integral)
+    return gauss_log + (math.log(integral) + math.log(s) + _LOG_4_OVER_SQRT_2PI)
 
 
 def dlog_norm_otm_ds_scalar(x: float, s: float, log_b: float) -> float:

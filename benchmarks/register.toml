@@ -99,7 +99,103 @@ reproductions = [
   { method = "QuantLib FdBlackScholesVanillaEngine CN 3200x3200", value = 4.486535692524649, date = "2026-12-21" },
   { method = "QuantLib BinomialVanillaEngine lr n=10001", value = 4.486627529083993, date = "2026-12-21" },
   { method = "QuantLib BinomialVanillaEngine crr n=10001", value = 4.486673171929963, date = "2026-12-21" },
+  { method = "QuantLib FD Richardson 2*V(8000x8000) - V(4000x4000) (spread vs 2000/4000 estimate 4.8e-7)", value = 4.48667442, date = "2026-12-21" },
+  { method = "amopt CRR exact probability, odd/even average n = 10000/10001", value = 4.48668182, date = "2026-12-21" },
+  { method = "amopt CRR exact probability, n = 10001", value = 4.486671846374772, date = "2026-12-21" },
+]
+revision = 2
+history = [
+  { revision = 1, date = "2026-12-21", change = "recorded as provisional", reason = "Phase 1 target: reproduce with amopt CRR/LR + Richardson and an independent PSOR/Crank-Nicolson solver" },
+  { revision = 2, date = "2026-12-21", change = "added amopt CRR and QuantLib FD-Richardson reproductions; value, tolerance and status unchanged", reason = "Phase 1C. Promotion needs a second independent amopt method (LR or PDE, Phase 1D) per the Phase 0 roadmap, so the entry stays provisional." },
+]
+notes = "Phase 1C: amopt CRR (odd/even average) and QuantLib FD Richardson agree to 7.4e-6, both inside the provisional 4.4866 +/- 2e-4. The QuantLib LR value at n=10001 is 4.7e-5 below both; not investigated (LR is Phase 1D). All three reproductions from one library, plus one amopt method: not promoted."
+
+[[benchmark]]
+id = "zero-vol-american-Z1-call-interior"
+model = "deterministic-american"
+quantity = "price"
+inputs = { S = 120.0, K = 100.0, T = 10.0, r = 0.05, q = 0.04, sigma = 0.0, right = "C", exercise = "american", exercise_times = "continuous" }
+value = 20.38431744
+status = "independently_reproduced"
+tolerance_abs = 1e-8
+tolerance_justification = "Exact: at the interior optimum tau* = ln(rK/(qS))/(r-q) = 4.08219945 the value is K e^{-r tau*}(r/q - 1) = 25 * 0.96^5 = 20.38431744 exactly (rational). 1e-8 covers the float64 grid-search method (spacing 5e-5 in tau, quadratic error ~1e-9)."
+sources = ["Consolidated review and Perplexity Part 3 section 1.1 (Z1: 20.3843, tau 4.0822); derivation in docs/phase1c/crr-math.md section 4"]
+reproductions = [
+  { method = "candidate set {0, T, tau*} maximisation, mpmath 50 digits", value = 20.38431744, date = "2026-12-21" },
+  { method = "200,001-point grid search in tau, float64", value = 20.3843174400, date = "2026-12-21" },
 ]
 revision = 1
-history = [{ revision = 1, date = "2026-12-21", change = "recorded as provisional", reason = "Phase 1 target: reproduce with amopt CRR/LR + Richardson and an independent PSOR/Crank-Nicolson solver" }]
-notes = "All three reproductions come from one library, so this cannot be independently_reproduced yet."
+history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "continuous-time zero-volatility American reference with an interior optimum" }]
+notes = "A lattice can only exercise at i T / n: with n = 10 the best date is tau = 4 and the value is 20.38417937 (docs/phase1c/02-crr-studies.md). The continuous value is the sigma -> 0 limit only as n -> infinity."
+
+[[benchmark]]
+id = "zero-vol-american-Z2-put-interior"
+model = "deterministic-american"
+quantity = "price"
+inputs = { S = 90.0, K = 100.0, T = 15.0, r = 0.04, q = 0.05, sigma = 0.0, right = "P", exercise = "american", exercise_times = "continuous" }
+value = 12.485901539399482
+status = "independently_reproduced"
+tolerance_abs = 1e-8
+tolerance_justification = "Closed form at tau* = 11.7783035656; 1e-8 covers the float64 grid search."
+sources = ["Consolidated review and Perplexity Part 3 (Z2: 12.4859, tau 11.7783)"]
+reproductions = [
+  { method = "candidate set {0, T, tau*} maximisation, mpmath 50 digits", value = 12.485901539399482, date = "2026-12-21" },
+  { method = "200,001-point grid search in tau, float64", value = 12.4859015394, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "put with interior optimum (q > r)" }]
+notes = ""
+
+[[benchmark]]
+id = "zero-vol-american-Z3-put-immediate"
+model = "deterministic-american"
+quantity = "price"
+inputs = { S = 90.0, K = 100.0, T = 10.0, r = 0.05, q = 0.04, sigma = 0.0, right = "P", exercise = "american", exercise_times = "continuous" }
+value = 10.0
+status = "independently_reproduced"
+tolerance_abs = 1e-8
+tolerance_justification = "Immediate exercise is optimal (the stationary point is a minimum for the put when r > q); value K - S exactly."
+sources = ["Consolidated review and Perplexity Part 3 (Z3: 10.0 at tau = 0)"]
+reproductions = [
+  { method = "candidate set {0, T, tau*} maximisation, mpmath 50 digits", value = 10.0, date = "2026-12-21" },
+  { method = "200,001-point grid search in tau, float64", value = 10.0, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "immediate-exercise case" }]
+notes = ""
+
+[[benchmark]]
+id = "zero-vol-american-Z4-call-immediate"
+model = "deterministic-american"
+quantity = "price"
+inputs = { S = 120.0, K = 100.0, T = 10.0, r = 0.04, q = 0.05, sigma = 0.0, right = "C", exercise = "american", exercise_times = "continuous" }
+value = 20.0
+status = "independently_reproduced"
+tolerance_abs = 1e-8
+tolerance_justification = "Immediate exercise optimal (q > r for a call); value S - K exactly."
+sources = ["Consolidated review and Perplexity Part 3 (Z4: 20.0 at tau = 0)"]
+reproductions = [
+  { method = "candidate set {0, T, tau*} maximisation, mpmath 50 digits", value = 20.0, date = "2026-12-21" },
+  { method = "200,001-point grid search in tau, float64", value = 20.0, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "immediate-exercise call" }]
+notes = ""
+
+[[benchmark]]
+id = "zero-vol-american-Z5-call-maturity"
+model = "deterministic-american"
+quantity = "price"
+inputs = { S = 120.0, K = 100.0, T = 10.0, r = 0.05, q = 0.0, sigma = 0.0, right = "C", exercise = "american", exercise_times = "continuous" }
+value = 59.346934028736658
+status = "independently_reproduced"
+tolerance_abs = 1e-8
+tolerance_justification = "No dividends and r > 0: hold to maturity; value S - K e^{-rT} exactly."
+sources = ["Consolidated review and Perplexity Part 3 (Z5: 59.3469 at tau = T)"]
+reproductions = [
+  { method = "candidate set {0, T, tau*} maximisation, mpmath 50 digits", value = 59.346934028736658, date = "2026-12-21" },
+  { method = "200,001-point grid search in tau, float64", value = 59.3469340287, date = "2026-12-21" },
+]
+revision = 1
+history = [{ revision = 1, date = "2026-12-21", change = "created in Phase 1C", reason = "hold-to-maturity call" }]
+notes = ""

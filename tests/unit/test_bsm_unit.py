@@ -102,18 +102,70 @@ def test_regime_codes() -> None:
         ({"T": -0.1}, InputIssue.NEGATIVE_TIME),
         ({"sigma": -0.2}, InputIssue.NEGATIVE_VOL),
         ({"r": math.nan}, InputIssue.NONFINITE),
-        ({"r": 1000.0}, InputIssue.CARRY_OUT_OF_RANGE),
-        ({"K": 1e-310}, InputIssue.MONEYNESS_OUT_OF_RANGE),
     ],
 )
 def test_invalid_inputs_are_flagged_not_raised(kwargs: dict[str, float], issue: InputIssue) -> None:
     args = {"S": 100.0, "K": 100.0, "T": 1.0, "r": 0.05, "q": 0.0, "sigma": 0.2} | kwargs
     res = bsm_price(**args, is_call=True)
     assert res.status == PriceStatus.INVALID_INPUT
+    assert res.regime == Regime.INVALID
     assert math.isnan(float(res.price))
     assert int(res.input_issues) & issue
     g = bsm_greeks(**args, is_call=True)
     assert g.delta_status == GreekStatus.INVALID_INPUT
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "issue"),
+    [
+        ({"r": 1000.0}, InputIssue.CARRY_OUT_OF_RANGE),
+        ({"K": 1e-310}, InputIssue.MONEYNESS_OUT_OF_RANGE),
+        ({"T": 4.0, "sigma": 1e308}, InputIssue.TOTAL_VOL_OUT_OF_RANGE),  # audit case 3a
+        (
+            {"S": 1e308, "K": 1e308, "r": -1.0, "q": -1.0},
+            InputIssue.SCALE_OUT_OF_RANGE,
+        ),  # audit 3c
+    ],
+)
+def test_out_of_domain_inputs_get_a_structured_status(
+    kwargs: dict[str, float], issue: InputIssue
+) -> None:
+    """Valid but outside the numerical domain: OUT_OF_DOMAIN, never OK with NaN/inf (audit 3)."""
+    args = {"S": 100.0, "K": 100.0, "T": 1.0, "r": 0.05, "q": 0.0, "sigma": 0.2} | kwargs
+    res = bsm_price(**args, is_call=True)
+    assert res.status == PriceStatus.OUT_OF_DOMAIN
+    assert res.regime == Regime.OUT_OF_DOMAIN
+    assert int(res.input_issues) & issue
+    g = bsm_greeks(**args, is_call=True)
+    for name in ("delta", "gamma", "vega", "theta", "rho"):
+        assert getattr(g, f"{name}_status") == GreekStatus.OUT_OF_DOMAIN
+
+
+def test_gamma_overflow_is_flagged_not_analytic() -> None:
+    """Audit case 3b: gamma ~ 4e317 at sigma = 1e-320 exceeds float64; report OVERFLOW."""
+    g = bsm_greeks(100, 100, 1, 0, 0, 1e-320, is_call=True)
+    assert math.isinf(float(g.gamma))
+    assert g.gamma_status == GreekStatus.OVERFLOW
+    for name in ("delta", "vega", "theta", "rho"):
+        assert math.isfinite(float(getattr(g, name)))
+
+
+def test_no_non_finite_value_is_ever_reported_as_ok() -> None:
+    rng = np.random.default_rng(0)
+    n = 4000
+    S = 10 ** rng.uniform(-300, 308, n)
+    K = 10 ** rng.uniform(-300, 308, n)
+    T = 10 ** rng.uniform(-320, 4, n)
+    r, q = rng.uniform(-2, 2, n), rng.uniform(-2, 2, n)
+    v = 10 ** rng.uniform(-320, 308, n)
+    c = rng.random(n) < 0.5
+    res = bsm_price(S, K, T, r, q, v, is_call=c)
+    assert np.isfinite(res.price[res.status == PriceStatus.OK]).all()
+    g = bsm_greeks(S, K, T, r, q, v, is_call=c)
+    for name in ("delta", "gamma", "vega", "theta", "rho"):
+        val, st = getattr(g, name), getattr(g, f"{name}_status")
+        good = np.isin(st, (GreekStatus.ANALYTIC, GreekStatus.EXACT_LIMIT, GreekStatus.UNDERFLOW))
+        assert np.isfinite(val[good]).all(), name
 
 
 def test_invalid_element_does_not_contaminate_neighbours() -> None:
@@ -174,21 +226,55 @@ def test_expiry_kink_zero_vol_theta_is_one_sided_derivative() -> None:
     assert g.theta_status == GreekStatus.EXACT_LIMIT
 
 
-def test_zero_vol_forward_kink_r_ne_q() -> None:
-    """At F = K with sigma = 0 and r != q, delta/gamma/rho/theta are undefined; vega is the
-    one-sided derivative. Search a few ulps around K = S e^{(r-q)T} for a K with x == 0."""
+def test_zero_vol_near_kink_side_agrees_with_exact_arithmetic() -> None:
+    """Audit finding 4. Near F = K with sigma = 0 and r != q there is no true kink for float
+    inputs. Each Greek is either resolved, with a side that must agree with exact x computed in
+    mpmath, or UNRESOLVED_KINK. It is never UNDEFINED and never a guessed exact limit."""
+    import mpmath as mp
+
     S, T, r, q = 100.0, 1.0, 0.03, 0.01
     k0 = S * math.exp((r - q) * T)
     ks = [k0]
-    for _ in range(8):
+    for _ in range(12):
         ks.append(float(np.nextafter(ks[-1], np.inf)))
-    ks += [float(np.nextafter(k0, -np.inf))]
+    k = k0
+    for _ in range(12):
+        k = float(np.nextafter(k, -np.inf))
+        ks.append(k)
     g = bsm_greeks(S, np.array(ks), T, r, q, 0.0, is_call=True)
-    hits = g.delta_status == GreekStatus.UNDEFINED
-    assert hits.any()
-    assert (g.theta_status[hits] == GreekStatus.UNDEFINED).all()
-    assert (g.rho_status[hits] == GreekStatus.UNDEFINED).all()
-    assert (g.vega[hits] > 0).all()
+    assert not (g.delta_status == GreekStatus.UNDEFINED).any()
+    with mp.workdps(50):
+        for i, K in enumerate(ks):
+            x_true = mp.log(mp.mpf(S) / mp.mpf(K)) + (mp.mpf(r) - mp.mpf(q)) * mp.mpf(T)
+            st = g.delta_status[i]
+            if st == GreekStatus.EXACT_LIMIT:
+                expected = math.exp(-q * T) if x_true > 0 else 0.0
+                assert float(g.delta[i]) == pytest.approx(expected, rel=1e-15)
+                assert float(g.vega[i]) == 0.0  # not a kink, so the one-sided vega is 0
+            else:
+                assert st == GreekStatus.UNRESOLVED_KINK
+                assert math.isnan(float(g.vega[i]))
+                assert abs(x_true) < 1e-15
+
+
+def test_one_ulp_above_strike_is_resolved_not_a_kink() -> None:
+    """Audit finding 4, exact input: S = 100.00000000000001 > K = 100 with r = q = 0, so F > K
+    exactly. Delta = 1 and vega = 0 are exact (the old code said 'undefined' and vega = 39.9)."""
+    g = bsm_greeks(100.00000000000001, 100, 1, 0, 0, 0, is_call=True)
+    assert float(g.delta) == 1.0
+    assert g.delta_status == GreekStatus.EXACT_LIMIT
+    assert float(g.vega) == 0.0
+    assert g.vega_status == GreekStatus.EXACT_LIMIT
+    assert float(g.rho) == pytest.approx(100.0)
+
+
+def test_true_kink_is_undefined() -> None:
+    g = bsm_greeks(100, 100, 1, 0.03, 0.03, 0.0, is_call=True)
+    assert g.delta_status == GreekStatus.UNDEFINED
+    assert g.gamma_status == GreekStatus.UNDEFINED
+    assert g.rho_status == GreekStatus.UNDEFINED
+    assert g.vega_status == GreekStatus.EXACT_LIMIT
+    assert float(g.vega) > 0
 
 
 def test_zero_vol_kink_theta_defined_when_r_equals_q() -> None:

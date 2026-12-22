@@ -1,6 +1,6 @@
 {
   "american-put-S36-K40-T1-r6-s20": {
-    "revision": 1,
+    "revision": 2,
     "sha256": "e74207732e8e0aae4fe1fba0e260675ed2ccf7e8dc641a1beb1e2473e5a1dfde"
   },
   "bsm-euro-call-S100-K100-T1-r5-s20": {
@@ -18,5 +18,25 @@
   "merton-jd-perplexity-11.6617": {
     "revision": 2,
     "sha256": "c1fd23c7670f6222f836a1d826acba9661e969abb322ca233f1fd895c4744bcd"
+  },
+  "zero-vol-american-Z1-call-interior": {
+    "revision": 1,
+    "sha256": "0ca1f801ca5c70972182832d43b9521cfbe76fd0f15a5e4d8aacef07f881984b"
+  },
+  "zero-vol-american-Z2-put-interior": {
+    "revision": 1,
+    "sha256": "e0589665c9074802a5900711960c7f73d2aab13072a45ac0ebe845e86b8bcad6"
+  },
+  "zero-vol-american-Z3-put-immediate": {
+    "revision": 1,
+    "sha256": "af837b8494df9e62063da78384327f375a522fec8ea1ea724ad04bbe0be8e5c5"
+  },
+  "zero-vol-american-Z4-call-immediate": {
+    "revision": 1,
+    "sha256": "9bb652c686231ab556181a20d4e51cbe480f6717e9fb477841a3d9e834c5c8e4"
+  },
+  "zero-vol-american-Z5-call-maturity": {
+    "revision": 1,
+    "sha256": "a72229d44d839ae6d6cf1eec245bb8139156ea70d37cfa03a7479f4574cd5d91"
   }
 }

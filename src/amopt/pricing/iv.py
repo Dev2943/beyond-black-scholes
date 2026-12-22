@@ -35,7 +35,7 @@ from numpy.typing import ArrayLike
 from scipy.special import log_ndtr
 
 from amopt.pricing._kernel import SQRT_2PI, log_norm_otm_scalar
-from amopt.pricing.bsm import MAX_EXPONENT
+from amopt.pricing.bsm import MAX_EXPONENT, MAX_LOG_SCALE, MAX_TOTAL_VOL
 
 EPS: Final = float(np.finfo(np.float64).eps)
 
@@ -60,6 +60,27 @@ class IVStatus(StrEnum):
     NOT_IDENTIFIABLE = "NOT_IDENTIFIABLE"
     BRACKET_EXHAUSTED = "BRACKET_EXHAUSTED"
     NON_CONVERGENCE = "NON_CONVERGENCE"
+    #: Valid inputs outside the supported numerical domain (same domain as amopt.pricing.bsm).
+    OUT_OF_DOMAIN = "OUT_OF_DOMAIN"
+
+
+class BoundKind(StrEnum):
+    """What an endpoint of a sigma interval means (audit finding 5).
+
+    Only ``ZERO`` and ``INFINITY`` are mathematical no-arbitrage boundaries. ``SEARCH_CAP`` and
+    ``SEARCH_FLOOR`` are limits of the finite numerical search: the true endpoint lies beyond
+    them, and the reported number is the search limit itself, never 0 or inf.
+    """
+
+    FINITE = "finite"
+    ZERO = "zero"  # sigma = 0: price at (or within precision of) the lower bound
+    INFINITY = "infinity"  # sigma -> inf: price at (or within precision of) the upper bound
+    SEARCH_CAP = "search_cap"  # true endpoint > sigma_max; value reported = sigma_max
+    SEARCH_FLOOR = "search_floor"  # true endpoint below the smallest sigma searched
+    UNRESOLVED = "unresolved"  # the edge's own inversion did not converge
+
+
+_Edge = tuple[float, BoundKind]
 
 
 class IVMethod(StrEnum):
@@ -92,6 +113,19 @@ class IVResult:
     precision_interval: tuple[float, float] = (math.nan, math.nan)
     interval: tuple[float, float] | None = None
     diagnostics: dict[str, float] = field(default_factory=dict)
+    #: Meaning of each endpoint of ``precision_interval`` and ``interval`` (see BoundKind).
+    precision_interval_kinds: tuple[BoundKind, BoundKind] | None = None
+    interval_kinds: tuple[BoundKind, BoundKind] | None = None
+    #: The four questions kept apart (audit finding 5). None means "not applicable / not asked".
+    #: converged: the root finder met its bracket tolerance with a consistent residual.
+    converged: bool | None = None
+    #: numerically_identifiable: price precision pins sigma to max_rel_uncertainty.
+    numerically_identifiable: bool | None = None
+    #: economically_identifiable: True if the bid/ask band maps to a finite sigma interval;
+    #: False if it spans both mathematical bounds; None if no band or only partly bounded.
+    economically_identifiable: bool | None = None
+    #: Price fixed independently of sigma (T = 0 or S = 0); NaN otherwise.
+    deterministic_price: float = math.nan
 
     @property
     def ok(self) -> bool:
@@ -312,7 +346,7 @@ def implied_vol(
     if price_rel_precision < 0 or max_iter < 1:
         return fail(IVStatus.INVALID_INPUT, "negative precision or max_iter < 1")
     if abs(r * T) > MAX_EXPONENT or abs(q * T) > MAX_EXPONENT:
-        return fail(IVStatus.INVALID_INPUT, "carry outside float64 exponent range")
+        return fail(IVStatus.OUT_OF_DOMAIN, "carry |rT| or |qT| above 700")
     for bound in (price_lower, price_upper):
         if bound is not None and not math.isfinite(bound):
             return fail(IVStatus.INVALID_INPUT, "non-finite price band")
@@ -320,13 +354,17 @@ def implied_vol(
         return fail(IVStatus.INVALID_INPUT, "price_lower > price")
     if price_upper is not None and price_upper < price:
         return fail(IVStatus.INVALID_INPUT, "price_upper < price")
-    if T == 0.0:
-        return fail(IVStatus.NOT_IDENTIFIABLE, "T = 0: the price does not depend on sigma")
-    if S == 0.0:
-        return fail(IVStatus.NOT_IDENTIFIABLE, "S = 0: the price does not depend on sigma")
+    if T == 0.0 or S == 0.0:
+        return _deterministic(
+            price, S, K, T, r, is_call, method, price_rel_precision, price_lower, price_upper
+        )
     lm = _log_moneyness(S, K)
     if abs(lm) > MAX_EXPONENT:
-        return fail(IVStatus.INVALID_INPUT, "moneyness outside float64 exponent range")
+        return fail(IVStatus.OUT_OF_DOMAIN, "|ln(S/K)| above 700")
+    if math.log(S) - q * T > MAX_LOG_SCALE or math.log(K) - r * T > MAX_LOG_SCALE:
+        return fail(IVStatus.OUT_OF_DOMAIN, "S e^{-qT} or K e^{-rT} above 1e300")
+    if not sigma_max * math.sqrt(T) <= MAX_TOTAL_VOL:
+        return fail(IVStatus.OUT_OF_DOMAIN, "sigma_max * sqrt(T) above 1e150")
 
     # ---- OTM transform -----------------------------------------------------------------
     sqrtT = math.sqrt(T)
@@ -361,28 +399,34 @@ def implied_vol(
 
     # ---- bid/ask interval (each side is a separate inversion) ---------------------------
     interval: tuple[float, float] | None = None
+    interval_kinds: tuple[BoundKind, BoundKind] | None = None
+    econ: bool | None = None
     if price_lower is not None or price_upper is not None:
         lo_p = price if price_lower is None else price_lower
         hi_p = price if price_upper is None else price_upper
-        interval = (
-            _band_edge(lo_p, S, K, T, r, q, is_call, method, sigma_max, lower=True),
-            _band_edge(hi_p, S, K, T, r, q, is_call, method, sigma_max, lower=False),
-        )
+        lo_e = _band_edge(lo_p, S, K, T, r, q, is_call, method, sigma_max, lower=True)
+        hi_e = _band_edge(hi_p, S, K, T, r, q, is_call, method, sigma_max, lower=False)
+        interval, interval_kinds = (lo_e[0], hi_e[0]), (lo_e[1], hi_e[1])
+        if lo_e[1] is BoundKind.ZERO and hi_e[1] is BoundKind.INFINITY:
+            econ = False
+        elif lo_e[1] is BoundKind.FINITE and hi_e[1] is BoundKind.FINITE:
+            econ = True
+    band = {"interval": interval, "interval_kinds": interval_kinds}
 
     # ---- bounds ------------------------------------------------------------------------
     if otm_target < -abs_prec:
         return fail(
             IVStatus.PRICE_OUT_OF_BOUNDS,
             "price below the no-arbitrage lower bound",
-            interval=interval,
             diagnostics=diag,
+            **band,
         )
     if otm_target > prob.upper_otm + abs_prec:
         return fail(
             IVStatus.PRICE_OUT_OF_BOUNDS,
             "price above the no-arbitrage upper bound",
-            interval=interval,
             diagnostics=diag,
+            **band,
         )
     if otm_target <= abs_prec:
         hi_edge = _sigma_for_otm(prob, abs_prec, method, sigma_max)
@@ -391,9 +435,12 @@ def implied_vol(
             status=IVStatus.BOUNDARY_SOLUTION,
             reason="price equals the lower bound within its precision; sigma = 0",
             method=method,
-            precision_interval=(0.0, hi_edge),
-            interval=interval,
+            precision_interval=(0.0, hi_edge[0]),
+            precision_interval_kinds=(BoundKind.ZERO, hi_edge[1]),
+            numerically_identifiable=False,
+            economically_identifiable=econ,
             diagnostics=diag,
+            **band,  # type: ignore[arg-type]
         )
     if otm_target >= prob.upper_otm - abs_prec:
         lo_edge = _sigma_for_otm(prob, prob.upper_otm - abs_prec, method, sigma_max)
@@ -402,16 +449,26 @@ def implied_vol(
             status=IVStatus.BOUNDARY_SOLUTION,
             reason="price equals the upper bound within its precision; sigma = inf",
             method=method,
-            precision_interval=(lo_edge, math.inf),
-            interval=interval,
+            precision_interval=(lo_edge[0], math.inf),
+            precision_interval_kinds=(lo_edge[1], BoundKind.INFINITY),
+            numerically_identifiable=False,
+            economically_identifiable=econ,
             diagnostics=diag,
+            **band,  # type: ignore[arg-type]
         )
 
     log_b_target = math.log(otm_target) - prob.log_scale
     diag["log_b_target"] = log_b_target
     out = _solve(prob, log_b_target, method, sigma_max, max_iter)
     if isinstance(out, str):
-        return fail(IVStatus.BRACKET_EXHAUSTED, out, interval=interval, diagnostics=diag)
+        return fail(
+            IVStatus.BRACKET_EXHAUSTED,
+            out,
+            diagnostics=diag,
+            converged=False,
+            economically_identifiable=econ,
+            **band,
+        )
     sol, f_lo, f_hi = out
     u = sol.root
     s = math.exp(u)
@@ -427,10 +484,13 @@ def implied_vol(
     rho_price = abs_prec / otm_target
     rho_total = rho_price + rho_eval + rho_x
     rel_unc_first = rho_total / elasticity + _tol(u)
-    lo_sig, hi_sig = _precision_interval(
+    (lo_sig, lo_kind), (hi_sig, hi_kind) = _precision_interval(
         prob, log_b_target, rho_total, sigma, rel_unc_first, method, sigma_max
     )
-    rel_unc = max(sigma - lo_sig, hi_sig - sigma) / sigma if sigma > 0 else math.inf
+    if hi_kind is BoundKind.FINITE and lo_kind in (BoundKind.FINITE, BoundKind.ZERO):
+        rel_unc = max(sigma - lo_sig, hi_sig - sigma) / sigma if sigma > 0 else math.inf
+    else:  # an endpoint is a search limit, infinity or unresolved: uncertainty is unbounded
+        rel_unc = math.inf
     vega = math.exp(min(prob.log_scale + _log_vega_n(prob.xe, s), 700.0)) * sqrtT
     # Same assembly as bsm_price's NORMAL regime (OTM kernel + parity), in scalar form;
     # a unit test checks it against bsm_price itself.
@@ -456,29 +516,35 @@ def implied_vol(
         "bracket": (math.exp(sol.lo) / sqrtT, math.exp(sol.hi) / sqrtT),
         "sigma_rel_uncertainty": rel_unc,
         "precision_interval": (lo_sig, hi_sig),
-        "interval": interval,
+        "precision_interval_kinds": (lo_kind, hi_kind),
         "diagnostics": diag,
+        "economically_identifiable": econ,
+        **band,
     }
-
-    if not sol.converged:
-        return fail(IVStatus.NON_CONVERGENCE, sol.reason, **common)
     # The root is only resolved to the bracket tolerance in u, which moves ln b by
     # elasticity * tol(u); a residual within that plus the price precision is consistent.
     residual_allowed = rho_total + 2.0 * elasticity * _tol(u) + 8.0 * EPS
     diag["residual_allowed"] = residual_allowed
-    if abs(f_root) > residual_allowed:
+    converged = sol.converged and abs(f_root) <= residual_allowed
+    num_ident = rel_unc <= max_rel_uncertainty
+    common["converged"] = converged
+    common["numerically_identifiable"] = num_ident
+
+    if not sol.converged:
+        return fail(IVStatus.NON_CONVERGENCE, sol.reason, **common)
+    if not converged:
         return fail(
             IVStatus.NON_CONVERGENCE,
             "residual larger than the price precision allows",
             **common,
         )
-    if rel_unc > max_rel_uncertainty:
+    if not num_ident:
         return fail(
             IVStatus.NOT_IDENTIFIABLE,
             f"price precision leaves sigma uncertain by {rel_unc:.3g} (relative)",
             **common,
         )
-    if interval is not None and interval[0] == 0.0 and math.isinf(interval[1]):
+    if econ is False:
         return fail(
             IVStatus.NOT_IDENTIFIABLE,
             "the price band spans both no-arbitrage bounds (economically unidentified)",
@@ -597,21 +663,30 @@ def _solve(
     return sol, f_lo, f_hi
 
 
-def _sigma_for_log_b(prob: _Problem, log_b: float, method: IVMethod, sigma_max: float) -> float:
-    """sigma with ln b(sigma) = log_b; 0 or inf if outside the attainable range."""
+def _sigma_for_log_b(prob: _Problem, log_b: float, method: IVMethod, sigma_max: float) -> _Edge:
+    """sigma with ln b(sigma) = log_b, with the meaning of the answer.
+
+    ln b >= the supremum x_e/2 can only be reached as sigma -> inf (a mathematical bound). Not
+    reaching it by sigma_max is a search cap, reported as (sigma_max, SEARCH_CAP), never inf.
+    """
     if log_b >= 0.5 * prob.xe:
-        return math.inf
+        return math.inf, BoundKind.INFINITY
     out = _solve(prob, log_b, method, sigma_max, 200)
     if isinstance(out, str):
-        return math.inf if "sigma_max" in out else 0.0
-    return math.exp(out[0].root) / prob.sqrtT
+        if "sigma_max" in out:
+            return sigma_max, BoundKind.SEARCH_CAP
+        return 0.0, BoundKind.SEARCH_FLOOR
+    sol = out[0]
+    if not sol.converged:
+        return math.exp(sol.root) / prob.sqrtT, BoundKind.UNRESOLVED
+    return math.exp(sol.root) / prob.sqrtT, BoundKind.FINITE
 
 
-def _sigma_for_otm(prob: _Problem, otm_price: float, method: IVMethod, sigma_max: float) -> float:
+def _sigma_for_otm(prob: _Problem, otm_price: float, method: IVMethod, sigma_max: float) -> _Edge:
     if otm_price <= 0.0:
-        return 0.0
+        return 0.0, BoundKind.ZERO
     if otm_price >= prob.upper_otm:
-        return math.inf
+        return math.inf, BoundKind.INFINITY
     return _sigma_for_log_b(prob, math.log(otm_price) - prob.log_scale, method, sigma_max)
 
 
@@ -623,12 +698,15 @@ def _precision_interval(
     rel_first_order: float,
     method: IVMethod,
     sigma_max: float,
-) -> tuple[float, float]:
+) -> tuple[_Edge, _Edge]:
     """sigma range whose prices are within the relative precision rho of the target."""
     if rel_first_order < 1e-3:
-        return sigma * (1.0 - rel_first_order), sigma * (1.0 + rel_first_order)
-    lo = (
-        0.0
+        return (
+            (sigma * (1.0 - rel_first_order), BoundKind.FINITE),
+            (sigma * (1.0 + rel_first_order), BoundKind.FINITE),
+        )
+    lo: _Edge = (
+        (0.0, BoundKind.ZERO)
         if rho >= 1.0
         else _sigma_for_log_b(prob, log_b_target + math.log1p(-rho), method, sigma_max)
     )
@@ -648,8 +726,8 @@ def _band_edge(
     sigma_max: float,
     *,
     lower: bool,
-) -> float:
-    """Inversion of one side of a price band, mapping bound violations to 0 / inf."""
+) -> _Edge:
+    """Inversion of one side of a price band, keeping the meaning of every endpoint."""
     res = implied_vol(
         p,
         S,
@@ -662,13 +740,78 @@ def _band_edge(
         sigma_max=sigma_max,
         max_rel_uncertainty=math.inf,
     )
-    if res.status in (IVStatus.SUCCESS, IVStatus.NOT_IDENTIFIABLE):
-        return res.root
+    if res.status is IVStatus.SUCCESS or (
+        res.status is IVStatus.NOT_IDENTIFIABLE and math.isfinite(res.root)
+    ):
+        return res.root, BoundKind.FINITE
     if res.status is IVStatus.BOUNDARY_SOLUTION:
-        return res.iv
+        return (0.0, BoundKind.ZERO) if res.iv == 0.0 else (math.inf, BoundKind.INFINITY)
     if res.status is IVStatus.PRICE_OUT_OF_BOUNDS:
-        return 0.0 if "below" in res.reason else math.inf
+        return (0.0, BoundKind.ZERO) if "below" in res.reason else (math.inf, BoundKind.INFINITY)
     if res.status is IVStatus.BRACKET_EXHAUSTED:
-        return math.inf
-    # Non-convergence on a band edge: widen conservatively.
-    return 0.0 if lower else math.inf
+        if "sigma_max" in res.reason:
+            return sigma_max, BoundKind.SEARCH_CAP
+        return 0.0, BoundKind.SEARCH_FLOOR
+    return (0.0 if lower else sigma_max), BoundKind.UNRESOLVED
+
+
+def _deterministic(
+    price: float,
+    S: float,
+    K: float,
+    T: float,
+    r: float,
+    is_call: bool,
+    method: IVMethod,
+    price_rel_precision: float,
+    price_lower: float | None,
+    price_upper: float | None,
+) -> IVResult:
+    """T = 0 or S = 0: the price is fixed independently of sigma (audit finding 2).
+
+    The quote is first checked against that unique price. Only a consistent quote is
+    NOT_IDENTIFIABLE (every sigma >= 0 reproduces it); an inconsistent one is
+    PRICE_OUT_OF_BOUNDS, because no sigma can produce it.
+    """
+    if T == 0.0:
+        det = max(S - K, 0.0) if is_call else max(K - S, 0.0)
+        scale = S + K
+        why = "T = 0: the value is the intrinsic value"
+    else:  # S == 0, T > 0: GBM is absorbed at 0
+        kq = K * math.exp(-r * T)
+        det = 0.0 if is_call else kq
+        scale = kq
+        why = "S = 0: the value is 0 for a call and K e^{-rT} for a put"
+    tol = price_rel_precision * abs(price) + 2.0 * EPS * scale + 2.0 * _SUBNORMAL
+    band_lo = price if price_lower is None else price_lower
+    band_hi = price if price_upper is None else price_upper
+    has_band = price_lower is not None or price_upper is not None
+    band_ok = band_lo - tol <= det <= band_hi + tol
+    diag = {"deterministic_price": det, "abs_price_precision": tol}
+    if abs(price - det) > tol:
+        side = "below" if price < det else "above"
+        return IVResult(
+            iv=math.nan,
+            status=IVStatus.PRICE_OUT_OF_BOUNDS,
+            reason=f"{why} ({det!r}); the price is {side} it, so no sigma reproduces it",
+            method=method,
+            deterministic_price=det,
+            economically_identifiable=None,
+            interval=(math.nan, math.nan) if has_band and not band_ok else None,
+            diagnostics=diag,
+        )
+    every = ((0.0, math.inf), (BoundKind.ZERO, BoundKind.INFINITY))
+    return IVResult(
+        iv=math.nan,
+        status=IVStatus.NOT_IDENTIFIABLE,
+        reason=f"{why} ({det!r}); the price matches it and every sigma >= 0 reproduces it",
+        method=method,
+        deterministic_price=det,
+        precision_interval=every[0],
+        precision_interval_kinds=every[1],
+        interval=every[0] if has_band else None,
+        interval_kinds=every[1] if has_band else None,
+        numerically_identifiable=False,
+        economically_identifiable=False if has_band else None,
+        diagnostics=diag,
+    )

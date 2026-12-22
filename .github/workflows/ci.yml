@@ -1,4 +1,9 @@
-# CI smoke checks (Task 0.6). Runs on every push and pull request.
+# CI checks. Runs on every push and pull request.
+#
+# Interpreter selection: `.python-version` pins 3.12 for local work, and every `uv run`
+# re-resolves the interpreter. Without UV_PYTHON a plain `uv run` silently rebuilt the 3.13
+# environment with 3.12 (audit finding 1, run 50868648789). UV_PYTHON at job level applies the
+# matrix version to *every* uv command, and the first step asserts it before anything else runs.
 name: ci
 on:
   push:
@@ -12,22 +17,29 @@ jobs:
       fail-fast: false
       matrix:
         python: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      EXPECTED_PY: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.11.32"
       - name: Install locked environment
-        run: uv sync --locked --all-groups --python ${{ matrix.python }}
+        run: uv sync --locked --all-groups
+      - name: Assert interpreter version
+        run: uv run --no-sync python scripts/assert_python.py "$EXPECTED_PY"
       - name: Lint
-        run: uv run ruff check . && uv run ruff format --check .
+        run: uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
       - name: Type check
-        run: uv run mypy
+        run: uv run --no-sync mypy
       - name: Default suite (unit, property, integration)
-        run: uv run pytest
+        run: uv run --no-sync pytest
       - name: Reference checks (QuantLib)
-        run: uv run pytest -m reference
+        run: uv run --no-sync pytest -m reference
       - name: Benchmark register evaluation
-        run: uv run pytest -m benchmark
+        run: uv run --no-sync pytest -m benchmark
+      - name: Re-assert interpreter after all steps
+        run: uv run --no-sync python scripts/assert_python.py "$EXPECTED_PY"
       - name: Environment record
-        run: uv run python -c "import sys, numpy, scipy, QuantLib; print(sys.version); print(numpy.__version__, scipy.__version__, QuantLib.__version__)"
+        run: uv run --no-sync python -c "import sys, numpy, scipy, QuantLib; print(sys.version); print(numpy.__version__, scipy.__version__, QuantLib.__version__)"
