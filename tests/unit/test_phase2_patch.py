@@ -357,3 +357,37 @@ def test_explicit_uniform_reproduces_pre_patch_default() -> None:
     assert same(call.value, 12.335540884911905)
     assert call.greeks is not None
     assert same(call.greeks.theta, -7.250778176537409)
+
+
+# ---------------------------------------------------------------- review 2, finding 4
+def test_negative_yield_american_call_upper_bound() -> None:
+    """Reviewer reproduction: S = 100, K = 1, T = 1, r = 0, q = -0.1, American call. Before the
+    fix the screening bounds were [109.517, 100] (upper below lower and below the European
+    price). The upper bound is now S max(1, e^{-qT})."""
+    sb = screening_bounds("call", "american", 100.0, 1.0, 1.0, 0.0, -0.1)
+    eu = european_model_a(100.0, 1.0, 1.0, 0.0, -0.1, 0.2, [], True)
+    assert sb.lower <= sb.upper
+    assert sb.lower - 1e-9 <= eu <= sb.upper + 1e-9
+    assert sb.upper == pytest.approx(100.0 * math.exp(0.1))
+    am = FDEngine(FDConfig(space_steps=800, time_steps=800)).price(
+        VanillaContract.of("call", "american", 1.0, 1.0), MarketState(100.0, 0.0, -0.1, 0.2)
+    )
+    assert sb.lower - 1e-6 <= am.value <= sb.upper + 1e-6
+
+
+@pytest.mark.parametrize("q", [0.0, 0.02, 0.08])
+def test_nonnegative_yield_call_upper_bound_unchanged(q: float) -> None:
+    assert screening_bounds("call", "american", 100.0, 90.0, 2.0, 0.03, q).upper == 100.0
+
+
+@pytest.mark.parametrize(("r", "q"), [(0.0, -0.1), (-0.02, -0.05), (0.03, -0.02), (-0.03, 0.01)])
+def test_negative_carry_bounds_bracket_prices(r: float, q: float) -> None:
+    for right in ("call", "put"):
+        for S, K in ((100.0, 1.0), (100.0, 100.0), (60.0, 100.0), (150.0, 100.0)):
+            sb = screening_bounds(right, "american", S, K, 1.5, r, q)
+            res = FDEngine(FDConfig(space_steps=600, time_steps=600)).price(
+                VanillaContract.of(right, "american", K, 1.5), MarketState(S, r, q, 0.3)
+            )
+            assert res.status is PricingStatus.OK
+            tol = 2e-3 * max(1.0, res.value)
+            assert sb.lower - tol <= res.value <= sb.upper + tol, (right, S, K, r, q)
