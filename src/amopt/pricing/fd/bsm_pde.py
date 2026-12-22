@@ -41,7 +41,7 @@ from typing import Final
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.linalg import lapack
 
 from amopt.pricing.bsm import Regime, bsm_price
@@ -118,6 +118,9 @@ class FDConfig:
     rho_bump_abs: float = 1e-5
     theta_bump_rel: float = 1e-4
     tie_rel_tol: float = 64 * EPS
+    #: Interpolation of V(S - D, t_d+) in x = ln S at a dividend jump (ADR-0014 item 6):
+    #: "cubic" (not-a-knot spline), "pchip" (shape-preserving piecewise cubic), "linear".
+    dividend_interpolation: str = "cubic"
 
     def __post_init__(self) -> None:
         for name in ("space_steps", "time_steps"):
@@ -126,6 +129,8 @@ class FDConfig:
                 raise ValueError(f"{name} must be an int >= 2")
         if self.rannacher_half_steps not in (0, 2, 4):
             raise ValueError("rannacher_half_steps must be 0, 2 or 4")
+        if self.dividend_interpolation not in ("cubic", "pchip", "linear"):
+            raise ValueError("dividend_interpolation must be 'cubic', 'pchip' or 'linear'")
         if self.time_steps > MAX_TIME_STEPS:
             raise ValueError(f"time_steps above {MAX_TIME_STEPS}")
         if not (self.domain_sd > 0 and (self.log_step is None or self.log_step > 0)):
@@ -411,11 +416,11 @@ def _zero_stock_value(K: float, tau: float, r: float, is_call: bool, american: b
 def _apply_dividend(
     V: FloatArray, x: FloatArray, s: FloatArray, amount: float, tau_d: float, K: float,
     r: float, q: float, sigma: float, is_call: bool, american: bool,
-    later: tuple[tuple[float, float], ...],
+    later: tuple[tuple[float, float], ...], method: str = "cubic",
 ) -> FloatArray:  # fmt: skip
     """Jump condition V(S, t_d-) = V(S - D, t_d+), then the obstacle for American (ADR-0014
-    item 4). Linear interpolation in x = ln S; below the grid, the boundary formula; S <= D,
-    the zero-stock value."""
+    item 4). Interpolation in x = ln S by ``method``; below the grid, the boundary formula;
+    S <= D, the zero-stock value."""
     post = s - amount
     out = np.empty_like(V)
     pos = post > 0.0
@@ -425,7 +430,13 @@ def _apply_dividend(
     # interpolation (QuantLib's choice) keeps prices second order but injects O(1)-relative
     # noise into L_h V right after the jump, so theta within a few steps of an ex-date was
     # erratic (Phase 1D audit-patch study, docs/phase1d/02-audit-patch.md section 1).
-    out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(np.log(post[inside]))
+    xq = np.log(post[inside])
+    if method == "cubic":
+        out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(xq)
+    elif method == "pchip":
+        out[inside] = PchipInterpolator(x, V)(xq)
+    else:
+        out[inside] = np.interp(xq, x, V)
     if below.any():
         sb = post[below]
         pv = float(_pv_remaining(np.array([tau_d]), later, r, q)[0]) if later else 0.0
@@ -631,7 +642,8 @@ def solve(
             tau_d, amount = dividends[jumps[m]]
             tau = tau_d
             later = tuple(d for d in dividends if d[0] < tau_d)
-            V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later)
+            V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later,
+                                cfg.dividend_interpolation)  # fmt: skip
             bound = NEG_TOL_REL * max(math.exp(grid.x0), K)
             stats.jump_min_value = min(stats.jump_min_value, float(np.min(V)))
             stats.jump_negative_nodes_rounding += int(np.sum((V < 0.0) & (-bound <= V)))

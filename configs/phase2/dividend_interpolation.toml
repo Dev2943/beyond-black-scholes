@@ -1,0 +1,45 @@
+# Phase 2: dividend-jump interpolation comparison. PREDEFINED before the study was run;
+# the study script records this file's SHA-256 with its outputs.
+version = 1
+methods = ["cubic", "pchip", "linear"]
+grids = [500, 1000, 2000]          # N = M (space_steps = time_steps)
+K = 100.0
+T = 1.0
+r = 0.05
+q = 0.0
+
+[european]
+rights = ["call", "put"]
+spots = [80.0, 100.0, 120.0]
+vols = [0.15, 0.40]
+# (ex-date, amount): mid-life small/large, near expiry, near valuation
+dividends = [[0.5, 3.0], [0.5, 20.0], [0.95, 10.0], [0.004, 3.0]]
+# references: independent model-A quadrature (tests/unit/_model_a.py); Greeks by central
+# differences of the quadrature price (delta, gamma: h = 1e-3 S; theta: calendar, h = 1e-5)
+
+[american]
+rights = ["call", "put"]
+spots = [80.0, 100.0, 120.0]
+vols = [0.25]
+dividends = [[0.5, 3.0], [0.5, 20.0], [0.95, 10.0], [0.004, 3.0]]
+# no independent closed reference: accuracy is assessed by self-convergence and the
+# cross-method spread at N = 2000; shape metrics as for European
+
+[shape]
+# rounding bound for values (as in the engine): 1024 eps max(S, K)
+bound_rel = 2.2737367544323206e-13   # 1024 * 2.220446049250313e-16
+# post-jump data checks on the grid interior, each counted when violated by more than the bound:
+#   positivity  V_post >= -bound
+#   monotonicity call: V[j+1] - V[j] >= -bound; put: V[j+1] - V[j] <= +bound
+#   convexity   V[j] <= chord(V[j-1], V[j+1]) + bound   (non-uniform S spacing)
+
+[selection]
+# Decision rule fixed in advance:
+# 1. Hard: zero material positivity violations in every case (prices are expectations of
+#    non-negative payoffs; a negative interpolated value is a defect, not a rounding artefact).
+# 2. Hard: zero material monotonicity violations.
+# 3. Among methods passing 1-2: smallest worst-case European theta error at N = 2000, subject to
+#    worst-case European price error at N = 2000 within 2x of the best method.
+# 4. Convexity violations and gamma error are reported and break ties.
+# If no method passes 1-2, report that and choose by 3 among all, documenting the violation.
+price_ratio_to_best_max = 2.0
