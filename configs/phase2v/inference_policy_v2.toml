@@ -1,0 +1,28 @@
+# Phase 2V-D, v2 (POST HOC, labelled): v1 (inference_study.toml, run at commit c90c8ac + script)
+# FAILED its predefined size acceptance at h = 5 (DM-HAC 0.091, block bootstrap 0.100) because
+# the handover's minimums (Bartlett lag >= h - 1, block >= h) under-state the long-run variance of
+# an MA(h - 1) differential. v1 outputs are kept (docs/phase2v/data/inference_study_v1.*).
+# This config is written and committed BEFORE the v2 run. It compares candidate policies on a
+# NEW seed, selects by a rule fixed here, and the selected policy is then CONFIRMED on a third,
+# fresh seed with v1's full design and acceptance (inference_confirm_v3.toml, also fixed now).
+version = 2
+seed = 1001
+dates = 500
+horizons = [1, 5, 20]
+chain_size = [20, 200]
+sigma_common = 1.0
+sigma_idio = 3.0
+size_reps = 2000
+bootstrap_size_reps = 400
+bootstrap_reps = 399
+alpha = 0.05
+# DM candidates: (name, kernel, lag rule)
+#   bartlett_v1   : Bartlett, max(h - 1, floor(4 (T/100)^(2/9)))
+#   bartlett_2h   : Bartlett, max(v1, 2h)
+#   bartlett_3h   : Bartlett, max(v1, 3h)
+#   rectangular   : truncated kernel, lag h - 1 (v1 lag for h = 1); Bartlett if not positive
+dm_candidates = ["bartlett_v1", "bartlett_2h", "bartlett_3h", "rectangular"]
+# block candidates: max(k h, 5) for k in 1, 2, 3
+block_multiples = [1, 2, 3]
+# Selection rule (fixed now): minimise max over h in {1, 5} of |size - 0.05|; ties -> the smaller
+# lag / block. h = 20 is reported (T = 500 has 25 non-overlapping 20-day windows).

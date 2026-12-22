@@ -76,16 +76,22 @@ def default_lag(n: int, horizon: int) -> int:
     return max(horizon - 1, int(math.floor(4.0 * (n / 100.0) ** (2.0 / 9.0))))  # noqa: RUF046
 
 
-def newey_west_lrv(d: ArrayLike, lag: int) -> float:
-    """Bartlett-kernel long-run variance of a series (demeaned); non-negative by construction."""
+def newey_west_lrv(d: ArrayLike, lag: int, kernel: str = "bartlett") -> float:
+    """Long-run variance of a series (demeaned). ``kernel``: "bartlett" (Newey-West weights
+    1 - k/(L+1); non-negative by construction) or "rectangular" (truncated, weights 1: exact for
+    an MA(L) series, as in Diebold & Mariano's original lag h - 1 proposal, but it can be
+    negative in a sample; callers handle that)."""
     x = np.asarray(d, dtype=np.float64)
     x = x - x.mean()
     n = x.size
     if lag < 0 or lag >= n:
         raise ValueError("need 0 <= lag < n")
+    if kernel not in ("bartlett", "rectangular"):
+        raise ValueError("kernel must be 'bartlett' or 'rectangular'")
     v = float(x @ x) / n
     for k in range(1, lag + 1):
-        v += 2.0 * (1.0 - k / (lag + 1.0)) * float(x[k:] @ x[:-k]) / n
+        w = 1.0 if kernel == "rectangular" else 1.0 - k / (lag + 1.0)
+        v += 2.0 * w * float(x[k:] @ x[:-k]) / n
     return v
 
 
@@ -97,6 +103,8 @@ class DMResult:
     lag: int
     n: int
     lrv: float
+    kernel: str = "bartlett"
+    fallback: bool = False  # rectangular LRV was not positive; Bartlett used instead
 
 
 def dm_test(
@@ -105,6 +113,7 @@ def dm_test(
     lag: int | None = None,
     hln: bool = True,
     alternative: str = "two-sided",
+    kernel: str = "bartlett",
 ) -> DMResult:
     """Diebold-Mariano test of E[d] = 0 for a date-level loss differential d (candidate minus
     benchmark; negative mean = candidate better). ``alternative``: "two-sided", "less"
@@ -116,9 +125,12 @@ def dm_test(
     L = default_lag(n, horizon) if lag is None else lag
     if horizon - 1 > L:
         raise ValueError("lag below h - 1 under-states the variance of overlapping targets")
-    lrv = newey_west_lrv(x, L)
+    lrv = newey_west_lrv(x, L, kernel)
+    fallback = False
+    if kernel == "rectangular" and lrv <= 0.0:
+        lrv, fallback = newey_west_lrv(x, L, "bartlett"), True
     if lrv <= 0.0:
-        return DMResult(float(x.mean()), math.nan, math.nan, L, n, lrv)
+        return DMResult(float(x.mean()), math.nan, math.nan, L, n, lrv, kernel, fallback)
     stat = float(x.mean()) / math.sqrt(lrv / n)
     if hln:  # Harvey, Leybourne & Newbold (1997), with t_{n-1}
         stat *= math.sqrt((n + 1 - 2 * horizon + horizon * (horizon - 1) / n) / n)
@@ -134,7 +146,7 @@ def dm_test(
         p = 1.0 - cdf(stat)
     else:
         raise ValueError("alternative must be two-sided, less or greater")
-    return DMResult(float(x.mean()), stat, p, L, n, lrv)
+    return DMResult(float(x.mean()), stat, p, L, n, lrv, kernel, fallback)
 
 
 def moving_blocks(n: int, block: int, rng: np.random.Generator) -> NDArray[np.int64]:
