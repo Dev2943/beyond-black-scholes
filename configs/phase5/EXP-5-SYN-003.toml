@@ -1,0 +1,77 @@
+# Phase 5E: held-out strikes and expiries, sparse and illiquid quotes (SYNTHETIC).
+experiment_id = "EXP-5-SYN-003"
+title = "Held-out pricing of fitted surfaces: strikes, expiries, sparse and illiquid quotes"
+evaluation_track = "held_out_pricing"
+price_provenance = "synthetic"
+exercise_styles = ["european", "american"]
+success_criteria = [
+  "H1: penalised SVI held-out-strike IV RMSE against the noiseless truth is below the quadratic benchmark at noise 1 on both truths",
+]
+failure_criteria = [
+  "H1 fails on either truth; results are reported either way",
+]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "Penalised SVI interpolates held-out strikes more accurately than the quadratic benchmark."
+metric = "M1"
+benchmark = "B2"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "secondary"
+statement = "Lemma 5.1 interpolation between fitted slices prices a held-out expiry within twice the in-sample error (exploratory)."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "the noiseless generating smile"
+
+[[benchmarks]]
+id = "B2"
+description = "quadratic in forward log-moneyness per slice"
+
+[[metrics]]
+id = "M1"
+loss = "squared_error"
+normalisation = "vol"
+aggregation = "rmse_vs_truth"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "odd-indexed strikes and the T = 0.5 expiry, never used in fitting"
+
+[data]
+dataset = "synthetic-5e-heldout"
+fingerprint = "computed by scripts/phase5/studies.py and written to docs/phase5/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261222

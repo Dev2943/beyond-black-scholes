@@ -22,6 +22,8 @@ __all__ = ["DatasetLicence", "LicenceError", "Purpose", "load_registry", "requir
 
 class Purpose(StrEnum):
     RESEARCH = "research"  # private analysis
+    #: downloading licensed rows to approved local storage (git-ignored), e.g. a WRDS pull
+    ACQUIRE_LOCAL = "acquire_local"
     PUBLISH_AGGREGATES = "publish_aggregates"  # charts/statistics in public write-ups
     REDISTRIBUTE = "redistribute"  # sharing raw or row-level data
     COMMIT_TO_GIT = "commit_to_git"  # storing the data in the repository

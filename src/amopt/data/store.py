@@ -57,6 +57,7 @@ PARTITIONS: dict[str, tuple[str, ...]] = {
     "dividends": ("underlying",),
     "corporate_actions": ("underlying",),
     "rates": ("curve_date",),
+    "vendor_analytics": ("kind", "underlying"),
 }
 KEYS: dict[str, tuple[str, ...]] = {
     "option_quotes": ("snapshot_id", "contract_id", "revised_ts"),
@@ -65,6 +66,7 @@ KEYS: dict[str, tuple[str, ...]] = {
     "dividends": ("dividend_id", "status", "revised_ts"),
     "corporate_actions": ("action_id",),
     "rates": ("curve_id", "tenor_years"),
+    "vendor_analytics": ("calculated_by", "kind", "underlying", "as_of", "key"),
 }
 _NOT_PAYLOAD = frozenset({"ingested_ts"})
 

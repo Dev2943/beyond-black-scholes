@@ -1,0 +1,2047 @@
+{
+ "american_rows": [
+  {
+   "K": 80.46407003160702,
+   "T": 0.1,
+   "black_iv_deam": 0.32496623661621227,
+   "black_iv_true_european": 0.3249634958384179,
+   "deam_err": 2.7407777943855294e-06,
+   "eep_model": -4.058010812713064e-06,
+   "naive_err": -9.200941512021998e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.3249625757442667,
+   "naive_forward_err": -9.200941480380642e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 80.46407003160702,
+   "T": 0.1,
+   "black_iv_deam": 0.32497078922940253,
+   "black_iv_true_european": 0.32496306187988466,
+   "deam_err": 7.727349517872018e-06,
+   "eep_model": 0.00013988346519819977,
+   "naive_err": 0.00013380743627511293,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.3250968693161598,
+   "naive_forward_err": 0.00013380743627511293,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 83.04922683456574,
+   "T": 0.1,
+   "black_iv_deam": 0.3065431182365157,
+   "black_iv_true_european": 0.30654099522201117,
+   "deam_err": 2.1230145045292304e-06,
+   "eep_model": -4.781958651278728e-06,
+   "naive_err": -7.104662729240374e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.30654028475573825,
+   "naive_forward_err": -7.104662729240374e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 83.04922683456574,
+   "T": 0.1,
+   "black_iv_deam": 0.306548255374251,
+   "black_iv_true_european": 0.306540693456527,
+   "deam_err": 7.561917723997169e-06,
+   "eep_model": 0.0002674306786053515,
+   "naive_err": 0.00016585427369214534,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.30670654773021916,
+   "naive_forward_err": 0.00016585427369214534,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 85.71743978535862,
+   "T": 0.1,
+   "black_iv_deam": 0.28440083326638993,
+   "black_iv_true_european": 0.2843993220330332,
+   "deam_err": 1.511233356732422e-06,
+   "eep_model": -5.00422415683488e-06,
+   "naive_err": -5.042218355066908e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2843988178111977,
+   "naive_forward_err": -5.042218342299343e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 85.71743978535862,
+   "T": 0.1,
+   "black_iv_deam": 0.28440651110882675,
+   "black_iv_true_european": 0.28439911643167276,
+   "deam_err": 7.394677153993445e-06,
+   "eep_model": 0.0005005309594806606,
+   "naive_err": 0.00020874980422830314,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.28460786623590106,
+   "naive_forward_err": 0.0002087498042281366,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 88.47137731929496,
+   "T": 0.1,
+   "black_iv_deam": 0.25812782917464644,
+   "black_iv_true_european": 0.2581268965025792,
+   "deam_err": 9.326720672442335e-07,
+   "eep_model": -4.42657860233453e-06,
+   "naive_err": -3.102061658100119e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2581265862964134,
+   "naive_forward_err": -3.102061658100119e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 88.47137731929496,
+   "T": 0.1,
+   "black_iv_deam": 0.25813379433861294,
+   "black_iv_true_european": 0.2581267559734323,
+   "deam_err": 7.03836518062273e-06,
+   "eep_model": 0.0009360966161704454,
+   "naive_err": 0.00026953658634948363,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2583962925597818,
+   "naive_forward_err": 0.00026953658634948363,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 91.31379360341113,
+   "T": 0.1,
+   "black_iv_deam": 0.22909482592722802,
+   "black_iv_true_european": 0.22909442614798106,
+   "deam_err": 3.9977924695677736e-07,
+   "eep_model": -2.714670252146334e-06,
+   "naive_err": -1.323953625897989e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.22909429375261847,
+   "naive_forward_err": -1.3239536228448756e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 91.31379360341113,
+   "T": 0.1,
+   "black_iv_deam": 0.2291008537063402,
+   "black_iv_true_european": 0.22909434082480115,
+   "deam_err": 6.512881539050275e-06,
+   "eep_model": 0.0018491551710348442,
+   "naive_err": 0.0003685096817531708,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.22946285050655432,
+   "naive_forward_err": 0.0003685096817531708,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 94.24753129086716,
+   "T": 0.1,
+   "black_iv_deam": 0.20219074258766664,
+   "black_iv_true_european": 0.20219082745877628,
+   "deam_err": -8.487110964017219e-08,
+   "eep_model": 7.840595594998945e-07,
+   "naive_err": 2.655348071978203e-08,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.202190854012257,
+   "naive_forward_err": 2.6553480803048757e-08,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 94.24753129086716,
+   "T": 0.1,
+   "black_iv_deam": 0.2021981155054177,
+   "black_iv_true_european": 0.2021907800344537,
+   "deam_err": 7.335470963987234e-06,
+   "eep_model": 0.004228109035260608,
+   "naive_err": 0.0005710467054386159,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.20276182673989232,
+   "naive_forward_err": 0.0005710467054386159,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 97.27552436383681,
+   "T": 0.1,
+   "black_iv_deam": 0.18287945527108213,
+   "black_iv_true_european": 0.18287989837970162,
+   "deam_err": -4.4310861949115044e-07,
+   "eep_model": 6.124176999300346e-06,
+   "naive_err": 1.4304091661143659e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.18288004142061823,
+   "naive_forward_err": 1.430409166947033e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 97.27552436383681,
+   "T": 0.1,
+   "black_iv_deam": 0.1828884369861152,
+   "black_iv_true_european": 0.1828798726952186,
+   "deam_err": 8.564290896601046e-06,
+   "eep_model": 0.01156659841052865,
+   "naive_err": 0.0010897180385602556,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.18396959073377886,
+   "naive_forward_err": 0.0010897180385602556,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 100.40080106773419,
+   "T": 0.1,
+   "black_iv_deam": 0.17156008729277616,
+   "black_iv_true_european": 0.17156057355510454,
+   "deam_err": -4.86262328375231e-07,
+   "eep_model": 8.368267541136731e-06,
+   "naive_err": 1.6553004802966065e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.17156073908515257,
+   "naive_forward_err": 1.6553004811292737e-07,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 100.40080106773419,
+   "T": 0.1,
+   "black_iv_deam": 0.1715724809001939,
+   "black_iv_true_european": 0.17156055669696088,
+   "deam_err": 1.1924203233010244e-05,
+   "eep_model": 0.03336434789793552,
+   "naive_err": 0.0026575892338830676,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.17421814593084395,
+   "naive_forward_err": 0.002657589233882901,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 103.62648693971164,
+   "T": 0.1,
+   "black_iv_deam": 0.16541172921590583,
+   "black_iv_true_european": 0.1654119035716562,
+   "deam_err": -1.7435575036528483e-07,
+   "eep_model": 2.4817440360536125e-06,
+   "naive_err": 5.8180521206319114e-08,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.1654119617521774,
+   "naive_forward_err": 5.8180521123052387e-08,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 103.62648693971164,
+   "T": 0.1,
+   "black_iv_deam": 0.16544327547853258,
+   "black_iv_true_european": 0.1654118783877322,
+   "deam_err": 3.1397090800383554e-05,
+   "eep_model": 0.08834874031962592,
+   "naive_err": 0.008237908806699251,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.17364978719443144,
+   "naive_forward_err": 0.008237908806699001,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 106.95580793445721,
+   "T": 0.1,
+   "black_iv_deam": 0.16225562380892203,
+   "black_iv_true_european": 0.16225512553469668,
+   "deam_err": 4.982742253523131e-07,
+   "eep_model": -4.042506098755894e-06,
+   "naive_err": -1.6552090811861042e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16225496001378856,
+   "naive_forward_err": -1.6552090806309927e-07,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 106.95580793445721,
+   "T": 0.1,
+   "black_iv_deam": 0.16236121435293424,
+   "black_iv_true_european": 0.16225508045423817,
+   "deam_err": 0.00010613389869607026,
+   "eep_model": 0.20395241654475704,
+   "naive_err": 0.029806434912640206,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.19206151536687838,
+   "naive_forward_err": 0.02980643491264004,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 110.39209365041837,
+   "T": 0.1,
+   "black_iv_deam": 0.16125149635284972,
+   "black_iv_true_european": 0.16125018067484748,
+   "deam_err": 1.3156780022394177e-06,
+   "eep_model": -4.110160492815096e-06,
+   "naive_err": -4.400496513845553e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.1612497406251961,
+   "naive_forward_err": -4.400496513845553e-07,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 110.39209365041837,
+   "T": 0.1,
+   "black_iv_deam": null,
+   "black_iv_true_european": 0.1612500570315854,
+   "deam_err": null,
+   "eep_model": null,
+   "naive_err": 0.08495576692421167,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.24620582395579707,
+   "naive_forward_err": 0.08495576692421167,
+   "otm": false,
+   "right": "put",
+   "status": "NOT_IDENTIFIABLE"
+  },
+  {
+   "K": 113.93878065967772,
+   "T": 0.1,
+   "black_iv_deam": 0.16300016186437494,
+   "black_iv_true_european": 0.16299819876107988,
+   "deam_err": 1.963103295060664e-06,
+   "eep_model": -1.737746719859476e-06,
+   "naive_err": -6.632286831398382e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16299753553239674,
+   "naive_forward_err": -6.632286831398382e-07,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 113.93878065967772,
+   "T": 0.1,
+   "black_iv_deam": null,
+   "black_iv_true_european": 0.16299771647432837,
+   "deam_err": null,
+   "eep_model": null,
+   "naive_err": 0.14177800242181188,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.30477571889614025,
+   "naive_forward_err": 0.14177800242181143,
+   "otm": false,
+   "right": "put",
+   "status": "NOT_IDENTIFIABLE"
+  },
+  {
+   "K": 117.59941594481165,
+   "T": 0.1,
+   "black_iv_deam": 0.16965182691988048,
+   "black_iv_true_european": 0.16964958377845904,
+   "deam_err": 2.2431414214429957e-06,
+   "eep_model": -5.278258847288275e-07,
+   "naive_err": -7.548965631765103e-07,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16964882888189586,
+   "naive_forward_err": -7.548965631765103e-07,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 117.59941594481165,
+   "T": 0.1,
+   "black_iv_deam": null,
+   "black_iv_true_european": 0.16964757501498065,
+   "deam_err": null,
+   "eep_model": null,
+   "naive_err": 0.19170230399859042,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.3613498790135711,
+   "naive_forward_err": 0.19170230399859042,
+   "otm": false,
+   "right": "put",
+   "status": "NOT_IDENTIFIABLE"
+  },
+  {
+   "K": 71.17703227626096,
+   "T": 0.25,
+   "black_iv_deam": 0.286775296827403,
+   "black_iv_true_european": 0.28708799250267003,
+   "deam_err": -0.00031269567526703845,
+   "eep_model": 1.3213256529186097,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.2791821906378481,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 71.17703227626096,
+   "T": 0.25,
+   "black_iv_deam": 0.28709325461756124,
+   "black_iv_true_european": 0.2870852627454127,
+   "deam_err": 7.991872148560564e-06,
+   "eep_model": 0.0002218425790465814,
+   "naive_err": 0.011140468280691374,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.29822573102610406,
+   "naive_forward_err": 0.0002114207339645735,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 74.82635675785652,
+   "T": 0.25,
+   "black_iv_deam": 0.2751550553187901,
+   "black_iv_true_european": 0.2753887704657027,
+   "deam_err": -0.0002337151469126164,
+   "eep_model": 1.290545300603977,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.22758762033940166,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 74.82635675785652,
+   "T": 0.25,
+   "black_iv_deam": 0.2753956567530006,
+   "black_iv_true_european": 0.2753869590895406,
+   "deam_err": 8.697663460011107e-06,
+   "eep_model": 0.0005285728294381897,
+   "naive_err": 0.012245813864893929,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2876327729544345,
+   "naive_forward_err": 0.00027294105693248527,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 78.66278610665533,
+   "T": 0.25,
+   "black_iv_deam": 0.26196624282223596,
+   "black_iv_true_european": 0.2621328430080398,
+   "deam_err": -0.0001666001858038335,
+   "eep_model": 1.2421325440441606,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.1784819238061915,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 78.66278610665533,
+   "T": 0.25,
+   "black_iv_deam": 0.26214085811363413,
+   "black_iv_true_european": 0.2621309927106714,
+   "deam_err": 9.86540296271654e-06,
+   "eep_model": 0.0012293457323470092,
+   "naive_err": 0.013640810682234494,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2757718033929059,
+   "naive_forward_err": 0.0003609585288497641,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 82.69591339433622,
+   "T": 0.25,
+   "black_iv_deam": 0.24614523680890651,
+   "black_iv_true_european": 0.2462665060288204,
+   "deam_err": -0.00012126921991387207,
+   "eep_model": 1.168378629048096,
+   "naive_err": -0.11813500044543737,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.12813150558338302,
+   "naive_forward_err": 0.13368742646525333,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 82.69591339433622,
+   "T": 0.25,
+   "black_iv_deam": 0.2462759810520901,
+   "black_iv_true_european": 0.2462649322139199,
+   "deam_err": 1.1048838170185649e-05,
+   "eep_model": 0.002778883873535809,
+   "naive_err": 0.015445531297425125,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.261710463511345,
+   "naive_forward_err": 0.0004904742009649021,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 86.93582353988057,
+   "T": 0.25,
+   "black_iv_deam": 0.22750257745600852,
+   "black_iv_true_european": 0.22761803676114964,
+   "deam_err": -0.00011545930514111902,
+   "eep_model": 1.0582124447258767,
+   "naive_err": -0.04596172221321321,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.18165631454793643,
+   "naive_forward_err": 0.09440378685954184,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 86.93582353988057,
+   "T": 0.25,
+   "black_iv_deam": 0.22763078785195112,
+   "black_iv_true_european": 0.2276174696341385,
+   "deam_err": 1.3318217812613442e-05,
+   "eep_model": 0.00619854747170967,
+   "naive_err": 0.017942494656729757,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.24555996429086827,
+   "naive_forward_err": 0.0006949834803228194,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 91.3931185271228,
+   "T": 0.25,
+   "black_iv_deam": 0.2082134376749394,
+   "black_iv_true_european": 0.20830135986556383,
+   "deam_err": -8.792219062442319e-05,
+   "eep_model": 0.8900873667596674,
+   "naive_err": -0.030838512345492286,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.17746284752007155,
+   "naive_forward_err": 0.06112902028039527,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 91.3931185271228,
+   "T": 0.25,
+   "black_iv_deam": 0.20831766370308935,
+   "black_iv_true_european": 0.2083020812845303,
+   "deam_err": 1.5582418559062505e-05,
+   "eep_model": 0.014128191446285632,
+   "naive_err": 0.02184863020938735,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.23015071149391764,
+   "naive_forward_err": 0.0010619463877824253,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 96.0789439152323,
+   "T": 0.25,
+   "black_iv_deam": 0.19190350799352682,
+   "black_iv_true_european": 0.19197347232233883,
+   "deam_err": -6.996432881201109e-05,
+   "eep_model": 0.6450328804790031,
+   "naive_err": -0.022816000399879716,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.1691574719224591,
+   "naive_forward_err": 0.03531439182564339,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 96.0789439152323,
+   "T": 0.25,
+   "black_iv_deam": 0.1919918106058833,
+   "black_iv_true_european": 0.19197408980515465,
+   "deam_err": 1.77208007286489e-05,
+   "eep_model": 0.03253497352641688,
+   "naive_err": 0.028780620027555354,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.22075470983271,
+   "naive_forward_err": 0.0018194864868513738,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 101.00501670841679,
+   "T": 0.25,
+   "black_iv_deam": 0.1805255828760954,
+   "black_iv_true_european": 0.18053327434421612,
+   "deam_err": -7.691468120712974e-06,
+   "eep_model": 0.36125004599754584,
+   "naive_err": -0.018093031970971007,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16244024237324511,
+   "naive_forward_err": 0.018489542229504302,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 101.00501670841679,
+   "T": 0.25,
+   "black_iv_deam": 0.18057348962018913,
+   "black_iv_true_european": 0.18053303157783135,
+   "deam_err": 4.045804235777717e-05,
+   "eep_model": 0.06876433384317782,
+   "naive_err": 0.04196068024703034,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2224937118248617,
+   "naive_forward_err": 0.0035646761203385613,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 106.18365465453596,
+   "T": 0.25,
+   "black_iv_deam": 0.17322256421563834,
+   "black_iv_true_european": 0.17327948014398786,
+   "deam_err": -5.6915928349526856e-05,
+   "eep_model": 0.14266962521903692,
+   "naive_err": -0.015079754346755042,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15819972579723282,
+   "naive_forward_err": 0.009134380861100522,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 106.18365465453596,
+   "T": 0.25,
+   "black_iv_deam": 0.17330926175187547,
+   "black_iv_true_european": 0.17328026650309103,
+   "deam_err": 2.8995248784441374e-05,
+   "eep_model": 0.12288525689907193,
+   "naive_err": 0.06694099728215408,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2402212637852451,
+   "naive_forward_err": 0.007958392417727389,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 111.6278070458871,
+   "T": 0.25,
+   "black_iv_deam": 0.16885879943891838,
+   "black_iv_true_european": 0.16890224495362155,
+   "deam_err": -4.344551470317204e-05,
+   "eep_model": 0.03696363251120105,
+   "naive_err": -0.012882223497768713,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15602002145585284,
+   "naive_forward_err": 0.004345922190698931,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 111.6278070458871,
+   "T": 0.25,
+   "black_iv_deam": 0.1689350141082783,
+   "black_iv_true_european": 0.1689029792334292,
+   "deam_err": 3.203487484909617e-05,
+   "eep_model": 0.17780487855409,
+   "naive_err": 0.1091001880526328,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.278003167286062,
+   "naive_forward_err": 0.019623546478468507,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 117.351087099181,
+   "T": 0.25,
+   "black_iv_deam": 0.16646366765113665,
+   "black_iv_true_european": 0.1665031352833795,
+   "deam_err": -3.9467632242856654e-05,
+   "eep_model": 0.006163286849280289,
+   "naive_err": -0.01112569640918512,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.1553774388741944,
+   "naive_forward_err": 0.001974512611872037,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 117.351087099181,
+   "T": 0.25,
+   "black_iv_deam": 0.16654203603739784,
+   "black_iv_true_european": 0.16650271647390263,
+   "deam_err": 3.9319563495204823e-05,
+   "eep_model": 0.21730833956023687,
+   "naive_err": 0.16573871231806625,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.3322414287919689,
+   "naive_forward_err": 0.046320980218401475,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 123.3678059956743,
+   "T": 0.25,
+   "black_iv_deam": 0.16582274674279904,
+   "black_iv_true_european": 0.16585478597560707,
+   "deam_err": -3.2039232808034335e-05,
+   "eep_model": 0.0006808620093347265,
+   "naive_err": -0.009670308399298,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15618447757630907,
+   "naive_forward_err": 0.0008504161321198911,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 123.3678059956743,
+   "T": 0.25,
+   "black_iv_deam": 0.16589460668954784,
+   "black_iv_true_european": 0.1658504856590875,
+   "deam_err": 4.4121030460336774e-05,
+   "eep_model": 0.24069939825049858,
+   "naive_err": 0.22707258389948115,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.39292306955856865,
+   "naive_forward_err": 0.08728401103541278,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 129.69300866657716,
+   "T": 0.25,
+   "black_iv_deam": 0.16740077899996017,
+   "black_iv_true_european": 0.16742327790679484,
+   "deam_err": -2.2498906834672594e-05,
+   "eep_model": 5.6778532381638724e-05,
+   "naive_err": -0.008498868621677813,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15892440928511703,
+   "naive_forward_err": 0.0003535977493117348,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 129.69300866657716,
+   "T": 0.25,
+   "black_iv_deam": 0.1674442971443404,
+   "black_iv_true_european": 0.1674083787356646,
+   "deam_err": 3.591840867578355e-05,
+   "eep_model": 0.2563174583150776,
+   "naive_err": 0.2860443899524227,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.4534527686880873,
+   "naive_forward_err": 0.1319578391851307,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 62.19007612320055,
+   "T": 0.5,
+   "black_iv_deam": 0.260662901077477,
+   "black_iv_true_european": 0.2612095534354966,
+   "deam_err": -0.0005466523580195948,
+   "eep_model": 0.7328885403513894,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.19603862435914216,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 62.19007612320055,
+   "T": 0.5,
+   "black_iv_deam": 0.2611977593820913,
+   "black_iv_true_european": 0.2611909732196813,
+   "deam_err": 6.786162409955221e-06,
+   "eep_model": 0.0002028273829521865,
+   "naive_err": 0.007343021551684037,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.26853399477136536,
+   "naive_forward_err": 0.00027863492423035874,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 66.74678406219248,
+   "T": 0.5,
+   "black_iv_deam": 0.2511194512676799,
+   "black_iv_true_european": 0.2515335177536654,
+   "deam_err": -0.0004140664859854648,
+   "eep_model": 0.6537408171613492,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.14334825042349847,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 66.74678406219248,
+   "T": 0.5,
+   "black_iv_deam": 0.25153238733546934,
+   "black_iv_true_european": 0.2515248152022245,
+   "deam_err": 7.572133244815316e-06,
+   "eep_model": 0.0005881747221370762,
+   "naive_err": 0.008149280821948712,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.25967409602417324,
+   "naive_forward_err": 0.0003742914759902738,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 71.63736500047354,
+   "T": 0.5,
+   "black_iv_deam": 0.24131756108252386,
+   "black_iv_true_european": 0.24140049791466897,
+   "deam_err": -8.29368321451085e-05,
+   "eep_model": 0.5459447646406659,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0933085301630733,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 71.63736500047354,
+   "T": 0.5,
+   "black_iv_deam": 0.24140500068059423,
+   "black_iv_true_european": 0.2413961682275208,
+   "deam_err": 8.832453073426283e-06,
+   "eep_model": 0.0016925268706658447,
+   "naive_err": 0.009216785719858178,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.250612953947379,
+   "naive_forward_err": 0.0005242339172509269,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 76.8862820331437,
+   "T": 0.5,
+   "black_iv_deam": 0.23037314164107514,
+   "black_iv_true_european": 0.23043327737955407,
+   "deam_err": -6.013573847893361e-05,
+   "eep_model": 0.4048219325731388,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.05025937765475827,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 76.8862820331437,
+   "T": 0.5,
+   "black_iv_deam": 0.23044090132673226,
+   "black_iv_true_european": 0.23043100292033952,
+   "deam_err": 9.898406392733206e-06,
+   "eep_model": 0.004809199974678824,
+   "naive_err": 0.010688564485057422,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.24111956740539695,
+   "naive_forward_err": 0.0007730414668947472,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 82.51979068243283,
+   "T": 0.5,
+   "black_iv_deam": 0.21829026452625425,
+   "black_iv_true_european": 0.21827091631400286,
+   "deam_err": 1.93482122513855e-05,
+   "eep_model": 0.24342152736652523,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.02044990707955599,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 82.51979068243283,
+   "T": 0.5,
+   "black_iv_deam": 0.21828145513906655,
+   "black_iv_true_european": 0.21826980318189898,
+   "deam_err": 1.1651957167568838e-05,
+   "eep_model": 0.013487446697731942,
+   "naive_err": 0.012846467157099029,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.231116270338998,
+   "naive_forward_err": 0.0012206974501563495,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 88.56607023001996,
+   "T": 0.5,
+   "black_iv_deam": 0.2054082240711227,
+   "black_iv_true_european": 0.205415445353146,
+   "deam_err": -7.221282023295306e-06,
+   "eep_model": 0.10323489866581426,
+   "naive_err": -0.1116215714467415,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.09379387390640449,
+   "naive_forward_err": 0.005728982810602218,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 88.56607023001996,
+   "T": 0.5,
+   "black_iv_deam": 0.20542898020156364,
+   "black_iv_true_european": 0.20541516271264568,
+   "deam_err": 1.3817488917960974e-05,
+   "eep_model": 0.03785327500893998,
+   "naive_err": 0.016346223744867494,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.22176138645751317,
+   "naive_forward_err": 0.0021304605018639677,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 95.05536467215836,
+   "T": 0.5,
+   "black_iv_deam": 0.1934575030059364,
+   "black_iv_true_european": 0.19345228970364514,
+   "deam_err": 5.213302291251498e-06,
+   "eep_model": 0.023881906773521422,
+   "naive_err": -0.044664025614933905,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.14878826408871124,
+   "naive_forward_err": 0.0009671666135924739,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 95.05536467215836,
+   "T": 0.5,
+   "black_iv_deam": 0.19346784820846827,
+   "black_iv_true_european": 0.19345233015815042,
+   "deam_err": 1.5518050317853138e-05,
+   "eep_model": 0.10592877436129688,
+   "naive_err": 0.022806870417365177,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2162592005755156,
+   "naive_forward_err": 0.004276529834033871,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 102.02013400267558,
+   "T": 0.5,
+   "black_iv_deam": 0.18383430008569518,
+   "black_iv_true_european": 0.18383552638808112,
+   "deam_err": -1.2263023859426792e-06,
+   "eep_model": 0.0022103744611063902,
+   "naive_err": -0.026503246724577295,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15733227966350383,
+   "naive_forward_err": 7.84129484440177e-05,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 102.02013400267558,
+   "T": 0.5,
+   "black_iv_deam": 0.18386221166015349,
+   "black_iv_true_european": 0.1838353363506471,
+   "deam_err": 2.6875309506374512e-05,
+   "eep_model": 0.27744972258512046,
+   "naive_err": 0.03617187470456157,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.22000721105520868,
+   "naive_forward_err": 0.01002117229045682,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 109.49521658057881,
+   "T": 0.5,
+   "black_iv_deam": 0.1768611802014557,
+   "black_iv_true_european": 0.17686135945626108,
+   "deam_err": -1.792548053880516e-07,
+   "eep_model": 5.253254488613024e-05,
+   "naive_err": -0.017473809133489893,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.1593875503227712,
+   "naive_forward_err": 2.1357017856438176e-06,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 109.49521658057881,
+   "T": 0.5,
+   "black_iv_deam": 0.1769062212621803,
+   "black_iv_true_european": 0.17686143678491373,
+   "deam_err": 4.4784477266579525e-05,
+   "eep_model": 0.6103762903516081,
+   "naive_err": 0.06450298479400998,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2413644215789237,
+   "naive_forward_err": 0.025923777997246045,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 117.51800339444208,
+   "T": 0.5,
+   "black_iv_deam": 0.17209322275903355,
+   "black_iv_true_european": 0.17209322556617332,
+   "deam_err": -2.8071397706330714e-09,
+   "eep_model": 1.5804835751254132e-07,
+   "naive_err": -0.012497512517949949,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15959571304822337,
+   "naive_forward_err": 9.24551815661978e-09,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 117.51800339444208,
+   "T": 0.5,
+   "black_iv_deam": 0.1721269814697833,
+   "black_iv_true_european": 0.17209300353985268,
+   "deam_err": 3.3977929930623096e-05,
+   "eep_model": 1.036862066456635,
+   "naive_err": 0.11549195645299004,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2875849599928427,
+   "naive_forward_err": 0.06299163785982154,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 126.12862509525976,
+   "T": 0.5,
+   "black_iv_deam": 0.16897664388382863,
+   "black_iv_true_european": 0.16897664392263137,
+   "deam_err": -3.880273879985907e-11,
+   "eep_model": 0.0,
+   "naive_err": -0.009523380956792532,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15945326296583884,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 126.12862509525976,
+   "T": 0.5,
+   "black_iv_deam": 0.16896566170709074,
+   "black_iv_true_european": 0.16897530809417186,
+   "deam_err": -9.646387081119201e-06,
+   "eep_model": 1.3770314552166845,
+   "naive_err": 0.18271394830640772,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.3516892564005796,
+   "naive_forward_err": 0.12089159653756396,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 135.3701527333213,
+   "T": 0.5,
+   "black_iv_deam": 0.16716991867271724,
+   "black_iv_true_european": 0.1671699186958446,
+   "deam_err": -2.3127361137298408e-11,
+   "eep_model": 0.0,
+   "naive_err": -0.007620231726656546,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.15954968696918806,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 135.3701527333213,
+   "T": 0.5,
+   "black_iv_deam": 0.16694486213760362,
+   "black_iv_true_european": 0.1671631389638131,
+   "deam_err": -0.0002182768262094792,
+   "eep_model": 1.5784717002817175,
+   "naive_err": 0.2525843350590221,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.4197474740228352,
+   "naive_forward_err": 0.18511081803355625,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 145.2888132032087,
+   "T": 0.5,
+   "black_iv_deam": 0.1665994134650089,
+   "black_iv_true_european": 0.1665994122581908,
+   "deam_err": 1.2068180899049707e-09,
+   "eep_model": 0.0,
+   "naive_err": -0.006338644853083053,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16026076740510775,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 145.2888132032087,
+   "T": 0.5,
+   "black_iv_deam": 0.16722452678769623,
+   "black_iv_true_european": 0.16656341698801086,
+   "deam_err": 0.0006611097996853665,
+   "eep_model": 1.7157708813016868,
+   "naive_err": 0.3196568849514447,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.48622030193945553,
+   "naive_forward_err": 0.2481251883876247,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 51.685133449169925,
+   "T": 1.0,
+   "black_iv_deam": 0.2417822975747628,
+   "black_iv_true_european": 0.24178229098975415,
+   "deam_err": 6.585008649473423e-09,
+   "eep_model": 0.0,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 51.685133449169925,
+   "T": 1.0,
+   "black_iv_deam": 0.24167836000309645,
+   "black_iv_true_european": 0.2416732636659665,
+   "deam_err": 5.096337129945061e-06,
+   "eep_model": 0.00018657115253666208,
+   "naive_err": 0.005000747729872551,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.24667401139583905,
+   "naive_forward_err": 0.00037678769104448895,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 57.120906384881486,
+   "T": 1.0,
+   "black_iv_deam": 0.23422847838932775,
+   "black_iv_true_european": 0.23422847807445749,
+   "deam_err": 3.148702687472138e-10,
+   "eep_model": 0.0,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 57.120906384881486,
+   "T": 1.0,
+   "black_iv_deam": 0.23419603983482243,
+   "black_iv_true_european": 0.23418993796136478,
+   "deam_err": 6.1018734576478995e-06,
+   "eep_model": 0.0006652157071319678,
+   "naive_err": 0.00563905664647954,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.23982899460784432,
+   "naive_forward_err": 0.0005196115835406634,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 63.128364550692595,
+   "T": 1.0,
+   "black_iv_deam": 0.22643320981346698,
+   "black_iv_true_european": 0.2264332095990248,
+   "deam_err": 2.1444218623045685e-10,
+   "eep_model": 0.0,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 63.128364550692595,
+   "T": 1.0,
+   "black_iv_deam": 0.22642544646794255,
+   "black_iv_true_european": 0.22641880693458266,
+   "deam_err": 6.639533359886762e-06,
+   "eep_model": 0.002312721927720557,
+   "naive_err": 0.006512097629713526,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2329309045642962,
+   "naive_forward_err": 0.0007494841163337707,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 69.76763260710311,
+   "T": 1.0,
+   "black_iv_deam": 0.2183608890162389,
+   "black_iv_true_european": 0.21836089544498216,
+   "deam_err": -6.428743259956349e-09,
+   "eep_model": 0.0,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 69.76763260710311,
+   "T": 1.0,
+   "black_iv_deam": 0.21836273650684998,
+   "black_iv_true_european": 0.2183552233316666,
+   "deam_err": 7.513175183382348e-06,
+   "eep_model": 0.00780860981888154,
+   "naive_err": 0.0077753993089018925,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2261306226405685,
+   "naive_forward_err": 0.0011449558639907154,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 77.10515858035663,
+   "T": 1.0,
+   "black_iv_deam": 0.21000968152073246,
+   "black_iv_true_european": 0.21000967697395337,
+   "deam_err": 4.546779092118314e-09,
+   "eep_model": 0.0,
+   "naive_err": null,
+   "naive_european_iv_ignoring_exercise_and_dividend": null,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 77.10515858035663,
+   "T": 1.0,
+   "black_iv_deam": 0.21001703896550528,
+   "black_iv_true_european": 0.21000750418143707,
+   "deam_err": 9.534784068204738e-06,
+   "eep_model": 0.025535501874510147,
+   "naive_err": 0.009746649499835308,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.21975415368127238,
+   "naive_forward_err": 0.0018863122582290226,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 85.21437889662113,
+   "T": 1.0,
+   "black_iv_deam": 0.20153351733025848,
+   "black_iv_true_european": 0.20153351671046568,
+   "deam_err": 6.197928004159081e-10,
+   "eep_model": 0.0,
+   "naive_err": -0.07628448274314537,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.12524903396732032,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 85.21437889662113,
+   "T": 1.0,
+   "black_iv_deam": 0.2015449878118347,
+   "black_iv_true_european": 0.2015324943401566,
+   "deam_err": 1.2493471678087786e-05,
+   "eep_model": 0.08072207734893766,
+   "naive_err": 0.013156578435952748,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.21468907277610935,
+   "naive_forward_err": 0.003439540349387621,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 94.17645335842488,
+   "T": 1.0,
+   "black_iv_deam": 0.1934013420724931,
+   "black_iv_true_european": 0.19340134271999235,
+   "deam_err": -6.474992486626974e-10,
+   "eep_model": 0.0,
+   "naive_err": -0.033178786735391264,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16022255598460108,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 94.17645335842488,
+   "T": 1.0,
+   "black_iv_deam": 0.1934170589258899,
+   "black_iv_true_european": 0.19340048665706147,
+   "deam_err": 1.657226882842422e-05,
+   "eep_model": 0.24514115409603887,
+   "naive_err": 0.019923091043135305,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.21332357770019678,
+   "naive_forward_err": 0.007194960478402929,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 104.08107741923882,
+   "T": 1.0,
+   "black_iv_deam": 0.18619492580670557,
+   "black_iv_true_european": 0.18619494798548047,
+   "deam_err": -2.217877489996134e-08,
+   "eep_model": 0.0,
+   "naive_err": -0.01951294264516565,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16668200534031483,
+   "naive_forward_err": 0.0,
+   "otm": false,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 104.08107741923882,
+   "T": 1.0,
+   "black_iv_deam": 0.18622026334057812,
+   "black_iv_true_european": 0.18619447542770662,
+   "deam_err": 2.5787912871499952e-05,
+   "eep_model": 0.6957638900439775,
+   "naive_err": 0.03551299759452409,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2217074730222307,
+   "naive_forward_err": 0.01773339385657907,
+   "otm": true,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 115.02737988572271,
+   "T": 1.0,
+   "black_iv_deam": 0.18030631715955628,
+   "black_iv_true_european": 0.18030631716517906,
+   "deam_err": -5.6227800193653366e-12,
+   "eep_model": 0.0,
+   "naive_err": -0.01288227719639981,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16742403996877925,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 115.02737988572271,
+   "T": 1.0,
+   "black_iv_deam": 0.1803619607766233,
+   "black_iv_true_european": 0.1803057115094718,
+   "deam_err": 5.624926715150358e-05,
+   "eep_model": 1.6896709562919519,
+   "naive_err": 0.07287181646206539,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.2531775279715372,
+   "naive_forward_err": 0.047958558169787585,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 127.12491503214048,
+   "T": 1.0,
+   "black_iv_deam": 0.1757512047078876,
+   "black_iv_true_european": 0.1757512046228021,
+   "deam_err": 8.508549420582767e-11,
+   "eep_model": 0.0,
+   "naive_err": -0.009211913181385728,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16653929144141638,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 127.12491503214048,
+   "T": 1.0,
+   "black_iv_deam": 0.17574861252089208,
+   "black_iv_true_european": 0.17575012551103747,
+   "deam_err": -1.512990145391413e-06,
+   "eep_model": 3.0620349918043885,
+   "naive_err": 0.1412199273979225,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.31697005290895996,
+   "naive_forward_err": 0.11060719379633183,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 140.49475905635936,
+   "T": 1.0,
+   "black_iv_deam": 0.17236091648045015,
+   "black_iv_true_european": 0.17236091655764482,
+   "deam_err": -7.719466732503122e-11,
+   "eep_model": 0.0,
+   "naive_err": -0.0069991809794262005,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16536173557821862,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 140.49475905635936,
+   "T": 1.0,
+   "black_iv_deam": 0.17194953788988115,
+   "black_iv_true_european": 0.17235786101147726,
+   "deam_err": -0.0004083231215961103,
+   "eep_model": 4.13281201987418,
+   "naive_err": 0.22341506677693407,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.39577292778841133,
+   "naive_forward_err": 0.1899680216111999,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 155.27072185113357,
+   "T": 1.0,
+   "black_iv_deam": 0.1699350847358156,
+   "black_iv_true_european": 0.1699350892827697,
+   "deam_err": -4.546954118778146e-09,
+   "eep_model": 0.0,
+   "naive_err": -0.0055723371116897236,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16436275217107998,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 155.27072185113357,
+   "T": 1.0,
+   "black_iv_deam": 0.17136388501575348,
+   "black_iv_true_european": 0.16992243969689785,
+   "deam_err": 0.001441445318855622,
+   "eep_model": 4.798297483178956,
+   "naive_err": 0.30436436295755614,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.474286802654454,
+   "naive_forward_err": 0.26937173308081264,
+   "otm": false,
+   "right": "put",
+   "status": "ok"
+  },
+  {
+   "K": 171.60068621848586,
+   "T": 1.0,
+   "black_iv_deam": 0.16833243111160448,
+   "black_iv_true_european": 0.16833242500486642,
+   "deam_err": 6.1067380596746546e-09,
+   "eep_model": 0.0,
+   "naive_err": -0.0046009057553549615,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.16373151924951146,
+   "naive_forward_err": 0.0,
+   "otm": true,
+   "right": "call",
+   "status": "ok"
+  },
+  {
+   "K": 171.60068621848586,
+   "T": 1.0,
+   "black_iv_deam": null,
+   "black_iv_true_european": 0.16825984817752324,
+   "deam_err": null,
+   "eep_model": null,
+   "naive_err": 0.3827873444623515,
+   "naive_european_iv_ignoring_exercise_and_dividend": 0.5510471926398748,
+   "naive_forward_err": 0.34695837441739175,
+   "otm": false,
+   "right": "put",
+   "status": "NOT_IDENTIFIABLE"
+  }
+ ],
+ "european_rows": [
+  {
+   "T": 0.1,
+   "iv_direct": 0.32492621660785515,
+   "iv_truth": 0.32492621660785515,
+   "k": -0.22135943621178655
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.3065269845431877,
+   "iv_truth": 0.3065269845431877,
+   "k": -0.18973665961010275
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.284403565572303,
+   "iv_truth": 0.284403565572303,
+   "k": -0.15811388300841897
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.25814518112038753,
+   "iv_truth": 0.25814518112038753,
+   "k": -0.12649110640673517
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.22912211131718743,
+   "iv_truth": 0.22912211131718743,
+   "k": -0.09486832980505137
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.2022244649085684,
+   "iv_truth": 0.2022244649085684,
+   "k": -0.0632455532033676
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.1829141732904938,
+   "iv_truth": 0.1829141732904938,
+   "k": -0.031622776601683784
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.17158961360193029,
+   "iv_truth": 0.17158961360193029,
+   "k": 0.0
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.1654422788262785,
+   "iv_truth": 0.1654422788262785,
+   "k": 0.031622776601683784
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.16226891548063369,
+   "iv_truth": 0.16226891548063369,
+   "k": 0.06324555320336757
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.1612352663104797,
+   "iv_truth": 0.1612352663104797,
+   "k": 0.09486832980505136
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.16294060853532485,
+   "iv_truth": 0.16294060853532485,
+   "k": 0.12649110640673514
+  },
+  {
+   "T": 0.1,
+   "iv_direct": 0.1695410939553259,
+   "iv_truth": 0.1695410939553259,
+   "k": 0.15811388300841897
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.28309420751346803,
+   "iv_truth": 0.28309420751346803,
+   "k": -0.35
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.27166491133585213,
+   "iv_truth": 0.27166491133585213,
+   "k": -0.3
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.2586835686983274,
+   "iv_truth": 0.2586835686983274,
+   "k": -0.25
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.24310981545954546,
+   "iv_truth": 0.24310981545954546,
+   "k": -0.19999999999999998
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.22477387967352988,
+   "iv_truth": 0.22477387967352988,
+   "k": -0.15
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.2057602911779457,
+   "iv_truth": 0.2057602911779457,
+   "k": -0.1
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.1896853611050836,
+   "iv_truth": 0.1896853611050836,
+   "k": -0.04999999999999999
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.1784149310664944,
+   "iv_truth": 0.1784149310664944,
+   "k": 0.0
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.1712865146864664,
+   "iv_truth": 0.1712865146864664,
+   "k": 0.04999999999999999
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.1669764998812748,
+   "iv_truth": 0.1669764998812748,
+   "k": 0.09999999999999998
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.164607527480864,
+   "iv_truth": 0.164607527480864,
+   "k": 0.14999999999999997
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.16395024888881843,
+   "iv_truth": 0.16395024888881843,
+   "k": 0.19999999999999996
+  },
+  {
+   "T": 0.25,
+   "iv_direct": 0.16547478433565482,
+   "iv_truth": 0.16547478433565482,
+   "k": 0.25
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.2593812983941278,
+   "iv_truth": 0.2593812983941278,
+   "k": -0.4949747468305833
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.249838913636792,
+   "iv_truth": 0.249838913636792,
+   "k": -0.4242640687119285
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.23982864558415642,
+   "iv_truth": 0.23982864558415642,
+   "k": -0.3535533905932738
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.2289775493638103,
+   "iv_truth": 0.2289775493638103,
+   "k": -0.282842712474619
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.2169288158124629,
+   "iv_truth": 0.2169288158124629,
+   "k": -0.21213203435596426
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.20418089966482336,
+   "iv_truth": 0.20418089966482336,
+   "k": -0.14142135623730953
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.19231115704784685,
+   "iv_truth": 0.19231115704784685,
+   "k": -0.07071067811865474
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.18276047012472255,
+   "iv_truth": 0.18276047012472255,
+   "k": 0.0
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.17583825026987365,
+   "iv_truth": 0.17583825026987365,
+   "k": 0.07071067811865474
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.17109127128929108,
+   "iv_truth": 0.17109127128929108,
+   "k": 0.14142135623730948
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.16797170946779014,
+   "iv_truth": 0.16797170946779014,
+   "k": 0.21213203435596423
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.1661349778975273,
+   "iv_truth": 0.1661349778975273,
+   "k": 0.28284271247461895
+  },
+  {
+   "T": 0.5,
+   "iv_direct": 0.16551083109870424,
+   "iv_truth": 0.16551083109870424,
+   "k": 0.3535533905932738
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.24080794704531266,
+   "iv_truth": 0.24080794704531266,
+   "k": -0.7
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.2333970452568155,
+   "iv_truth": 0.2333970452568155,
+   "k": -0.6
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.22568979819186102,
+   "iv_truth": 0.22568979819186102,
+   "k": -0.5
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.2176828184202908,
+   "iv_truth": 0.2176828184202908,
+   "k": -0.39999999999999997
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.2093827859472692,
+   "iv_truth": 0.2093827859472692,
+   "k": -0.3
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.20094872346155726,
+   "iv_truth": 0.20094872346155726,
+   "k": -0.2
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.19284493873106714,
+   "iv_truth": 0.19284493873106714,
+   "k": -0.09999999999999998
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.18566978607887835,
+   "iv_truth": 0.18566978607887835,
+   "k": 0.0
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.1797909592250848,
+   "iv_truth": 0.1797909592250848,
+   "k": 0.09999999999999998
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.1752316422426004,
+   "iv_truth": 0.1752316422426004,
+   "k": 0.19999999999999996
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.17181942948936185,
+   "iv_truth": 0.17181942948936185,
+   "k": 0.29999999999999993
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.1693527186069911,
+   "iv_truth": 0.1693527186069911,
+   "k": 0.3999999999999999
+  },
+  {
+   "T": 1.0,
+   "iv_direct": 0.1676868076238739,
+   "iv_truth": 0.1676868076238739,
+   "k": 0.5
+  }
+ ],
+ "meta": {
+  "SYNTHETIC": "every number here comes from simulated data; none is market data",
+  "fingerprints": {
+   "s1_american_iv": "213104b7de1de777ccea1ca1cd61497f29c5cbac1bfd974075e53f3fe1ecf0a0",
+   "s2_deamericanization": "ad742e6b2c8ad90124d5b0bebfdb7156ecb3961558c27d98312d7212c2214f33",
+   "s3_calibration": "10e0995d6506eb478af447fdc201abeaba986ef9ec3a3c353fe70015b7ef04a0",
+   "s4_held_out": "e087609fa849ed6d06ea780f8a27b510e7e2a53f454ba436f23ad1690bb447ed"
+  },
+  "numpy": "2.5.5",
+  "python": "3.12.3",
+  "quick": false,
+  "registrations": {
+   "EXP-5-SYN-001": "dc7ead00bef9b7b9c3444f70c502f3b20ec6760f831598b985c4526adca6559c",
+   "EXP-5-SYN-002": "7cdb76253c5750f1d45069eebd5793232810c4f4815ebea41ecbc5f9f38db6e0",
+   "EXP-5-SYN-003": "95c025cad4686c6ee1eaf8977d56abb9e550cd9d6762a2c9e133d63dd6afe568"
+  },
+  "timing_s": {
+   "s1_american_iv": 115.1,
+   "s2_deamericanization": 17.5,
+   "s3_calibration": 227.4,
+   "s4_held_out": 393.5,
+   "s5_styles": 51.2
+  }
+ },
+ "snapshots": [
+  {
+   "as_of": "synthetic",
+   "calculated_by": "amopt",
+   "calendar_crossedness": 0.0,
+   "early_exercise_treatment": "none",
+   "exercise_style": "european",
+   "guarantee": "",
+   "notes": [
+    "SYNTHETIC: Merton truth; not market data"
+   ],
+   "provenance": "synthetic",
+   "root": "SPX-like",
+   "schema": "amopt.surface.v1",
+   "settle_timing": "AM",
+   "slices": [
+    {
+     "T": 0.1,
+     "butterfly_violations": 0,
+     "discount": 0.9960079893439915,
+     "forward": 100.40080106773419,
+     "iv_rmse": 0.001830653207422948,
+     "k_range": [
+      -0.22135943621178655,
+      0.15811388300841897
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.0018000007914110406,
+      "b": 0.025066967661825548,
+      "m": -0.03390685028871087,
+      "rho": -0.8476664676871574,
+      "sigma": 0.06362492709542393
+     }
+    },
+    {
+     "T": 0.25,
+     "butterfly_violations": 0,
+     "discount": 0.9900498337491681,
+     "forward": 101.00501670841679,
+     "iv_rmse": 0.0015961584118097843,
+     "k_range": [
+      -0.35,
+      0.25
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.005502402625563543,
+      "b": 0.02294848407279883,
+      "m": -0.008644184015223983,
+      "rho": -0.8739768160538536,
+      "sigma": 0.11418978115351443
+     }
+    },
+    {
+     "T": 0.5,
+     "butterfly_violations": 0,
+     "discount": 0.9801986733067553,
+     "forward": 102.02013400267558,
+     "iv_rmse": 0.0005920578565829902,
+     "k_range": [
+      -0.4949747468305833,
+      0.3535533905932738
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.013033048278950021,
+      "b": 0.019245747443977623,
+      "m": 0.036659970946221025,
+      "rho": -0.9989999999999999,
+      "sigma": 0.15140214580327083
+     }
+    },
+    {
+     "T": 1.0,
+     "butterfly_violations": 0,
+     "discount": 0.9607894391523232,
+     "forward": 104.08107741923882,
+     "iv_rmse": 0.00021014224824249917,
+     "k_range": [
+      -0.7,
+      0.5
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.025923860491701686,
+      "b": 0.019208813710462954,
+      "m": 0.10815167637479614,
+      "rho": -0.9989999999999999,
+      "sigma": 0.3237651117398753
+     }
+    }
+   ],
+   "underlying": "SYNTH"
+  },
+  {
+   "as_of": "synthetic",
+   "calculated_by": "amopt",
+   "calendar_crossedness": 0.0,
+   "early_exercise_treatment": "deamericanized:fd_bsm",
+   "exercise_style": "american",
+   "guarantee": "",
+   "notes": [
+    "SYNTHETIC: Merton truth; not market data"
+   ],
+   "provenance": "synthetic",
+   "root": "SPY-like",
+   "schema": "amopt.surface.v1",
+   "settle_timing": "n/a",
+   "slices": [
+    {
+     "T": 0.1,
+     "butterfly_violations": 0,
+     "discount": 0.9960079893439915,
+     "forward": 100.40080106773419,
+     "iv_rmse": 0.0018359226447137486,
+     "k_range": [
+      -0.22135943621178641,
+      0.158113883008419
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.0018297029071869062,
+      "b": 0.02497474890449715,
+      "m": -0.034108642887495454,
+      "rho": -0.8532434281429974,
+      "sigma": 0.06272811729244436
+     }
+    },
+    {
+     "T": 0.25,
+     "butterfly_violations": 0,
+     "discount": 0.9900498337491681,
+     "forward": 99.5020137064158,
+     "iv_rmse": 0.0013993655399456857,
+     "k_range": [
+      -0.3350076962271003,
+      0.26499230377289973
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.006476275273441584,
+      "b": 0.02128014923746038,
+      "m": 0.007480282775068834,
+      "rho": -0.9697379958265265,
+      "sigma": 0.0821724518303966
+     }
+    },
+    {
+     "T": 0.5,
+     "butterfly_violations": 0,
+     "discount": 0.9801986733067553,
+     "forward": 100.50202556937647,
+     "iv_rmse": 0.0005813328109934095,
+     "k_range": [
+      -0.4799824430576835,
+      0.36854569436617335
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.013204679854019036,
+      "b": 0.019580511611415635,
+      "m": 0.05035545054465483,
+      "rho": -0.9989999999999999,
+      "sigma": 0.15093320842193467
+     }
+    },
+    {
+     "T": 1.0,
+     "butterfly_violations": 0,
+     "discount": 0.9607894391523232,
+     "forward": 102.53230116128115,
+     "iv_rmse": 0.00019457297078207978,
+     "k_range": [
+      -0.6850076962271003,
+      0.5149923037728997
+     ],
+     "method": "svi_penalised",
+     "n_quotes": 13,
+     "params": {
+      "a": 0.026176396732023363,
+      "b": 0.019388979396410263,
+      "m": 0.12018981039320789,
+      "rho": -0.9989999999999999,
+      "sigma": 0.3202425064989547
+     }
+    }
+   ],
+   "underlying": "SYNTH"
+  }
+ ],
+ "summary": {
+  "american_deam_err_itm": {
+   "max_abs": 0.001441445318855622,
+   "median_abs": 3.0196169792412464e-05,
+   "n": 48
+  },
+  "american_deam_err_otm": {
+   "max_abs": 5.6915928349526856e-05,
+   "median_abs": 7.649741381343667e-06,
+   "n": 52
+  },
+  "european_control": "ok: European quotes are refused by american_implied_vol and built directly",
+  "naive_forward_err_itm": {
+   "max_abs": 0.34695837441739175,
+   "median_abs": 0.032560413369141714,
+   "n": 52
+  },
+  "naive_forward_err_otm": {
+   "max_abs": 0.01773339385657907,
+   "median_abs": 0.00037553958351738137,
+   "n": 52
+  },
+  "naive_substitution_err_itm": {
+   "max_abs": 0.3827873444623515,
+   "median_abs": 0.06694099728215408,
+   "n": 39
+  },
+  "naive_substitution_err_otm": {
+   "max_abs": 0.04196068024703034,
+   "median_abs": 0.009214349450621953,
+   "n": 52
+  },
+  "snapshot_rmse": {
+   "american_deamericanized": [
+    0.0018359226447137486,
+    0.0013993655399456857,
+    0.0005813328109934095,
+    0.00019457297078207978
+   ],
+   "european": [
+    0.001830653207422948,
+    0.0015961584118097843,
+    0.0005920578565829902,
+    0.00021014224824249917
+   ]
+  },
+  "status_counts": {
+   "NOT_IDENTIFIABLE": 4,
+   "ok": 100
+  }
+ }
+}

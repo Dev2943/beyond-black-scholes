@@ -47,12 +47,14 @@ __all__ = [
     "SchemaError",
     "Settlement",
     "UnderlyingQuote",
+    "VendorAnalyticRow",
     "column_names",
     "from_row",
     "to_row",
 ]
 
-SCHEMA_VERSION = "amopt.chain.v1"
+SCHEMA_VERSION = "amopt.chain.v1.2"  # v1.1: + vendor_analytics; v1.2: + vintage_known on
+# underlying quotes and vendor analytics, vendor_release availability (all additive)
 
 
 class SchemaError(ValueError):
@@ -253,6 +255,9 @@ class UnderlyingQuote:
     retrieved_ts: datetime
     trade_date: date
     ingested_ts: datetime | None = None
+    #: False when the values are a later corrected vintage (e.g. a WRDS download), so they are
+    #: not proof of what was known at the time (PIT view excludes them unless opted in)
+    vintage_known: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "provenance", Provenance(self.provenance))
@@ -420,6 +425,43 @@ class RejectionRow:
             raise SchemaError("severity must be 'reject' or 'flag'")
 
 
+@dataclass(frozen=True, slots=True)
+class VendorAnalyticRow:
+    """A quantity a vendor CALCULATED, kept apart from observations (table ``vendor_analytics``).
+
+    Examples: OptionMetrics forward prices, index dividend yields (estimated by the vendor from
+    put-call parity), kernel-smoothed volatility surfaces, historical volatilities. They are
+    stored for comparison and diagnostics only: never as observed prices, never as independent
+    ground truth, never as forecasting targets without a stated justification (ADR-0022).
+
+    ``kind`` names the quantity; ``key`` holds what indexes it within (underlying, as_of)
+    (e.g. ``"exp=2027-01-15;am=0"`` or ``"days=30;delta=50;cp=C"``); ``value`` is the number in
+    ``unit``; ``method`` is the vendor's documented method, in a few words.
+    """
+
+    dataset_id: str
+    provenance: Provenance
+    calculated_by: str
+    kind: str
+    underlying: str
+    as_of: date
+    key: str
+    value: float
+    unit: str
+    method: str
+    published_ts: datetime
+    ingested_ts: datetime | None = None
+    vintage_known: bool = True
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "provenance", Provenance(self.provenance))
+        if not self.calculated_by or not self.kind or not self.key:
+            raise SchemaError("vendor analytics need calculated_by, kind and key")
+        _finite_or_none("value", self.value)
+        _aware("published_ts", self.published_ts)
+        _aware("ingested_ts", self.ingested_ts)
+
+
 @dataclass(frozen=True)
 class AvailabilityPolicy:
     """How ``published_ts`` is set when a source does not publish it.
@@ -428,18 +470,26 @@ class AvailabilityPolicy:
       collection: a forecaster at t had exactly what arrived by t.
     * ``public_plus_delay``: event time plus the feed's documented delay (bulk history whose
       quotes were public in real time; a 15-minute delayed feed adds 15 minutes).
+    * ``vendor_release``: when a vendor's end-of-day file containing the row was released.
+      The adapter supplies it explicitly per row (``published`` refuses to derive it), from a
+      stated conservative assumption: the observation time of a market quote is never used as
+      the time its vendor record became available (OptionMetrics: next session open, ADR-0022).
     """
 
     mode: str = "forward"
     delay: timedelta = timedelta(0)
 
     def __post_init__(self) -> None:
-        if self.mode not in ("forward", "public_plus_delay"):
-            raise SchemaError("availability mode must be 'forward' or 'public_plus_delay'")
+        if self.mode not in ("forward", "public_plus_delay", "vendor_release"):
+            raise SchemaError(
+                "availability mode must be 'forward', 'public_plus_delay' or 'vendor_release'"
+            )
         if self.delay < timedelta(0):
             raise SchemaError("delay must be >= 0")
 
     def published(self, event_ts: datetime, retrieved_ts: datetime) -> datetime:
+        if self.mode == "vendor_release":
+            raise SchemaError("vendor_release availability must be supplied per row")
         if self.mode == "forward":
             return retrieved_ts
         return event_ts + self.delay
@@ -452,6 +502,7 @@ TABLES: dict[str, type[Any]] = {
     "corporate_actions": CorporateActionRow,
     "rates": RateRow,
     "rejections": RejectionRow,
+    "vendor_analytics": VendorAnalyticRow,
 }
 
 

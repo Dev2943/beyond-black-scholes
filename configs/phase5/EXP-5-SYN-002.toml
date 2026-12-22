@@ -1,0 +1,97 @@
+# Phase 5C/D/E: SVI and SSVI calibration fit and static arbitrage (SYNTHETIC).
+experiment_id = "EXP-5-SYN-002"
+title = "SVI and SSVI calibration against flat and quadratic benchmarks on synthetic smiles"
+evaluation_track = "calibration_fit"
+price_provenance = "synthetic"
+exercise_styles = ["european", "american"]
+success_criteria = [
+  "H1: penalised raw SVI has a lower median in-sample IV RMSE than the quadratic benchmark on both truths at every noise level",
+  "H2: penalised SVI slices and constrained SSVI have zero finite-grid butterfly violations on [-1.5, 1.5] in every fit",
+]
+failure_criteria = [
+  "H1 fails at any truth or noise level, or H2 fails in any fit",
+]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "Penalised raw SVI fits synthetic smiles better in-sample than a quadratic-in-k benchmark."
+metric = "M1"
+benchmark = "B2"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "primary"
+statement = "The arbitrage controls (penalised SVI, constrained SSVI) leave no finite-grid butterfly violations."
+metric = "M2"
+benchmark = "B3"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "Imposing the arbitrage controls costs in-sample fit; the cost is reported (exploratory)."
+metric = "M1"
+benchmark = "B3"
+test = "descriptive"
+direction = "greater"
+
+[[benchmarks]]
+id = "B1"
+description = "flat smile (one total variance per slice)"
+
+[[benchmarks]]
+id = "B2"
+description = "quadratic in forward log-moneyness per slice"
+
+[[benchmarks]]
+id = "B3"
+description = "free (unpenalised) raw SVI and unconstrained SSVI"
+
+[[metrics]]
+id = "M1"
+loss = "squared_error"
+normalisation = "vol"
+aggregation = "slice_rmse_median"
+
+[[metrics]]
+id = "M2"
+loss = "count"
+normalisation = "none"
+aggregation = "sum"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1", "H2"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "none: in-sample fit study"
+
+[data]
+dataset = "synthetic-5cde-smiles"
+fingerprint = "computed by scripts/phase5/studies.py and written to docs/phase5/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261222

@@ -1,0 +1,100 @@
+# Phase 5A/B: American implied volatility and de-Americanization (SYNTHETIC).
+experiment_id = "EXP-5-SYN-001"
+title = "American IV inversion and de-Americanization under correct and misspecified models"
+evaluation_track = "theoretical_pricing"
+price_provenance = "synthetic_counterfactual"
+exercise_styles = ["american"]
+success_criteria = [
+  "H1: round-trip |IV error| <= 1e-6 for every SUCCESS inversion with the generating engine",
+  "H2: under the correctly specified model, |European-equivalent error| <= 3 x engine error + 1e-3 for every OK quote",
+]
+failure_criteria = [
+  "any SUCCESS inversion outside the H1 bound, or any H2 quote outside its bound",
+  "any silent European substitution (an American quote inverted with a European formula and reported as American IV)",
+]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "The American IV root finder recovers the generating sigma to 1e-6 when the same engine generated the price."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "primary"
+statement = "Under a correctly specified constant-sigma model, de-Americanization recovers the European counterfactual price within 3 x the engine discretisation error + 1e-3."
+metric = "M2"
+benchmark = "B2"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "Under deterministic time-varying sigma with equal total variance (misspecification), the European-equivalent error is a material share (> 10 percent) of the model EEP (exploratory)."
+metric = "M3"
+benchmark = "B2"
+test = "descriptive"
+direction = "greater"
+
+[[benchmarks]]
+id = "B1"
+description = "the generating sigma"
+
+[[benchmarks]]
+id = "B2"
+description = "the true European counterfactual price under the generating model (fine-grid engine or variance-time tree)"
+
+[[metrics]]
+id = "M1"
+loss = "absolute_error"
+normalisation = "vol"
+aggregation = "max"
+
+[[metrics]]
+id = "M2"
+loss = "absolute_error"
+normalisation = "dollar"
+aggregation = "max"
+
+[[metrics]]
+id = "M3"
+loss = "absolute_error"
+normalisation = "share_of_eep"
+aggregation = "per_case"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1", "H2"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "none: every case is reported"
+
+[data]
+dataset = "synthetic-5ab-grid"
+fingerprint = "computed by scripts/phase5/studies.py and written to docs/phase5/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261222

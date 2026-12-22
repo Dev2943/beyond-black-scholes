@@ -8,7 +8,8 @@ row                    PIT kind     published_ts (availability)      effective_t
 =====================  ===========  ===============================  ==================
 option quote           quote        row.published_ts                 quote_ts
 underlying quote       quote        row.published_ts                 quote_ts
-open interest          open_inter.  next session open after oi_date  oi_date close
+open interest          open_inter.  max(next open after oi_date,     oi_date close
+                                    the row's published_ts)
 declared dividend      div_announ.  declaration_ts                   ex-date open
 dividend schedule      div_forec.   schedule_published_ts            ex-date open
 corporate action       corp_action  published_ts                     effective-date open
@@ -23,6 +24,7 @@ from the same rows has the same ids.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 from amopt.data.calendar import TradingCalendar
 from amopt.data.corporate_actions import to_pit_record as action_record
@@ -69,17 +71,18 @@ def quote_records(q: OptionQuote, calendar: TradingCalendar) -> list[PITRecord]:
         )
     ]
     if q.open_interest is not None and q.oi_date is not None:
-        nxt = calendar.next_session(q.oi_date)
-        out.append(
-            open_interest_record(
-                f"oi:{q.snapshot_id}:{q.contract_id}",
-                q.contract_id,
-                calendar.close_utc(q.oi_date),
-                float(q.open_interest),
-                calendar.open_utc(nxt),
-                ingested,
-            )
+        # available from the next open after the OI date, but never before the row carrying
+        # it was itself available (a vendor end-of-day file is released after its quotes)
+        nxt = max(calendar.open_utc(calendar.next_session(q.oi_date)), q.published_ts)
+        oi = open_interest_record(
+            f"oi:{q.snapshot_id}:{q.contract_id}",
+            q.contract_id,
+            calendar.close_utc(q.oi_date),
+            float(q.open_interest),
+            nxt,
+            ingested,
         )
+        out.append(replace(oi, vintage_known=q.vintage_known))
     if q.vendor_iv is not None:
         out.append(
             PITRecord(
@@ -91,6 +94,7 @@ def quote_records(q: OptionQuote, calendar: TradingCalendar) -> list[PITRecord]:
                 ingested,
                 q.quote_ts,
                 {"vendor_iv": q.vendor_iv},
+                vintage_known=q.vintage_known,
             )
         )
     return out
@@ -113,6 +117,7 @@ def underlying_record(u: UnderlyingQuote) -> PITRecord:
             "source_kind": u.source_kind,
             "provenance": u.provenance.value,
         },
+        vintage_known=u.vintage_known,
     )
 
 
