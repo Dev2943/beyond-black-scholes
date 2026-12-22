@@ -1,0 +1,28 @@
+FV2002 put (T=0.25, r=0.10, sigma=0.2, S=K=100)
+   price  uniform40k 3.07006815421  graded40k 3.07006832835  graded80k 3.07006832832  adaptive 3.07006858169
+   uniform40k - graded80k = -1.74e-07; graded40k - graded80k = +3.11e-11; adaptive - graded80k = +2.53e-07
+   uniform   rescored price err ['2.9e-03', '1.2e-03', '4.8e-04', '2.0e-04', '8.7e-05', '3.6e-05'] orders [1.38, 1.3, 1.26, 1.24, 1.26]
+   graded    rescored price err ['1.4e-04', '5.1e-06', '1.1e-06', '1.4e-06', '3.0e-07', '1.0e-07'] orders [5.09, 2.26, -0.38, 2.31, 1.53]
+   adaptive  rescored price err ['2.4e-03', '2.1e-04', '1.9e-04', '5.7e-05', '1.6e-05', '4.2e-06'] orders [4.16, 0.1, 1.91, 1.87, 2.01]
+   be        rescored price err ['2.6e-02', '1.3e-02', '6.9e-03', '3.5e-03', '1.8e-03', '9.2e-04'] orders [0.95, 0.95, 0.96, 0.97, 0.97]
+benchmark put (S36 K40 T1 r6% s20%)
+   price  uniform40k 4.48664829892  graded40k 4.48664837958  graded80k 4.48664837960  adaptive 4.48664836508
+   uniform40k - graded80k = -8.07e-08; graded40k - graded80k = -2.19e-11; adaptive - graded80k = -1.45e-08
+   uniform   rescored price err ['1.0e-03', '4.7e-04', '2.1e-04', '9.2e-05', '3.9e-05', '1.6e-05'] orders [1.2, 1.17, 1.23, 1.26, 1.26]
+   graded    rescored price err ['4.6e-04', '6.0e-06', '4.5e-05', '1.1e-06', '1.3e-07', '3.7e-08'] orders [6.61, -2.98, 5.46, 3.08, 1.81]
+   adaptive  rescored price err ['5.6e-04', '3.6e-04', '2.7e-05', '1.9e-05', '1.0e-08', '9.0e-08'] orders [0.66, 3.94, 0.6, 10.98, -3.2]
+   be        rescored price err ['1.2e-02', '6.4e-03', '3.3e-03', '1.7e-03', '8.6e-04', '4.4e-04'] orders [0.95, 0.96, 0.96, 0.97, 0.97]
+dividend-yield call (S=K=100, T=1, r=3%, q=8%, s30%)
+   price  uniform40k 9.69601622439  graded40k 9.69601667063  graded80k 9.69601667055  adaptive 9.69601701408
+   uniform40k - graded80k = -4.46e-07; graded40k - graded80k = +7.09e-11; adaptive - graded80k = +3.44e-07
+   uniform   rescored price err ['8.5e-03', '3.4e-03', '1.4e-03', '5.8e-04', '2.4e-04', '1.0e-04'] orders [1.4, 1.32, 1.28, 1.27, 1.29]
+   graded    rescored price err ['4.6e-04', '2.2e-05', '4.1e-06', '4.3e-06', '1.1e-06', '2.0e-07'] orders [4.65, 2.49, -0.08, 1.96, 2.47]
+   adaptive  rescored price err ['4.1e-04', '7.0e-04', '2.5e-04', '7.8e-05', '2.3e-05', '6.0e-06'] orders [-0.74, 1.47, 1.72, 1.81, 1.92]
+   be        rescored price err ['8.0e-02', '4.2e-02', '2.1e-02', '1.1e-02', '5.6e-03', '2.9e-03'] orders [0.95, 0.96, 0.96, 0.97, 0.97]
+negative-rate put, double continuation (T=2, r=-5%, q=-10%)
+   price  uniform40k 8.58166618930  graded40k 8.58166683824  graded80k 8.58166683821  adaptive 8.58166704771
+   uniform40k - graded80k = -6.49e-07; graded40k - graded80k = +3.64e-11; adaptive - graded80k = +2.10e-07
+   uniform   rescored price err ['9.2e-03', '3.8e-03', '1.6e-03', '6.9e-04', '3.0e-04', '1.3e-04'] orders [1.34, 1.28, 1.25, 1.23, 1.24]
+   graded    rescored price err ['1.3e-04', '5.5e-05', '1.8e-05', '6.5e-07', '1.9e-07', '1.8e-08'] orders [1.26, 1.65, 4.87, 1.79, 3.39]
+   adaptive  rescored price err ['2.3e-03', '1.2e-04', '9.4e-05', '3.9e-05', '1.3e-05', '3.4e-06'] orders [4.2, 0.41, 1.28, 1.59, 1.98]
+   be        rescored price err ['7.0e-02', '3.7e-02', '1.9e-02', '9.8e-03', '5.1e-03', '2.6e-03'] orders [0.94, 0.95, 0.95, 0.96, 0.96]
