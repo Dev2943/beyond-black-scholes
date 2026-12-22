@@ -1,0 +1,143 @@
+{
+ "_fixture_note": "HAND-WRITTEN FIXTURE in the provider's documented response shape. Every value is invented for tests; this is NOT market data (dataset sample_fixtures, provenance sample).",
+ "status": "OK",
+ "request_id": "fixture-2",
+ "results": [
+  {
+   "break_even_price": 612.05,
+   "day": {
+    "volume": 1234,
+    "close": 11.975000000000001
+   },
+   "details": {
+    "contract_type": "call",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 600.0,
+    "ticker": "O:SPY270115C00600000"
+   },
+   "greeks": {
+    "delta": 0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {
+    "ask": 12.05,
+    "ask_size": 40,
+    "bid": 11.9,
+    "bid_size": 35,
+    "last_updated": 1797885870000000000,
+    "midpoint": 11.975000000000001,
+    "timeframe": "DELAYED"
+   },
+   "open_interest": 9000,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  },
+  {
+   "break_even_price": 610.95,
+   "day": {
+    "volume": 1234,
+    "close": 10.875
+   },
+   "details": {
+    "contract_type": "put",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 600.0,
+    "ticker": "O:SPY270115P00600000"
+   },
+   "greeks": {
+    "delta": -0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {
+    "ask": 10.95,
+    "ask_size": 40,
+    "bid": 10.8,
+    "bid_size": 35,
+    "last_updated": 1797885870000000000,
+    "midpoint": 10.875,
+    "timeframe": "DELAYED"
+   },
+   "open_interest": 8700,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  },
+  {
+   "break_even_price": 617.1,
+   "day": {
+    "volume": 1234,
+    "close": 7.05
+   },
+   "details": {
+    "contract_type": "call",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 610.0,
+    "ticker": "O:SPY270115C00615000"
+   },
+   "greeks": {
+    "delta": 0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {
+    "ask": 7.1,
+    "ask_size": 40,
+    "bid": 7.0,
+    "bid_size": 35,
+    "last_updated": 1797885870000000000,
+    "midpoint": 7.05,
+    "timeframe": "DELAYED"
+   },
+   "open_interest": 100,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  },
+  {
+   "break_even_price": 623.1,
+   "day": {
+    "volume": 1234,
+    "close": 3.05
+   },
+   "details": {
+    "contract_type": "call",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 620.0,
+    "ticker": "O:SPY270115C00620000"
+   },
+   "greeks": {
+    "delta": 0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {},
+   "open_interest": 50,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  }
+ ]
+}

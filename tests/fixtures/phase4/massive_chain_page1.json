@@ -1,0 +1,80 @@
+{
+ "_fixture_note": "HAND-WRITTEN FIXTURE in the provider's documented response shape. Every value is invented for tests; this is NOT market data (dataset sample_fixtures, provenance sample).",
+ "status": "OK",
+ "request_id": "fixture-1",
+ "results": [
+  {
+   "break_even_price": 608.3,
+   "day": {
+    "volume": 1234,
+    "close": 18.200000000000003
+   },
+   "details": {
+    "contract_type": "call",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 590.0,
+    "ticker": "O:SPY270115C00590000"
+   },
+   "greeks": {
+    "delta": 0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {
+    "ask": 18.3,
+    "ask_size": 40,
+    "bid": 18.1,
+    "bid_size": 35,
+    "last_updated": 1797885870000000000,
+    "midpoint": 18.200000000000003,
+    "timeframe": "DELAYED"
+   },
+   "open_interest": 5000,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  },
+  {
+   "break_even_price": 597.35,
+   "day": {
+    "volume": 1234,
+    "close": 7.275
+   },
+   "details": {
+    "contract_type": "put",
+    "exercise_style": "american",
+    "expiration_date": "2027-01-15",
+    "shares_per_contract": 100,
+    "strike_price": 590.0,
+    "ticker": "O:SPY270115P00590000"
+   },
+   "greeks": {
+    "delta": -0.5,
+    "gamma": 0.01
+   },
+   "implied_volatility": 0.17,
+   "last_quote": {
+    "ask": 7.35,
+    "ask_size": 40,
+    "bid": 7.2,
+    "bid_size": 35,
+    "last_updated": 1797885870000000000,
+    "midpoint": 7.275,
+    "timeframe": "DELAYED"
+   },
+   "open_interest": 6100,
+   "underlying_asset": {
+    "price": 601.23,
+    "last_updated": 1797885868000000000,
+    "ticker": "SPY",
+    "timeframe": "DELAYED"
+   }
+  }
+ ],
+ "next_url": "https://api.massive.com/v3/snapshot/options/SPY?cursor=FIXTURE"
+}

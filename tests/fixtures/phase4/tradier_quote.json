@@ -1,0 +1,15 @@
+{
+ "_fixture_note": "HAND-WRITTEN FIXTURE in the provider's documented response shape. Every value is invented for tests; this is NOT market data (dataset sample_fixtures, provenance sample).",
+ "quotes": {
+  "quote": {
+   "symbol": "SPY",
+   "type": "etf",
+   "last": 601.22,
+   "bid": 601.21,
+   "ask": 601.24,
+   "bid_date": 1797885868000,
+   "ask_date": 1797885868000,
+   "trade_date": 1797885868000
+  }
+ }
+}
