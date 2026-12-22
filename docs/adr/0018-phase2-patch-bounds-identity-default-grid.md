@@ -68,3 +68,16 @@ A test pins two values computed from e91bf96. The resolved grid is reported in
 `diagnostics["time_grid"]`.
 
 The Phase 2 studies, harness and baselines name their grids explicitly and are unaffected.
+
+## Amendment (review 2 of PR #4 at fb9d61c, finding 4)
+
+The American call screening upper bound was S. That is invalid for a negative continuous
+yield: with S = 100, K = 1, T = 1, r = 0, q = −0.1, the lower bound (109.517) exceeded it, and
+so did the valid European price.
+
+The bound is now S·max(1, e^{−qT}): the value of a claim to S_t paid at any time t ≤ T is at
+most S e^{−qt}, since cash payments only lower it. For q ≥ 0 this is exactly S, so ordinary
+bounds are unchanged; a test pins this.
+
+Regression tests: the reproduction itself; FD American prices inside the bounds for calls and
+puts over four negative-carry (r, q) pairs; unchanged bounds for q ≥ 0.

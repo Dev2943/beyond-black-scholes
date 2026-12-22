@@ -23,8 +23,11 @@ Two kinds of bound are kept apart:
     call >= max_t (PV_lo(t) - K e^{-rt}), evaluated at 0, T, just before every ex-date and at the
     stationary point of A e^{-qt} - K e^{-rt} inside each dividend-free interval;
     put  >= max_t (K e^{-rt} - S e^{-qt}), at 0, T and its stationary point.
-    Upper: call <= S (a claim to S at a stopping time is worth at most S when payouts are
-    non-negative); put <= K max(1, e^{-rT}) (the payoff is at most K, paid at some t <= T).
+    Upper: call <= S max(1, e^{-qT}): the payoff is at most S_tau, and the value of a claim to
+    S_t paid at any fixed or stopping time t <= T is at most S e^{-qt} (cash payments only lower
+    it), whose supremum over [0, T] is S for q >= 0 and S e^{-qT} for q < 0. (Phase 2 review,
+    finding 4: the earlier bound S was invalid for a negative yield; for q >= 0 it is unchanged.)
+    Put <= K max(1, e^{-rT}) (the payoff is at most K, paid at some t <= T).
 * **Model-implied bounds** (:func:`model_bounds`) use the exact model value of PV(S_T)
   (put-call parity of the model-A quadrature), so they need sigma and hold for the model price
   only: European call in [max(PV - K e^{-rT}, 0), PV], put in [max(K e^{-rT} - PV, 0), K e^{-rT}].
@@ -104,7 +107,8 @@ def screening_bounds(right: str, exercise: str, S: float, K: float, T: float, r:
     if right == "call":
         lo, up = max(pv_lo - disc_k, 0.0), pv_hi
         if exercise == "american":
-            lo, up = max(lo, _american_call_lower(S, K, T, r, q, divs)), S
+            lo = max(lo, _american_call_lower(S, K, T, r, q, divs))
+            up = S * max(1.0, math.exp(-q * T))  # = S for q >= 0 (unchanged)
     else:
         lo, up = max(disc_k - pv_hi, 0.0), disc_k
         if exercise == "american":
