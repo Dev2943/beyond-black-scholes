@@ -26,7 +26,7 @@ contracts at the frozen volatility.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -37,7 +37,8 @@ from numpy.typing import NDArray
 from amopt.core.seeds import generator
 from amopt.data.pit import PITRecord, PITStore, PITView, open_interest_record
 from amopt.pricing.bsm import bsm_price
-from amopt.validation.leakage import PipelineOutput
+from amopt.validation.leakage import PipelineOutput, eligible_from_fold
+from amopt.validation.splits import Fold, SplitConfig, walk_forward
 
 __all__ = ["LEAKS", "SyntheticPIT", "TradingPipeline", "make_dataset"]
 
@@ -246,6 +247,11 @@ LEAKS: dict[str, tuple[str, ...]] = {
     "early_split_adjustment": ("L5",),  # applies an announced split before it is effective
     "unannounced_split": ("L5",),  # uses a split not yet announced
     "full_sample_scaler": ("L6",),  # scaler fitted on the whole history
+    # review 2, finding 2: data ALREADY PUBLISHED at the origin but outside the training fold
+    "scaler_on_published_evaluation_data": ("L6",),  # all closes <= origin (eval + purged rows)
+    "calibration_on_evaluation_period": ("L6",),  # window ends at origin - embargo, not at the
+    #                                               fold's training cut-off (L8 alone passes it)
+    "misdeclared_fit": ("L6",),  # declares training-fold inputs, actually fits on all <= origin
     "target_in_features": ("L7",),  # the target column, by name
     "renamed_target_copy": ("L7",),  # the target values under an innocent name
     "calibration_without_embargo": ("L8",),  # calibration window ends at the origin
@@ -254,10 +260,16 @@ LEAKS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Walk-forward design of the synthetic pipeline: each origin belongs to a test block whose
+#: training fold is purged and embargoed (amopt.validation.splits). Review 2 (finding 2).
+DEFAULT_SPLIT = SplitConfig(horizon=5, initial_window=20, test_size=10, embargo=5)
+
+
 @dataclass
 class TradingPipeline:
     data: SyntheticPIT
     leak: str | None = None
+    split: SplitConfig = DEFAULT_SPLIT
     config: Mapping[str, Any] = field(
         default_factory=lambda: {
             "allow_forecast_dividends": False,
@@ -266,6 +278,22 @@ class TradingPipeline:
             "embargo_days": 7,
         }
     )
+
+    def fold(self, origin: datetime) -> Fold:
+        """The walk-forward fold whose test block contains ``origin``."""
+        idx = next(i for i, d in enumerate(self.data.dates) if d.date() == origin.date())
+        for f in walk_forward(len(self.data.dates), self.split):
+            if idx in f.test:
+                return f
+        raise ValueError(f"origin {origin.date()} is not in any test block")
+
+    def eligible(self, origin: datetime) -> Callable[[PITRecord], bool]:
+        """L6 eligibility: closes on the fold's training dates (other kinds are context)."""
+        return eligible_from_fold(self.fold(origin), self.data.dates, ["underlying_close"])
+
+    def fit_transforms(self, store: PITStore, origin: datetime) -> dict[str, NDArray[np.float64]]:
+        """The pipeline's own refit from ``store`` alone (L6 passes a training-only store)."""
+        return self.run(store, origin).preprocessing_params
 
     def _records(self, view: PITView, store: PITStore, kind: str, t: datetime) -> list[PITRecord]:
         """Honest access goes through the view; some leaks bypass it on purpose."""
@@ -319,19 +347,20 @@ class TradingPipeline:
         px = np.array([adj(r) for r in closes])
         ts = [r.event_ts for r in closes]
         s_now = float(px[[i for i, x in enumerate(ts) if x <= t][-1]])
-        # calibration: trailing window ending at origin - embargo (L8)
+        # Fitting (review 2, finding 2): the scaler and the volatility calibration use ONLY the
+        # closes on the training dates of the origin's walk-forward fold (purge and embargo
+        # applied). Data published by the origin but in the evaluation, purged or embargoed
+        # part of the sample is not training data.
+        train_days = {self.data.dates[k].date() for k in self.fold(t).train}
         emb = timedelta(days=int(cfg["embargo_days"]))
-        end = t if self.leak == "calibration_without_embargo" else t - emb
-        start = end - timedelta(days=int(cfg["calibration_days"]))
-        # the "future_closes" leak looks forward (realised vol over the coming week) while
-        # REPORTING the honest window: only reruns on modified data (L1/L2) can expose it
-        w_end = t + timedelta(days=7) if self.leak == "future_closes" else end
-        win = np.array([p for p, x in zip(px, ts, strict=True) if start <= x <= w_end])
-        lr = np.diff(np.log(win))
-        sigma_hat = float(np.std(lr, ddof=1) * math.sqrt(252.0)) if lr.size > 2 else 0.3
-        # preprocessing: scaler of log returns fitted on data available at the origin (L6)
-        hist = px if self.leak == "full_sample_scaler" else px[[x <= t for x in ts]]
-        if self.leak == "full_sample_scaler":
+        train = [k for k, r in enumerate(closes) if r.event_ts.date() in train_days]
+        if self.leak in ("scaler_on_published_evaluation_data", "misdeclared_fit"):
+            scaler_idx = [k for k, x in enumerate(ts) if x <= t]
+        elif self.leak == "full_sample_scaler":
+            scaler_idx = list(range(len(closes)))
+        else:
+            scaler_idx = train
+        if self.leak == "full_sample_scaler":  # raw prints of the whole store
             hist = np.array(
                 [
                     float(r.payload["close"])
@@ -339,8 +368,40 @@ class TradingPipeline:
                     if r.kind == "underlying_close" and r.supersedes_id is None
                 ]
             )
+            scaler_ids = [
+                r.record_id
+                for r in store.all()
+                if r.kind == "underlying_close" and r.supersedes_id is None
+            ]
+        else:
+            hist = px[scaler_idx]
+            scaler_ids = [closes[k].record_id for k in scaler_idx]
+        if self.leak == "misdeclared_fit":
+            scaler_ids = [closes[k].record_id for k in train]  # the declaration lies
         hr = np.diff(np.log(hist))
-        mu, sd = float(np.mean(hr)), float(np.std(hr))
+        mu, sd = (float(np.mean(hr)), float(np.std(hr))) if hr.size else (0.0, 1.0)
+        # calibration window: the last `calibration_days` of the training fold
+        last_train = ts[train[-1]] if train else t - emb
+        if self.leak == "calibration_without_embargo":
+            end = t
+        elif self.leak == "calibration_on_evaluation_period":
+            end = t - emb  # honours L8's embargo, but runs into the evaluation block
+        else:
+            end = last_train
+        start = end - timedelta(days=int(cfg["calibration_days"]))
+        # the "future_closes" leak looks forward (realised vol over the coming week) while
+        # REPORTING the honest window: only reruns on modified data (L1/L2) can expose it
+        w_end = t + timedelta(days=7) if self.leak == "future_closes" else end
+        cal_idx = [k for k, x in enumerate(ts) if start <= x <= w_end]
+        if self.leak not in (
+            "calibration_without_embargo",
+            "future_closes",
+            "calibration_on_evaluation_period",
+        ):
+            cal_idx = [k for k in cal_idx if k in set(train)]
+        lr = np.diff(np.log(px[cal_idx]))
+        sigma_hat = float(np.std(lr, ddof=1) * math.sqrt(252.0)) if lr.size > 2 else 0.3
+        cal_ids = [closes[k].record_id for k in cal_idx]
         # open interest: the latest visible value per contract (L3)
         if self.leak == "same_day_open_interest":
             oi_recs = [
@@ -417,6 +478,10 @@ class TradingPipeline:
             diagnostic_provenance=dprov,
             applied_adjustments=applied,
             calibration_window=(start, end),
-            preprocessing_params={"return_scaler": np.array([mu, sd])},
+            preprocessing_params={
+                "return_scaler": np.array([mu, sd]),
+                "volatility_calibration": np.array([sigma_hat]),
+            },
+            fit_records={"return_scaler": scaler_ids, "volatility_calibration": cal_ids},
             trade_date=t.replace(hour=0, minute=0),
         )

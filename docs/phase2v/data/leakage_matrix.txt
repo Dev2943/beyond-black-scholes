@@ -1,20 +1,23 @@
 | pipeline | designated | fired (any origin) | designated fired / leak active / runs | verdict |
 |---|---|---|---|---|
 | clean | - | none | -/-/24 | PASS |
-| future_closes | L1, L2 | L1, L2, L5 | 24/24/24 | PASS |
-| early_revision | L5 | L1, L2, L5, L6 | 2/2/24 | PASS |
+| future_closes | L1, L2 | L1, L2, L5, L6 | 24/24/24 | PASS |
+| early_revision | L5 | L5 | 2/2/24 | PASS |
 | same_day_open_interest | L3 | L1, L2, L3, L5 | 24/24/24 | PASS |
 | forecast_dividend | L4 | L4 | 24/24/24 | PASS |
 | unannounced_dividend | L4 | L1, L2, L4, L5 | 16/16/24 | PASS |
 | early_split_adjustment | L5 | L5 | 4/4/24 | PASS |
-| unannounced_split | L5 | L1, L2, L5, L6 | 22/22/24 | PASS |
+| unannounced_split | L5 | L1, L2, L5 | 22/22/24 | PASS |
 | full_sample_scaler | L6 | L1, L2, L6 | 24/24/24 | PASS |
+| scaler_on_published_evaluation_data | L6 | L6 | 24/24/24 | PASS |
+| calibration_on_evaluation_period | L6 | L6 | 24/24/24 | PASS |
+| misdeclared_fit | L6 | L6 | 24/24/24 | PASS |
 | target_in_features | L7 | L1, L2, L5, L7 | 24/24/24 | PASS |
 | renamed_target_copy | L7 | L1, L2, L5, L7 | 24/24/24 | PASS |
-| calibration_without_embargo | L8 | L8 | 24/24/24 | PASS |
+| calibration_without_embargo | L8 | L6, L8 | 24/24/24 | PASS |
 | vendor_iv_feature | L9 | L9 | 24/24/24 | PASS |
 | vendor_iv_diagnostic_without_flag | L9 | L9 | 24/24/24 | PASS |
 
 active leaks missed by their designated controls: none
 controls firing where nothing leaked (false alarms): none
-verdict: 13 injected leaks; clean pipeline passes L1, L2, L3, L4, L5, L6, L7, L8, L9 at 24 runs; every active leak detected: PASS
+verdict: 16 injected leaks; clean pipeline passes L1, L2, L3, L4, L5, L6, L7, L8, L9 at 24 runs; every active leak detected: PASS

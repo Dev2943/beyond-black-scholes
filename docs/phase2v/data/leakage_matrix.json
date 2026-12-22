@@ -16,7 +16,8 @@
    "fired": [
     "L1",
     "L2",
-    "L5"
+    "L5",
+    "L6"
    ],
    "detected": 24,
    "active": 24,
@@ -28,10 +29,7 @@
     "L5"
    ],
    "fired": [
-    "L1",
-    "L2",
-    "L5",
-    "L6"
+    "L5"
    ],
    "detected": 2,
    "active": 2,
@@ -99,8 +97,7 @@
    "fired": [
     "L1",
     "L2",
-    "L5",
-    "L6"
+    "L5"
    ],
    "detected": 22,
    "active": 22,
@@ -114,6 +111,42 @@
    "fired": [
     "L1",
     "L2",
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "scaler_on_published_evaluation_data": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "calibration_on_evaluation_period": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
+    "L6"
+   ],
+   "detected": 24,
+   "active": 24,
+   "runs": 24,
+   "ok": true
+  },
+  "misdeclared_fit": {
+   "designated": [
+    "L6"
+   ],
+   "fired": [
     "L6"
    ],
    "detected": 24,
@@ -156,6 +189,7 @@
     "L8"
    ],
    "fired": [
+    "L6",
     "L8"
    ],
    "detected": 24,

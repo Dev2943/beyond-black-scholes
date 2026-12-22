@@ -9,8 +9,13 @@ The nine controls, verbatim in intent from the handover (Part 4, section 3):
 * L5  no adjusted contract or action with effective_ts or published_ts > t is visible/applied.
       (An action *announced* by t with a later effective date is legitimate information; its
       *adjustment* must not be applied before effective_ts.)
-* L6  scalers and other transforms are fitted on training data only: their parameters equal a
-      fit on data truncated at the origin.
+* L6  scalers, other transforms AND calibrations are fitted on the eligible training fold only
+      (after purge and embargo). Review 2 (finding 2): comparing with a rerun on data truncated
+      at the origin was insufficient, because evaluation-period and purged/embargoed rows can
+      already be published at the origin. L6 now requires the fold (``training_eligible``):
+      (a) every record a transform declares it was fitted on is eligible, and (b) the pipeline's
+      own refit on a store holding ONLY eligible records of the fitted kinds reproduces every
+      parameter exactly (this catches fits whose declared inputs are not what they used).
 * L7  no target column appears in the feature matrix (by name or by value).
 * L8  the calibration sample ends at least the embargo before the test origin.
 * L9  vendor-computed implied volatility and Greeks are excluded from features unless a config
@@ -45,6 +50,7 @@ __all__ = [
     "LeakageReport",
     "PipelineOutput",
     "ResearchPipeline",
+    "eligible_from_fold",
     "leakage_suite",
 ]
 
@@ -62,6 +68,8 @@ class PipelineOutput:
     applied_adjustments: list[str] = field(default_factory=list)
     calibration_window: tuple[datetime, datetime] | None = None
     preprocessing_params: dict[str, NDArray[np.float64]] = field(default_factory=dict)
+    #: transform / calibration name -> record ids it was fitted on (required for L6)
+    fit_records: dict[str, list[str]] = field(default_factory=dict)
     trade_date: datetime | None = None  # the trading date the forecast is made on
 
 
@@ -69,6 +77,26 @@ class ResearchPipeline(Protocol):
     config: Mapping[str, Any]
 
     def run(self, store: PITStore, origin: datetime) -> PipelineOutput: ...
+
+    def fit_transforms(self, store: PITStore, origin: datetime) -> dict[str, NDArray[np.float64]]:
+        """Fit every transform and calibration from ``store`` alone (used by L6 with a store that
+        holds only eligible training records of the fitted kinds)."""
+        ...
+
+
+def eligible_from_fold(
+    fold: Any, dates: Sequence[datetime], fitted_kinds: Sequence[str]
+) -> Callable[[PITRecord], bool]:
+    """Eligibility for L6: records of ``fitted_kinds`` are eligible iff their event date is a
+    training origin of ``fold`` (amopt.validation.splits.Fold, purge and embargo applied);
+    records of other kinds are context and are kept."""
+    train_days = {dates[i].date() for i in fold.train}
+    kinds = set(fitted_kinds)
+
+    def ok(r: PITRecord) -> bool:
+        return r.kind not in kinds or r.event_ts.date() in train_days
+
+    return ok
 
 
 @dataclass(frozen=True)
@@ -182,14 +210,39 @@ def _l5(store: PITStore, t: datetime, out: PipelineOutput) -> CheckResult:
     )
 
 
-def _l6(p: ResearchPipeline, store: PITStore, t: datetime, base: PipelineOutput) -> CheckResult:
-    trunc = p.run(store.without_future(t), t).preprocessing_params
-    if set(trunc) != set(base.preprocessing_params):
-        return CheckResult("L6", False, "preprocessing parameter sets differ")
+def _l6(
+    p: ResearchPipeline,
+    store: PITStore,
+    t: datetime,
+    base: PipelineOutput,
+    eligible: Callable[[PITRecord], bool] | None,
+) -> CheckResult:
+    if eligible is None:
+        return CheckResult(
+            "L6", False, "the eligible training fold is required (training_eligible)"
+        )
+    by_id = {r.record_id: r for r in store.all()}
+    undeclared = [k for k in base.preprocessing_params if k not in base.fit_records]
+    if undeclared:
+        return CheckResult("L6", False, f"fit data not declared for {undeclared}")
+    bad = {
+        k: [i for i in ids if i not in by_id or not eligible(by_id[i])]
+        for k, ids in base.fit_records.items()
+    }
+    bad = {k: v for k, v in bad.items() if v}
+    if bad:
+        n = {k: len(v) for k, v in bad.items()}
+        return CheckResult("L6", False, f"fitted on records outside the training fold: {n}")
+    refit_fn = getattr(p, "fit_transforms", None)
+    if refit_fn is None:
+        return CheckResult("L6", False, "the pipeline cannot be refitted on the training fold")
+    refit = refit_fn(PITStore(r for r in store.all() if eligible(r)), t)
+    if set(refit) != set(base.preprocessing_params):
+        return CheckResult("L6", False, "refit parameter sets differ")
     for k, v in base.preprocessing_params.items():
-        if not np.array_equal(v, trunc[k], equal_nan=True):
-            return CheckResult("L6", False, f"transform {k!r} differs from a fit on truncated data")
-    return CheckResult("L6", True, f"{len(trunc)} transforms equal fits on truncated data")
+        if not np.array_equal(v, refit[k], equal_nan=True):
+            return CheckResult("L6", False, f"{k!r} differs from a refit on the training fold only")
+    return CheckResult("L6", True, f"{len(refit)} transforms equal refits on the training fold")
 
 
 def _l7(
@@ -260,6 +313,7 @@ def leakage_suite(
     target_values: NDArray[np.float64] | None = None,
     seed: int = 0,
     checks: Sequence[str] = CHECKS,
+    training_eligible: Callable[[PITRecord], bool] | None = None,
 ) -> LeakageReport:
     """Run the requested checks at one origin."""
     base = pipeline.run(store, origin)
@@ -269,7 +323,7 @@ def leakage_suite(
         "L3": lambda: _l3(store, origin, base),
         "L4": lambda: _l4(pipeline, store, origin, base),
         "L5": lambda: _l5(store, origin, base),
-        "L6": lambda: _l6(pipeline, store, origin, base),
+        "L6": lambda: _l6(pipeline, store, origin, base, training_eligible),
         "L7": lambda: _l7(base, target_names, target_values),
         "L8": lambda: _l8(pipeline, origin, base, embargo),
         "L9": lambda: _l9(pipeline, base),

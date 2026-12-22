@@ -24,7 +24,13 @@ EMB = timedelta(days=7)
 
 def _suite(p: TradingPipeline, i: int):  # type: ignore[no-untyped-def]
     return leakage_suite(
-        p, DATA.store, DATA.origin(i), embargo=EMB, target_values=DATA.targets(i), seed=i
+        p,
+        DATA.store,
+        DATA.origin(i),
+        embargo=EMB,
+        target_values=DATA.targets(i),
+        seed=i,
+        training_eligible=p.eligible(DATA.origin(i)),
     )
 
 
@@ -50,15 +56,15 @@ def test_each_control_is_exercised_by_some_leak() -> None:
 
 def test_forecast_dividends_pass_when_explicitly_enabled() -> None:
     cfg = dict(TradingPipeline(DATA).config) | {"allow_forecast_dividends": True}
-    p = TradingPipeline(DATA, None, cfg)
+    p = TradingPipeline(DATA, None, config=cfg)
     for i in (35, 100):
         assert _suite(p, i).passed
 
 
 def test_vendor_fields_allowed_only_as_flagged_diagnostics() -> None:
     cfg = dict(TradingPipeline(DATA).config) | {"vendor_fields_diagnostic": True}
-    assert _suite(TradingPipeline(DATA, None, cfg), 100).passed  # diagnostic, flag set
-    feature = _suite(TradingPipeline(DATA, "vendor_iv_feature", cfg), 100)
+    assert _suite(TradingPipeline(DATA, None, config=cfg), 100).passed  # diagnostic, flag set
+    feature = _suite(TradingPipeline(DATA, "vendor_iv_feature", config=cfg), 100)
     assert "L9" in feature.failed()  # a feature is never allowed, flag or not
 
 

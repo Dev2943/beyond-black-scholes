@@ -74,7 +74,13 @@ def main() -> None:
                 p = TradingPipeline(d, leak)
                 f = set(
                     leakage_suite(
-                        p, d.store, d.origin(i), embargo=EMB, target_values=d.targets(i), seed=i
+                        p,
+                        d.store,
+                        d.origin(i),
+                        embargo=EMB,
+                        target_values=d.targets(i),
+                        seed=i,
+                        training_eligible=p.eligible(d.origin(i)),
                     ).failed()
                 )
                 fired |= f
