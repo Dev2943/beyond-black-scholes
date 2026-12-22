@@ -78,6 +78,12 @@ class AmericanIVResult:
     numerically_identifiable: bool | None = None
     function_evals: int = 0
     diagnostics: dict[str, float] = field(default_factory=dict)
+    #: why an interval or an engine-error estimate is missing (text; empty when nothing is)
+    notes: tuple[str, ...] = ()
+
+    @property
+    def diagnostics_text(self) -> str:
+        return "; ".join(self.notes)
 
     @property
     def ok(self) -> bool:
@@ -246,36 +252,53 @@ def american_implied_vol(
     except (_EngineFailureError, RuntimeError, ValueError) as e:
         return mk(math.nan, IVStatus.NON_CONVERGENCE, str(e))
     diag: dict[str, float] = {}
+    notes: list[str] = []
     eng_err = math.nan
     s_unc = math.nan
     eng_int = (math.nan, math.nan)
+    error_engine_failed = False
     if error_engine is not None:
         ref = _price(error_engine, contract, state, root)
         if ref.ok:
             eng_err = abs(ref.value - P(root))
             diag["error_engine_price"] = ref.value
+        else:
+            # an engine-error estimate was requested and could not be made: the root's
+            # precision is unknown, which is not the same as zero engine error
+            error_engine_failed = True
+            name_e = getattr(error_engine, "name", type(error_engine).__name__)
+            notes.append(f"error engine {name_e} failed: {ref.status.value}")
     precision = (eng_err if math.isfinite(eng_err) else 0.0) + price_tol
-    if vega > 0:
+    if vega > 0 and not error_engine_failed:
         s_unc = precision / vega
         eng_int = (max(0.0, root - s_unc), root + s_unc)
-    ident = bool(vega > 0 and s_unc / root <= max_rel_uncertainty)
+    ident: bool | None = (
+        None if error_engine_failed else bool(vega > 0 and s_unc / root <= max_rel_uncertainty)
+    )
     interval, kinds = None, None
     if bid is not None or ask is not None:
-        interval, kinds = _band(
-            P, bid, ask, sigma_min, sigma_max, p_lo, p_hi, lo_b, up_b, xtol, max_iter, price_tol
-        )
-    status = IVStatus.SUCCESS if ident else IVStatus.NOT_IDENTIFIABLE
-    reason = (
-        "ok"
-        if ident
-        else (
+        problem = _quote_problem(bid, ask)
+        if problem:
+            notes.append(f"no bid-ask interval: {problem} quote")
+        else:
+            interval, kinds = _band(
+                P, bid, ask, sigma_min, sigma_max, p_lo, p_hi, lo_b, up_b, xtol, max_iter,
+                price_tol,
+            )  # fmt: skip
+    if error_engine_failed:
+        status = IVStatus.NOT_IDENTIFIABLE
+        reason = "engine error could not be measured (" + notes[0] + ")"
+    elif ident:
+        status, reason = IVStatus.SUCCESS, "ok"
+    else:
+        status = IVStatus.NOT_IDENTIFIABLE
+        reason = (
             f"sigma uncertainty {s_unc:.3g} from price precision "
             f"{precision:.3g} / vega {vega:.3g} exceeds "
             f"{max_rel_uncertainty:.0%} of sigma"
         )
-    )
     return mk(
-        root if ident else math.nan,
+        root if status is IVStatus.SUCCESS else math.nan,
         status,
         reason,
         root=root,
@@ -287,7 +310,20 @@ def american_implied_vol(
         interval_kinds=kinds,
         numerically_identifiable=ident,
         diagnostics=diag,
+        notes=tuple(notes),
     )
+
+
+def _quote_problem(bid: float | None, ask: float | None) -> str:
+    """'' when the given edges can be inverted, else what is wrong with them."""
+    for x in (bid, ask):
+        if x is not None and not math.isfinite(x):
+            return "non-finite"
+        if x is not None and x < 0:
+            return "negative"
+    if bid is not None and ask is not None and bid > ask:
+        return "crossed"
+    return ""
 
 
 class _EngineFailureError(RuntimeError):

@@ -53,7 +53,8 @@ __all__ = [
     "to_row",
 ]
 
-SCHEMA_VERSION = "amopt.chain.v1.1"  # v1.1: + vendor_analytics (additive)
+SCHEMA_VERSION = "amopt.chain.v1.2"  # v1.1: + vendor_analytics; v1.2: + vintage_known on
+# underlying quotes and vendor analytics, vendor_release availability (all additive)
 
 
 class SchemaError(ValueError):
@@ -254,6 +255,9 @@ class UnderlyingQuote:
     retrieved_ts: datetime
     trade_date: date
     ingested_ts: datetime | None = None
+    #: False when the values are a later corrected vintage (e.g. a WRDS download), so they are
+    #: not proof of what was known at the time (PIT view excludes them unless opted in)
+    vintage_known: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "provenance", Provenance(self.provenance))
@@ -447,6 +451,7 @@ class VendorAnalyticRow:
     method: str
     published_ts: datetime
     ingested_ts: datetime | None = None
+    vintage_known: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "provenance", Provenance(self.provenance))
@@ -465,18 +470,26 @@ class AvailabilityPolicy:
       collection: a forecaster at t had exactly what arrived by t.
     * ``public_plus_delay``: event time plus the feed's documented delay (bulk history whose
       quotes were public in real time; a 15-minute delayed feed adds 15 minutes).
+    * ``vendor_release``: when a vendor's end-of-day file containing the row was released.
+      The adapter supplies it explicitly per row (``published`` refuses to derive it), from a
+      stated conservative assumption: the observation time of a market quote is never used as
+      the time its vendor record became available (OptionMetrics: next session open, ADR-0022).
     """
 
     mode: str = "forward"
     delay: timedelta = timedelta(0)
 
     def __post_init__(self) -> None:
-        if self.mode not in ("forward", "public_plus_delay"):
-            raise SchemaError("availability mode must be 'forward' or 'public_plus_delay'")
+        if self.mode not in ("forward", "public_plus_delay", "vendor_release"):
+            raise SchemaError(
+                "availability mode must be 'forward', 'public_plus_delay' or 'vendor_release'"
+            )
         if self.delay < timedelta(0):
             raise SchemaError("delay must be >= 0")
 
     def published(self, event_ts: datetime, retrieved_ts: datetime) -> datetime:
+        if self.mode == "vendor_release":
+            raise SchemaError("vendor_release availability must be supplied per row")
         if self.mode == "forward":
             return retrieved_ts
         return event_ts + self.delay

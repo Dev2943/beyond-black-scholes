@@ -1,23 +1,28 @@
-"""Pull the OptionMetrics IvyDB US research subset from WRDS, on YOUR machine.
+"""Acquire the OptionMetrics IvyDB US research subset from WRDS, on YOUR machine.
 
     uv run --with wrds python scripts/wrds/optionmetrics_pull.py <step> [options]
 
-Steps, in order (each writes under data/wrds/, which git ignores; nothing here is committed):
+Steps, in order. Each one checks that the previous ones succeeded; all output goes under
+data/wrds/, which git ignores. The controls live in amopt.data.adapters.optionmetrics_acquire.
 
-  discover   list optionm tables, map them to datasets, describe their columns, and check
-             them against the adapter's expected names (stops if any is missing)
-  secids     print every Security_Name row for SPY, SPX, XSP (QQQ, IWM with --later) so you
-             can confirm the secids; write your choice to data/wrds/secids.json yourself
-  estimate   row counts per year for the full 2015-2025 request, before pulling anything
-  sample     pull one week (default 2023-03-13..2023-03-17) for the confirmed secids
-  validate   normalize the sample with the Phase 4 adapter, screen it, and write a coverage
-             and convention report (data/wrds/reports/)
-  full       pull year by year; refuses unless data/wrds/APPROVED_FULL exists (you create it
-             after reading the sample report and confirming the licence terms)
+  discover   map optionm tables to datasets; check the mapped columns on EVERY table the
+             research years need, and year coverage. Only a clean run writes discovery.json
+  authorize  record, in data/licences.toml, your authorization to download to this machine
+             (interactive; grants local acquisition and research only, never publication)
+  secids     Security_Name candidates for SPY, SPX, XSP (QQQ, IWM with --later) ->
+             data/wrds/secid_candidates.parquet; then write data/wrds/secids.json yourself
+  estimate   row counts of every part of the full request (auxiliary tables included) and
+             option coverage per secid and year -> data/wrds/estimate.json + spec hash
+  sample     download the one-week sample (same tables and filters as full)
+  verify     check a download against its manifest (--mode sample|full)
+  validate   normalize the sample; writes reports/local/ (keep private) and reports/shareable/
+             (aggregate counts only); exits 1 unless everything required is present
+  approve    bind the full acquisition to the reviewed specification (retype its hash)
+  full       download 2015-2025 part by part; resumable; refuses without a matching approval
 
-Credentials: the wrds package asks for your password interactively and can store it in your
-own ~/.pgpass. This script never reads, prints or stores a password, and never asks for one.
-Set WRDS_USERNAME in your shell to skip the username prompt.
+Credentials: the wrds package asks for your password (and Duo) itself and can store it in your
+own ~/.pgpass. This script never reads, prints or stores a password. Set WRDS_USERNAME to skip
+the username prompt.
 """
 
 from __future__ import annotations
@@ -33,202 +38,130 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from amopt.data.adapters.optionmetrics import COLUMNS, check_columns  # noqa: E402
-from amopt.data.adapters.optionmetrics_sql import (  # noqa: E402
-    count_sql,
-    match_tables,
-    pull_sql,
-    secid_sql,
-)
+import pyarrow as pa  # noqa: E402
+
+from amopt.data.adapters import optionmetrics_acquire as acq  # noqa: E402
+from amopt.data.licensing import Purpose  # noqa: E402
 
 OUT = ROOT / "data" / "wrds"
+LICENCES = ROOT / "data" / "licences.toml"
 PRIMARY = ["SPY", "SPX", "XSP"]
 LATER = ["QQQ", "IWM"]
-YEARS = range(2015, 2026)
-MAX_DTE = 730  # days to expiry kept (two years covers every surface tenor studied)
-SURFACE_DAYS = [30, 91, 182, 365]
+YEARS = tuple(range(2015, 2026))
 
 
-def _connect() -> Any:
-    try:
-        import wrds  # type: ignore[import-not-found]
-    except ImportError:
-        sys.exit(
-            "install on demand: uv run --with wrds python scripts/wrds/optionmetrics_pull.py ..."
-        )
-    return wrds.Connection(wrds_username=os.environ.get("WRDS_USERNAME"))
+class WRDS:
+    """Adapts wrds.Connection to the Connection protocol (pandas -> pyarrow)."""
+
+    def __init__(self) -> None:
+        try:
+            import wrds  # type: ignore[import-not-found]
+        except ImportError:
+            sys.exit("run with: uv run --with wrds python scripts/wrds/optionmetrics_pull.py ...")
+        self._db = wrds.Connection(wrds_username=os.environ.get("WRDS_USERNAME"))
+
+    def list_tables(self, library: str) -> list[str]:
+        return list(self._db.list_tables(library=library))
+
+    def describe_table(self, library: str, table: str) -> list[str]:
+        return [str(c) for c in self._db.describe_table(library=library, table=table)["name"]]
+
+    def raw_sql(self, sql: str) -> pa.Table:
+        return pa.Table.from_pandas(self._db.raw_sql(sql), preserve_index=False)
+
+    def close(self) -> None:
+        self._db.close()
 
 
-def _tables() -> dict[str, dict[str, str]]:
-    p = OUT / "tables.json"
-    if not p.exists():
-        sys.exit("run `discover` first")
-    return json.loads(p.read_text())
-
-
-def _secids() -> dict[str, int]:
-    p = OUT / "secids.json"
-    if not p.exists():
-        sys.exit('create data/wrds/secids.json yourself after `secids`, e.g. {"SPY": 0, ...}')
-    return {k: int(v) for k, v in json.loads(p.read_text()).items()}
-
-
-def _year_table(tables: dict[str, dict[str, str]], ds: str, year: int) -> str | None:
-    t = tables[ds]
-    return t.get(str(year)) or t.get("all")
-
-
-def discover(db: Any) -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    names = db.list_tables(library="optionm")
-    tables = match_tables(names)
-    (OUT / "tables.json").write_text(json.dumps(tables, indent=2, sort_keys=True))
-    problems = []
-    described: dict[str, list[str]] = {}
-    for ds, by_year in tables.items():
-        if not by_year:
-            problems.append(f"{ds}: no table matched (edit data/wrds/tables.json by hand)")
-            continue
-        sample_table = by_year[sorted(by_year)[-1]]
-        cols = list(db.describe_table(library="optionm", table=sample_table)["name"])
-        described[ds] = cols
-        missing = check_columns(ds, cols)
-        if missing:
-            problems.append(f"{ds} ({sample_table}): missing {missing}; available {cols}")
-    (OUT / "described_columns.json").write_text(json.dumps(described, indent=2, sort_keys=True))
-    years = sorted(int(y) for y in tables["option_price"] if y != "all")
-    print(f"option_price years on this account: {years[:1]}..{years[-1:]}")
-    if problems:
-        print("STOP: the adapter's column mapping does not match WRDS:\n  " + "\n  ".join(problems))
-        sys.exit(2)
-    print("column mapping matches; next: secids")
-
-
-def secids(db: Any, later: bool) -> None:
-    tables = _tables()
-    t = tables["security_name"]["all"]
-    df = db.raw_sql(secid_sql(t, PRIMARY + (LATER if later else [])))
-    OUT.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT / "secid_candidates.csv", index=False)
-    print(df.to_string())
-    print("\nConfirm one secid per ticker (issuer, cusip, dates); write data/wrds/secids.json")
-
-
-def estimate(db: Any) -> None:
-    tables, ids = _tables(), _secids()
-    rows = []
-    for y in YEARS:
-        t = _year_table(tables, "option_price", y)
-        if t is None:
-            rows.append((y, None))
-            continue
-        n = db.raw_sql(
-            count_sql(
-                "option_price",
-                t,
-                secids=list(ids.values()),
-                start=date(y, 1, 1),
-                end=date(y, 12, 31),
-                max_days_to_expiry=MAX_DTE,
-            )
-        )["n"].iloc[0]
-        rows.append((y, int(n)))
-    total = sum(n for _, n in rows if n)
-    for y, n in rows:
-        print(f"{y}: {n if n is not None else 'no table'} option rows")
-    print(f"total {total:,} rows (~{total * 150 / 1e9:.1f} GB as raw rows, far less as Parquet)")
-
-
-def _pull(db: Any, ds: str, table: str, ids: list[int], start: date, end: date, dest: Path) -> int:
-    sql = pull_sql(
-        ds,
-        table,
-        secids=ids,
-        start=start,
-        end=end,
-        max_days_to_expiry=MAX_DTE if ds == "option_price" else None,
-        surface_days=SURFACE_DAYS if ds == "volatility_surface" else None,
+def _spec(a: argparse.Namespace) -> acq.AcquisitionSpec:
+    return acq.AcquisitionSpec.of(
+        acq.load_secids(OUT), years=YEARS, sample_start=a.start, sample_end=a.end
     )
-    df = db.raw_sql(
-        sql,
-        date_cols=[
-            c for c in ("date", "exdate", "ex_date", "expiration") if c in COLUMNS[ds].values()
-        ],
-    )
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(dest, index=False)
-    return len(df)
-
-
-DATASETS = [
-    "option_price",
-    "security_price",
-    "distribution",
-    "zero_curve",
-    "forward_price",
-    "index_dividend",
-    "volatility_surface",
-    "historical_volatility",
-]
-
-
-def sample(db: Any, start: date, end: date) -> None:
-    tables, ids = _tables(), list(_secids().values())
-    for ds in DATASETS:
-        t = _year_table(tables, ds, start.year)
-        if t is None:
-            print(f"{ds}: no table for {start.year}")
-            continue
-        s = date(start.year - 2, 1, 1) if ds == "distribution" else start
-        n = _pull(db, ds, t, ids, s, end, OUT / "sample" / f"{ds}.parquet")
-        print(f"{ds}: {n} rows from {t}")
-    t = tables["option_info"]["all"]
-    df = db.raw_sql(
-        f"SELECT {', '.join(sorted(COLUMNS['option_info'].values()))} "
-        f"FROM optionm.{t} WHERE secid IN ({', '.join(map(str, ids))})"
-    )
-    df.to_parquet(OUT / "sample" / "option_info.parquet", index=False)
-    print(f"option_info: {len(df)} rows")
-
-
-def full(db: Any) -> None:
-    if not (OUT / "APPROVED_FULL").exists():
-        sys.exit("refusing: create data/wrds/APPROVED_FULL after reviewing the sample report")
-    tables, ids = _tables(), list(_secids().values())
-    for y in YEARS:
-        for ds in DATASETS:
-            t = _year_table(tables, ds, y)
-            dest = OUT / "raw" / ds / f"{y}.parquet"
-            if t is None or dest.exists():
-                continue
-            n = _pull(db, ds, t, ids, date(y, 1, 1), date(y, 12, 31), dest)
-            print(f"{y} {ds}: {n} rows")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "step", choices=["discover", "secids", "estimate", "sample", "validate", "full"]
-    )
+        "step",
+        choices=["discover", "authorize", "secids", "estimate", "sample", "verify",
+                 "validate", "approve", "full"],
+    )  # fmt: skip
     ap.add_argument("--later", action="store_true", help="include QQQ and IWM in secids")
     ap.add_argument("--start", type=date.fromisoformat, default=date(2023, 3, 13))
     ap.add_argument("--end", type=date.fromisoformat, default=date(2023, 3, 17))
     ap.add_argument("--zero-unit", choices=["percent", "decimal"])
+    ap.add_argument("--mode", choices=["sample", "full"], default="sample")
+    ap.add_argument("--name", help="your name, for authorize and approve")
+    ap.add_argument("--spec-sha256", help="the specification hash printed by estimate")
     a = ap.parse_args()
-    if a.step == "validate":
-        from validate_sample import validate  # same folder; no WRDS connection needed
-
-        validate(OUT, _secids(), a.zero_unit)
-        return
-    db = _connect()
     try:
-        {
-            "discover": lambda: discover(db),
-            "secids": lambda: secids(db, a.later),
-            "estimate": lambda: estimate(db),
-            "sample": lambda: sample(db, a.start, a.end),
-            "full": lambda: full(db),
-        }[a.step]()
+        run(a)
+    except acq.AcquisitionError as e:
+        sys.exit(f"STOP: {e}")
+
+
+def run(a: argparse.Namespace) -> None:
+    if a.step == "authorize":
+        print(acq.AUTH_STATEMENT, "\n")
+        if input("Type AUTHORIZE to record this in data/licences.toml: ").strip() != "AUTHORIZE":
+            sys.exit("not recorded")
+        acq.record_authorization(LICENCES, a.name or "", date.today(), acq.AUTH_STATEMENT)
+        print("recorded; retain_until and publication permissions are still pending")
+        return
+    if a.step == "verify":
+        disc = acq.require_discovery(OUT, YEARS)
+        probs = acq.verify(OUT, _spec(a), disc, a.mode)
+        print("\n".join(probs) if probs else f"{a.mode}: complete and intact")
+        sys.exit(1 if probs else 0)
+    if a.step == "validate":
+        acq.require_licence(LICENCES, Purpose.RESEARCH)
+        disc = acq.require_discovery(OUT, YEARS)
+        res = acq.validate_sample(OUT, _spec(a), disc, a.zero_unit)
+        loc, sh = acq.write_reports(OUT, res)
+        print(json.dumps(res.shareable, indent=2, default=str))
+        print(f"\n{res.status}. Local diagnostics (private): {loc}\nShareable summary: {sh}")
+        sys.exit(0 if res.status == "PASS" else 1)
+    if a.step == "approve":
+        spec = _spec(a)
+        acq.approve(OUT, spec, a.spec_sha256 or "", a.name or "")
+        print(f"approved specification {spec.sha256()}")
+        return
+    db: Any = WRDS()
+    try:
+        if a.step == "discover":
+            m = acq.run_discovery(db, OUT, YEARS)
+            print(f"discovery OK: {len(m['described'])} tables checked for {YEARS[0]}-{YEARS[-1]}")
+            print(f"option_price years available: {m['option_price_years_available']}")
+            print(f"gaps: {m['option_price_year_gaps'] or 'none'}")
+        elif a.step == "secids":
+            acq.require_licence(LICENCES, Purpose.ACQUIRE_LOCAL)
+            disc = acq.require_discovery(OUT, YEARS)
+            t = acq.lookup_secids(db, OUT, disc, PRIMARY + (LATER if a.later else []))
+            print(t.to_pandas().to_string())
+            print("\nConfirm one secid per ticker; write data/wrds/secids.json yourself")
+        elif a.step == "estimate":
+            disc = acq.require_discovery(OUT, YEARS)
+            spec = _spec(a)
+            est = acq.estimate(db, OUT, spec, disc)
+            for k, v in est["rows_by_dataset"].items():
+                print(f"{k:24s} {v:>15,}")
+            print(f"{'total':24s} {est['total_rows']:>15,}")
+            if est["secids_without_option_rows"]:
+                print(f"secids with no option rows: {est['secids_without_option_rows']}")
+            print(f"\nspecification hash (retype it to approve): {spec.sha256()}")
+        elif a.step in ("sample", "full"):
+            acq.require_licence(LICENCES, Purpose.ACQUIRE_LOCAL, need_retention=a.step == "full")
+            disc = acq.require_discovery(OUT, YEARS)
+            spec = _spec(a)
+            if a.step == "full":
+                acq.require_approval(OUT, spec)
+            log: list[str] = []
+            try:
+                acq.download(db, OUT, spec, disc, a.step, log=log)
+            finally:
+                print("\n".join(log))
+            probs = acq.verify(OUT, spec, disc, a.step)
+            print("\n".join(probs) if probs else f"{a.step}: complete and intact")
     finally:
         db.close()
 

@@ -141,14 +141,27 @@ class SSVI:
     theta: tuple[float, ...]
 
     def __post_init__(self) -> None:
-        if not -1 < self.rho < 1:
+        if self.kind not in ("heston", "power", "power_mod"):
+            raise ValueError(f"unknown phi family {self.kind!r}")
+        if not (math.isfinite(self.rho) and -1 < self.rho < 1):
             raise ValueError("|rho| < 1 required")
         if len(self.t) != len(self.theta) or not self.t:
             raise ValueError("t and theta must be non-empty and of equal length")
+        if not all(math.isfinite(x) and x > 0 for x in self.t):
+            raise ValueError("maturities must be positive and finite")
         if any(b <= a for a, b in zip(self.t, self.t[1:], strict=False)):
             raise ValueError("maturities must be strictly increasing")
-        if any(th <= 0 for th in self.theta):
-            raise ValueError("theta must be > 0")
+        if not all(math.isfinite(th) and th > 0 for th in self.theta):
+            raise ValueError("theta must be > 0 and finite")
+        # parameter domains of the phi families (Gatheral-Jacquier Examples 4.1, 4.2, Remark 4.4)
+        if self.kind == "heston":
+            if not (math.isfinite(self.lam) and self.lam > 0):
+                raise ValueError("Heston-like phi needs lambda > 0")
+        else:
+            if not (math.isfinite(self.eta) and self.eta > 0):
+                raise ValueError("power-law phi needs eta > 0")
+            if not (math.isfinite(self.gamma) and 0 < self.gamma < 1):
+                raise ValueError("power-law phi needs gamma in (0, 1)")
 
     def phi(self, theta: ArrayLike) -> FloatArray:
         return phi(self.kind, theta, self.eta, self.gamma, self.lam)

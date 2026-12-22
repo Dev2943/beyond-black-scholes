@@ -19,8 +19,10 @@ from datetime import date
 from amopt.data.adapters.optionmetrics import COLUMNS
 
 __all__ = [
+    "QUERY_SCOPE",
     "TABLE_PATTERNS",
     "count_sql",
+    "coverage_sql",
     "match_tables",
     "pull_sql",
     "secid_sql",
@@ -79,40 +81,92 @@ def _cols(dataset: str) -> str:
 
 
 def secid_sql(table: str, tickers: Sequence[str]) -> str:
-    """Every Security_Name history row for the tickers (the user confirms the secids)."""
+    """Security_Name history rows for the tickers, mapped columns only (the user confirms the
+    secids). Undated name history, filtered by ticker: the lookup cannot filter by secid
+    because finding the secid is its purpose."""
     for t in tickers:
         if not re.match(r"^[A-Z.]{1,6}$", t):
             raise ValueError(f"refusing ticker {t!r}")
     lst = ", ".join(f"'{t}'" for t in tickers)
-    return f"SELECT * FROM {_table(table)} WHERE ticker IN ({lst}) ORDER BY secid, effect_date"
+    return (
+        f"SELECT {_cols('security_name')} FROM {_table(table)} WHERE ticker IN ({lst}) "
+        "ORDER BY secid, effect_date"
+    )
 
 
 _DATE_COL = {
-    "option_price": "date", "option_info": None, "security_price": "date",
+    "option_price": "date", "option_info": None, "security_name": None, "security_price": "date",
     "distribution": "ex_date", "zero_curve": "date", "forward_price": "date",
     "index_dividend": "date", "volatility_surface": "date", "historical_volatility": "date",
 }  # fmt: skip
 
+#: why each dataset's query is scoped the way it is (documented in docs/phase5/optionmetrics.md)
+QUERY_SCOPE: dict[str, str] = {
+    "option_price": "confirmed secids; date window; days to expiry <= max_dte; mapped columns",
+    "option_info": (
+        "confirmed secids; mapped columns. Undated security-level metadata: there is no date "
+        "to filter on, and every quote of a secid joins to its one row"
+    ),
+    "security_name": (
+        "confirmed secids; mapped columns. Undated name history: the whole history of the "
+        "chosen secids is needed to check that the ticker held over the research window"
+    ),
+    "security_price": "confirmed secids; date window; mapped columns",
+    "distribution": (
+        "confirmed secids; ex_date window extended back by the dividend look-back, so amounts "
+        "declared before the window are known; mapped columns"
+    ),
+    "zero_curve": "date window; mapped columns. Market-wide: the table has no secid",
+    "forward_price": "confirmed secids; date window; mapped columns",
+    "index_dividend": "confirmed secids; date window; mapped columns",
+    "volatility_surface": "confirmed secids; date window; tenors in surface_days; mapped columns",
+    "historical_volatility": "confirmed secids; date window; mapped columns",
+}
 
-def pull_sql(dataset: str, table: str, *, secids: Sequence[int] | None, start: date, end: date,
+
+def pull_sql(dataset: str, table: str, *, secids: Sequence[int] | None,
+             start: date | None = None, end: date | None = None,
              max_days_to_expiry: int | None = None,
              surface_days: Sequence[int] | None = None) -> str:  # fmt: skip
-    """SELECT of the mapped columns for ``dataset`` between ``start`` and ``end``.
+    """SELECT of the mapped columns for ``dataset``.
 
-    Filters keep the pull to what the research uses: the confirmed secids, the date window,
-    optionally a maximum time to expiry (options) and a subset of surface tenors."""
+    Every query is filtered: by the confirmed secids (all datasets except the market-wide zero
+    curve, where a secid list is refused), by the date window (all dated datasets; refused
+    without one) and by the dataset's own limits. ``option_info`` and ``security_name`` are
+    undated and are filtered by secid only (see :data:`QUERY_SCOPE`)."""
     where = []
-    if secids is not None and dataset not in ("zero_curve",):
+    if dataset == "zero_curve":
+        if secids is not None:
+            raise ValueError("the zero curve has no secid: pass secids=None")
+    else:
+        if secids is None:
+            raise ValueError(f"{dataset}: a secid filter is required")
         where.append(f"secid IN ({_ints(secids)})")
     dcol = _DATE_COL[dataset]
     if dcol is not None:
+        if start is None or end is None or start > end:
+            raise ValueError(f"{dataset}: a date window start <= end is required")
         where.append(f"{dcol} BETWEEN '{_iso(start)}' AND '{_iso(end)}'")
-    if dataset == "option_price" and max_days_to_expiry is not None:
+    elif start is not None or end is not None:
+        raise ValueError(f"{dataset} is undated: no date window applies")
+    if dataset == "option_price":
+        if max_days_to_expiry is None:
+            raise ValueError("option_price: max_days_to_expiry is required")
         where.append(f"(exdate - date) <= {int(max_days_to_expiry)}")
-    if dataset == "volatility_surface" and surface_days:
+    if dataset == "volatility_surface":
+        if not surface_days:
+            raise ValueError("volatility_surface: surface_days are required")
         where.append(f"days IN ({_ints(surface_days)})")
-    clause = (" WHERE " + " AND ".join(where)) if where else ""
-    return f"SELECT {_cols(dataset)} FROM {_table(table)}{clause}"
+    return f"SELECT {_cols(dataset)} FROM {_table(table)} WHERE " + " AND ".join(where)
+
+
+def coverage_sql(table: str, secids: Sequence[int], start: date, end: date) -> str:
+    """Option-price rows and first/last date per secid (instrument-specific coverage)."""
+    return (
+        f"SELECT secid, COUNT(*) AS n, MIN(date) AS first_date, MAX(date) AS last_date "
+        f"FROM {_table(table)} WHERE secid IN ({_ints(secids)}) "
+        f"AND date BETWEEN '{_iso(start)}' AND '{_iso(end)}' GROUP BY secid"
+    )
 
 
 def count_sql(dataset: str, table: str, **kw: object) -> str:

@@ -40,8 +40,8 @@ P10 → P11 (Lab export) ; any → P12 (report)
 | **2** | Numerical validation: unified harness (BSM, CRR, LR, PDE, BAW), convergence studies on 176 predefined synthetic cases, PDE time grids (uniform / graded / Forsyth–Vetzal adaptive), boundary validation against an independent integral equation, dividend-jump interpolation choice (PCHIP), seeded synthetic generator, regression baselines; BAW verified and implemented; LS Table 1 verified | 1C–1D | all failing cases listed, none hidden; independence enforced | done (conditionally approved; corrective patches in PR #4, incl. review-2 negative-carry call bound) (`docs/phase2/verification-report.md`) |
 | **2V** | Research validation framework: five-timestamp PIT store; walk-forward splits (expanding/rolling, purge, embargo, nested, locked holdout); L1–L9 leakage suite with 13 injected leaks; metrics with separated evaluation tracks and price provenance; date-level DM-HAC, date-block bootstrap, Holm, MDE/power with size/power validation; pre-registration, hash-chained registry, single-use holdout lock | 2 (synthetic data) | every active injected leak caught; nominal size at h ≤ 5 | done (conditionally approved; review-2 corrections in PR #5: holdout persistence, L6 on the training fold, exact metric pooling, lag h − 1; Holm FWER 0.061 not accepted as validated) (`docs/phase2v/verification-report.md`) |
 | **4** | Market data: schema `amopt.chain.v1`, provider-independent adapters (Massive, Tradier, Cboe EOD file), five-timestamp PIT bridge, persistent contract ids, quality screening with reasons, OCC-memo corporate actions, dividend schedule vs declaration, Treasury rates and parity carry, XNYS exchange calendar, Parquet store, manifests/fingerprints/licence controls, reproducible quality report, forward collection with health monitoring; Phase 2V integration; matched European-American panel | 2V | synthetic and sample tests pass; real data waits for G0 (provider approval) and G1 (fields checked on the first real response) | **done, awaiting review** (CONDITIONAL PASS; no market data acquired) (`docs/phase4/verification-report.md`) |
-| **5** | Surfaces: OptionMetrics (IvyDB US via WRDS) adapter and sample-first acquisition (ADR-0022); American IV with bounds, identifiability, bid-ask intervals and engine-error propagation; de-Americanization as hypothesis H-ARCH-1 (ADR-0023); raw SVI, SVI-JW, SSVI with Gatheral-Jacquier guarantees, finite-grid butterfly/calendar checks, Lemma 5.1 interpolation, penalised/constrained calibration vs flat and quadratic benchmarks (ADR-0024); `SurfaceSnapshot` per exercise style; three registered synthetic studies | 2, 4 (or synthetic) | synthetic recovery within noise; zero grid violations for the arbitrage controls | **done, awaiting review** (CONDITIONAL PASS; no real data processed) (`docs/phase5/verification-report.md`) |
-| 6 | Dynamic models, European first: Heston, Merton (pricer), Bates; local vol; the American version under each; H-DYN dispersion study | 2; Andersen / COS sources read | per-model Monte Carlo agreement; postpone Bates if Heston and Merton fail | planned |
+| **5** | Surfaces: OptionMetrics (IvyDB US via WRDS) adapter and sample-first acquisition (ADR-0022); American IV with bounds, identifiability, bid-ask intervals and engine-error propagation; de-Americanization as hypothesis H-ARCH-1 (ADR-0023); raw SVI, SVI-JW, SSVI with Gatheral-Jacquier guarantees, finite-grid butterfly/calendar checks, Lemma 5.1 interpolation, penalised/constrained calibration vs flat and quadratic benchmarks (ADR-0024); `SurfaceSnapshot` per exercise style; three registered synthetic studies | 2, 4 (or synthetic) | synthetic recovery within noise; zero grid violations for the arbitrage controls | **done, awaiting review** (CONDITIONAL PASS; corrective review done; no real data processed) (`docs/phase5/verification-report.md`) |
+| 6 | Dynamic models, European first: Heston, Merton, Bates (each in European form first), local volatility; Monte Carlo with measured bias and variance; the American extension under each (FD / LSM, validated); Q-pricing dynamics kept apart from P-forecasting dynamics. Refined specification: `docs/phase6/specification.md` (not implemented) | 2; 5 (synthetic); sources in the specification read before each model | per-model benchmarks and QuantLib agreement within stated tolerances; incremental value measured, not assumed | **specified, awaiting approval** |
 | 7 | Forecast benchmarks under identical scenarios (frozen IV, sticky variants, historical joint simulation, GARCH; HAR-RV needs intraday data; PCA, VAR) | 2V, 5 | all benchmarks run on the same draws | planned |
 | 8 | Architecture G (P-dynamics → Q-repricing) | 6, 7 | reproducible under a seed; passes leakage tests | planned |
 | 9 | ML residuals and averaging, only after G is evaluated without them | 8 | each component passes ablation | conditional |
@@ -101,3 +101,38 @@ performance**. This is a requirement of Phases 7 (forecast benchmarks), 8 (Archi
 Phase 2V provides the structure for this (exercise style and provenance on every result, plus
 evaluation tracks). No forecasting model is implemented before its phase is approved. Data
 needs for the comparison are in `docs/phase2v/data-requirements.md`.
+
+## Product objective (recorded in the Phase 5 corrective review; no frontend work yet)
+
+The end product is a **free, publicly accessible options pricing and forecasting platform**,
+not only a research repository. Users should be able to:
+
+1. select actual listed American and European option contracts;
+2. compare observed market prices with model-implied fair values;
+3. compare American and European pricing under consistent assumptions;
+4. forecast future option prices, principally at 1-day and 5-day horizons;
+5. inspect predictive intervals and confidence limits;
+6. compare classical models, advanced stochastic models and validated forecasting methods;
+7. understand Greeks, implied volatility, early-exercise premiums and dividend effects;
+8. eventually paper-trade and evaluate strategies through the Predictive Trading Lab
+   integration (Phase 11; export only).
+
+**Requirements that follow:**
+- **Fair value is not a forecast.** A model price under risk-neutral dynamics (Phases 5–6) is
+  shown as theoretical value. A forecast of a future price comes from real-world dynamics
+  (Phases 7–8) with a predictive distribution, and its accuracy is measured out of sample. The
+  interface must label which one is shown.
+- **No assumed superiority.** A more complex model is preferred only when a pre-registered
+  out-of-sample study against simple benchmarks (frozen IV, sticky strike / delta / moneyness,
+  historical simulation) shows it (Phase 2V governance, Phase 10 holdout). The result is
+  reported either way.
+- **Data for the public platform** must come from an appropriately licensed live or delayed
+  market-data source, or from user-provided inputs. WRDS / OptionMetrics is a historical
+  research source under academic terms: its rows are never served by the platform, and
+  derived results are published only if the terms allow it (`data/licences.toml`).
+- **Observed and counterfactual prices stay labelled**: observed market prices, model fair
+  values, de-Americanized European equivalents and synthetic prices are never pooled or shown
+  as one another (Phase 2V provenance rule; `SurfaceSnapshot`; `CalPoint.price_kind`).
+- **Frontend implementation is out of scope** until the models and the evaluation it would
+  display exist (Phase 12).
+

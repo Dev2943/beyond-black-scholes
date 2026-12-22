@@ -75,6 +75,13 @@ class Product:
     multiplier: float
     deliverable: str
     source: str
+    #: AM/PM settlements this root has been listed with; empty = only ``settle_timing``. A
+    #: root with several (XSP) needs the series' own settlement from the data source; the
+    #: default ``settle_timing`` applies only to sources that state no per-series value.
+    allowed_timings: tuple[str, ...] = ()
+
+    def timings(self) -> tuple[str, ...]:
+        return self.allowed_timings or (self.settle_timing,)
 
 
 PRODUCTS: dict[str, Product] = {
@@ -130,8 +137,12 @@ PRODUCTS: dict[str, Product] = {
         "PM",
         100.0,
         "cash x 100 XSP",
-        "Cboe XSP (Mini-SPX, 1/10 of SPX): European, cash-settled; "
-        "AM/PM by series NOT verified (R-4-03)",
+        "Cboe XSP (Mini-SPX, 1/10 of SPX): European, cash-settled. Listed AM-settled "
+        "under Cboe Rule 4.13; PM-settled XSP approved in 2013 (SEC Release 34-70087, pilot) "
+        "and made permanent in 2023 (SEC Release 34-98455); Cboe's current specification "
+        "lists the XSP root as PM. Settlement therefore varies by series and date: "
+        "historical rows need the source's per-series flag",
+        ("AM", "PM"),
     ),
 }
 
@@ -187,13 +198,22 @@ def product_terms(
     multiplier: float | None = None,
     deliverable: str | None = None,
     exercise: Exercise | None = None,
+    settle_timing: str | None = None,
 ) -> ContractTerms:
-    """Contract terms from the product table (a root missing from it is an error)."""
+    """Contract terms from the product table (a root missing from it is an error).
+
+    ``settle_timing`` is the source's per-series AM/PM value; it must be one the root has
+    been listed with (``Product.timings``), otherwise the row is refused."""
     prod = PRODUCTS.get(root)
     if prod is None:
         raise SchemaError(f"option root {root!r} is not in the product table")
     if exercise is not None and exercise is not prod.exercise:
         raise SchemaError(f"{root}: vendor exercise {exercise} contradicts product table")
+    if settle_timing is not None and settle_timing not in prod.timings():
+        raise SchemaError(
+            f"{root}: settlement {settle_timing} contradicts the product table {prod.timings()}"
+        )
+    timing = settle_timing or prod.settle_timing
     mult = prod.multiplier if multiplier is None else multiplier
     deliv = deliverable or prod.deliverable
     adjusted = deliv != prod.deliverable or mult != prod.multiplier
@@ -205,7 +225,7 @@ def product_terms(
         strike,
         prod.exercise,
         prod.settlement,
-        prod.settle_timing,
+        timing,
         mult,
         deliv,
         adjusted,
@@ -241,11 +261,17 @@ def build_quote(
     deliverable: str | None = None,
     exercise: Exercise | None = None,
     contract_id: str | None = None,
+    settle_timing: str | None = None,
+    published_ts: datetime | None = None,
+    vintage_known: bool = True,
 ) -> OptionQuote:
     """Assemble one quote: product terms, OCC symbol cross-check, persistent id, clocks.
 
     ``contract_id`` overrides the registry lookup when the caller tracks ids itself (e.g. the
-    OptionMetrics adapter maps the vendor's ``optionid``)."""
+    OptionMetrics adapter maps the vendor's ``optionid``). ``published_ts`` is required with a
+    ``vendor_release`` policy and refused otherwise."""
+    if (published_ts is None) == (policy.mode == "vendor_release"):
+        raise SchemaError("published_ts must be given exactly when policy is vendor_release")
     terms = product_terms(
         root,
         expiry,
@@ -254,6 +280,7 @@ def build_quote(
         multiplier=multiplier,
         deliverable=deliverable,
         exercise=exercise,
+        settle_timing=settle_timing,
     )
     mult, deliv, adjusted = terms.multiplier, terms.deliverable, terms.adjusted
     occ = format_occ(root, expiry, right, strike)
@@ -290,9 +317,14 @@ def build_quote(
         vendor_iv=vendor_iv,
         vendor_delta=vendor_delta,
         quote_ts=quote_ts,
-        published_ts=policy.published(quote_ts, raw.retrieved_ts),
+        published_ts=(
+            published_ts
+            if published_ts is not None
+            else policy.published(quote_ts, raw.retrieved_ts)
+        ),
         retrieved_ts=raw.retrieved_ts,
         trade_date=raw.trade_date,
         bid_ts=bid_ts,
         ask_ts=ask_ts,
+        vintage_known=vintage_known,
     )

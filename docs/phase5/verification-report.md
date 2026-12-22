@@ -1,6 +1,6 @@
 # Phase 5 verification report: volatility surfaces and calibration
 
-**Verdict: CONDITIONAL PASS.**
+**Verdict: CONDITIONAL PASS** (unchanged after the corrective review below).
 
 Every Phase 5 component (5A–5F) is implemented, tested and studied on synthetic data with known
 parameters, and the three pre-registered primary hypotheses pass. The verdict is conditional
@@ -198,3 +198,94 @@ CI: see the addendum below, which records the remote runs.
 
 The job logs were read for these counts and for the interpreter assertion ("expected Python
 3.1x; running 3.1x.y"). This addendum is a documentation-only commit on top of 9b3f0ff.
+
+## Corrective review (2026-12-22, after PRs #4–#6 were merged)
+
+**Repository.**
+- `main` was merged into `phase-5` with a merge commit (b5edf47). No history was rewritten,
+  and the content was unchanged.
+- PR #7 now targets `main` and is **not merged**.
+- Every defect below was reproduced on the old code first. The outputs are in
+  `docs/phase5/review/reproductions.md`, and each defect is pinned by a regression test.
+
+**OptionMetrics adapter** (your WRDS discovery output):
+- **Option_Info** is security-level (`secid, div_convention, exercise_style,
+  am_set_flag`). It joins on `secid` with checked cardinality: missing or ambiguous rows are
+  excluded and counted. `optionid` stays the persistent id, from Option_Price.
+- **Distribution** uses `record_date`; `seq_num` keeps distributions on one ex-date apart.
+- **Settlement** comes from each series' `am_settlement`, never defaulted:
+  - SPX AM, SPXW PM, SPY PM;
+  - XSP AM or PM by series (listed both ways historically);
+  - `am_set_flag` is never used to classify a series.
+- **Symbol checks.** Each symbol's expiry, right and strike (×1000) must match the fields.
+- **Exclusions.** Null or unknown flags, duplicates, negative prices and missing contract
+  sizes are excluded with reasons.
+
+**Acquisition.**
+- The discovery manifest must be successful and current, and covers every annual table.
+- Secids are checked against the lookup.
+- Every query is filtered, and its scope is documented.
+- Sample and full use one plan.
+- The estimate covers the full request.
+- Acquisition needs a licence authorization, and the full download a specification-bound
+  approval.
+- Downloads are hashed, resumable and verified.
+- Reports are split into local and shareable.
+- Validation is strict.
+- 12 failure-injection tests run against a fake WRDS.
+
+**Point in time.**
+- **Availability.** IvyDB rows are available from the next session's open, not at their 15:59
+  observation. A 15:59 origin sees neither that day's quotes nor its 16:00 close (tested).
+- **Vintage.** Rows carry `vintage_known=False` (corrected WRDS vintage) and are hidden unless
+  a study opts in.
+- **Open interest** is never available before its row. The Phase 4 OI test fixture was
+  corrected for this stricter rule, and the rule is documented.
+- **Leakage suite.** Phase 2V L1–L9 was rerun: 40 tests passed, every injected leak detected.
+
+**Numerical review.**
+- **American IV:** crossed, NaN or negative bid and ask give no interval, with the reason
+  recorded. A failed error engine gives NOT_IDENTIFIABLE, not a silent zero engine error.
+- **SSVI** parameter domains are validated per φ family. Previously η = −1 was accepted and
+  reported as arbitrage-free.
+- **Slice surfaces** are validated when built: equal or decreasing ATM variance, negative or NaN
+  slices, and crossing slices are refused.
+- **Underflowed OTM prices** raise NotIdentifiableError instead of returning w = 0. A Phase 5
+  test had pinned the zero; it now expects the refusal.
+- **Calibration points** are validated. Underdetermined fits are refused: a two-quote SVI had
+  been reported as a success. Every fit reports the optimiser message.
+- **Price kinds.** A slice holds one maturity and one price kind (`european` or
+  `deamericanized`).
+- **Model dependence.** De-Americanized results state the model they depend on.
+
+**Phase 5 studies after the fixes.**
+- The full rerun reproduced every reported number exactly. A comparison of all five output
+  files showed zero differences outside timing fields.
+- The committed study outputs are therefore unchanged.
+
+**Gates (local).**
+
+| suite | result |
+|---|---|
+| ruff, ruff format, mypy --strict | clean (132 files) |
+| default | 996 passed, up from 959 |
+| reference | 85 passed |
+| property | 36 passed |
+| benchmark | 27 passed, values unchanged |
+
+Remote CI is recorded in the next addendum.
+
+**Not done, and why.**
+- No WRDS rows were downloaded or processed: that step runs on your machine (commands in
+  `docs/phase5/optionmetrics.md`).
+- The acquisition controls have only been tested against a fake WRDS.
+- No list of "previously outstanding independent audit findings" was attached to this request,
+  so the review covered the items you listed. If ChatGPT's audit has further findings, send them
+  and they will be reproduced first in the same way.
+
+**Failed or unmet acceptance criteria.**
+- The real-data acceptance for Phase 5 is not met: no sample has been validated.
+- The exploratory EXP-5-SYN-003 H2 is still not supported (the Lemma 5.1 wing error,
+  R-5-09).
+- No code acceptance criterion fails.
+

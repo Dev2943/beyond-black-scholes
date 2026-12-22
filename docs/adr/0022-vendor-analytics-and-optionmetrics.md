@@ -42,3 +42,27 @@ ends. The repository is public.
 - Real-data acceptance for Phase 5 waits on the user's sample pull.
 - Vendor IVs can later serve as a diagnostic: the distance between our de-Americanized IV and
   IvyDB's is a model-difference measure, not an error.
+
+## Amendment (Phase 5 corrective review, 2026-12-22)
+
+Your first `discover` run against WRDS showed two of the mapped column names were wrong.
+`opinfd` is security-level, with no `optionid`, and `distrd` uses `record_date`.
+
+1. **Option_Info joins on `secid`** with checked cardinality. `optionid` remains the
+   persistent contract id, from Option_Price.
+   - Exercise style must agree with the product table.
+   - Settlement is per series (`am_settlement`), never defaulted, and must be one of the
+     root's listed settlements (XSP: AM or PM).
+   - `am_set_flag` is recorded and never used to classify a series.
+2. **Availability is separated from observation.** IvyDB rows are available from the next
+   session's open (`AvailabilityPolicy("vendor_release")`), and `quote_ts` keeps the 15:59
+   observation time. Rows carry `vintage_known=False`, because WRDS is today's corrected
+   vintage. Open interest is never available before its row.
+3. **Acquisition is gated and auditable** (`amopt.data.adapters.optionmetrics_acquire`):
+   - a current, successful discovery manifest covering every annual table;
+   - secids checked against the lookup;
+   - documented licence authorization (`acquire_local`);
+   - a specification-bound approval;
+   - hashed, resumable, verified downloads;
+   - local versus shareable reports.
+4. **WRDS stays a research source.** It is not a data feed for the eventual public platform.

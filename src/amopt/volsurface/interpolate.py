@@ -26,10 +26,18 @@ extended linearly with the last segment's slope (at least zero).
 Supported domain (documented extrapolation limits): k in [k_min, k_max] of the calibration
 data widened by ``k_margin``, and t in (0, t_n * (1 + t_extend)]. Requests outside raise
 :class:`ExtrapolationError` instead of silently returning numbers.
+
+Validation (Phase 5 review). A surface is checked when it is BUILT, on a grid over the
+supported k range: every slice must be positive and finite, ATM total variance must strictly
+increase (Lemma 5.1 divides by sqrt(theta_2) - sqrt(theta_1)), and adjacent slices must not
+cross (a calendar arbitrage the lemma assumes away). These are finite-grid checks, not proofs.
+Where an interpolated OTM price falls below double precision the total variance cannot be
+recovered, and :class:`NotIdentifiableError` is raised instead of returning w = 0.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,6 +49,7 @@ from scipy.special import ndtr
 
 __all__ = [
     "ExtrapolationError",
+    "NotIdentifiableError",
     "SliceSurface",
     "normalized_call",
     "normalized_otm",
@@ -53,6 +62,10 @@ FloatArray = NDArray[np.float64]
 
 class ExtrapolationError(ValueError):
     pass
+
+
+class NotIdentifiableError(ValueError):
+    """The price carries no recoverable information about w (it underflowed)."""
 
 
 def normalized_call(k: ArrayLike, w: ArrayLike) -> FloatArray:
@@ -91,9 +104,20 @@ def total_variance_from_call(k: float, c: float, w_hi: float = 25.0) -> float:
 
 
 def total_variance_from_otm(k: float, o: float, w_hi: float = 25.0) -> float:
-    """Invert :func:`normalized_otm` for w at one k (monotone in w)."""
-    if o <= 0.0:
-        return 0.0
+    """Invert :func:`normalized_otm` for w at one k (monotone in w).
+
+    ``o = 0`` means w = 0 only at the money; away from it a zero OTM price is an underflow
+    and the total variance is not identifiable (raises :class:`NotIdentifiableError`)."""
+    if not (math.isfinite(k) and math.isfinite(o)):
+        raise ValueError("k and the price must be finite")
+    if o < 0.0:
+        raise ValueError("a negative OTM price")
+    if o == 0.0:
+        if k == 0.0:
+            return 0.0
+        raise NotIdentifiableError(
+            f"OTM price at k={k:.4g} is below double precision: w is not identifiable"
+        )
     cap = 1.0 if k >= 0 else math.exp(k)
     if o >= cap:
         raise ValueError("OTM normalised price above its no-arbitrage bound")
@@ -121,8 +145,28 @@ class SliceSurface:
     def __post_init__(self) -> None:
         if len(self.t) != len(self.slices) or not self.t:
             raise ValueError("t and slices must be non-empty and of equal length")
+        if not all(math.isfinite(x) and x > 0 for x in self.t):
+            raise ValueError("maturities must be positive and finite")
         if any(b <= a for a, b in zip(self.t, self.t[1:], strict=False)):
             raise ValueError("maturities must be strictly increasing")
+        lo, hi = self.k_range
+        if not (math.isfinite(lo) and math.isfinite(hi) and lo < hi):
+            raise ValueError("k_range must be finite and ordered")
+        grid = np.linspace(lo - self.k_margin, hi + self.k_margin, 201)
+        ws = [np.asarray(f(grid), dtype=np.float64) for f in self.slices]
+        for i, w in enumerate(ws):
+            if w.shape != grid.shape or not np.all(np.isfinite(w)) or not np.all(w > 0):
+                raise ValueError(f"slice {i}: total variance must be positive and finite")
+        th = [self.theta(i) for i in range(len(self.t))]
+        if any(b <= a for a, b in itertools.pairwise(th)):
+            raise ValueError("ATM total variance must strictly increase across slices (Lemma 5.1)")
+        for i in range(len(ws) - 1):
+            gap = float(np.min(ws[i + 1] - ws[i]))
+            if gap < -1e-12:
+                raise ValueError(
+                    f"slices {i} and {i + 1} cross (calendar arbitrage on the grid, "
+                    f"min w_{i + 1} - w_{i} = {gap:.3g})"
+                )
 
     def theta(self, i: int) -> float:
         return float(self.slices[i](np.array([0.0]))[0])

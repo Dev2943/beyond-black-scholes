@@ -65,6 +65,7 @@ class FitResult:
     nfev: int
     runtime_s: float
     diagnostics: dict[str, float] = field(default_factory=dict)
+    message: str = ""  # why the optimiser stopped (reported with every fit, success or not)
 
 
 def _iv(w: FloatArray, T: float) -> FloatArray:
@@ -86,6 +87,8 @@ def fit_raw_svi(
 ) -> FitResult:
     if mode not in ("free", "penalised"):
         raise ValueError("mode must be 'free' or 'penalised'")
+    if len(data.points) < 5:
+        raise ValueError("raw SVI has five parameters: it needs at least 5 quotes per slice")
     k, iv, tol, T = data.k, data.iv, data.tol, data.T
     w_obs = iv * iv * T
     kg = np.linspace(*k_grid)
@@ -176,6 +179,7 @@ def fit_raw_svi(
         int(best.nfev),
         time.perf_counter() - t0,
         diag,
+        str(best.message),
     )
 
 
@@ -193,12 +197,15 @@ def fit_flat(data: SliceData) -> FitResult:
         float(0.5 * np.sum(((s - data.iv) / data.tol) ** 2)),
         1,
         time.perf_counter() - t0,
+        message="closed form",
     )
 
 
 def fit_quadratic(data: SliceData) -> FitResult:
     """w(k) = c0 + c1 k + c2 k^2 by weighted least squares in total variance (IV-tolerance
     weights converted to variance units: d w = 2 sigma T d sigma)."""
+    if len(data.points) < 3:
+        raise ValueError("a quadratic smile needs at least 3 quotes")
     t0 = time.perf_counter()
     k, T = data.k, data.T
     w = data.iv**2 * T
@@ -220,6 +227,7 @@ def fit_quadratic(data: SliceData) -> FitResult:
         float(0.5 * np.sum(r * r)),
         1,
         time.perf_counter() - t0,
+        message="closed form",
     )
 
 
@@ -233,6 +241,7 @@ class SSVIFit:
     runtime_s: float
     guarantee_free: bool
     guarantee_reason: str
+    message: str = ""
 
     def wfun(self, i: int) -> Callable[[FloatArray], FloatArray]:
         return lambda k: self.surface.w(k, i)
@@ -253,6 +262,13 @@ def fit_ssvi(
     """Joint SSVI fit to all slices (theta_i, rho and the phi parameters)."""
     if kind not in ("power_mod", "heston", "power"):
         raise ValueError(f"unknown phi family {kind!r}")
+    if not slices:
+        raise ValueError("SSVI needs at least one slice")
+    if len({s.price_kind for s in slices}) != 1:
+        raise ValueError("SSVI slices must share one price kind (european or deamericanized)")
+    n_par = 3 + len(slices)
+    if sum(len(s.points) for s in slices) < n_par + 1:
+        raise ValueError(f"SSVI has {n_par} parameters here: it needs at least {n_par + 1} quotes")
     ts = [s.T for s in slices]
     atm = []
     for s in slices:  # initial theta from the observed total variance nearest k = 0
@@ -325,4 +341,5 @@ def fit_ssvi(
         time.perf_counter() - t0,
         g.free,
         g.reason,
+        str(best.message),
     )

@@ -3,8 +3,9 @@
 Every value is invented (provenance ``sample``). The tests pin the conventions of the IvyDB US
 Reference Manual v5.0 as implemented: strike / 1000, quote time 15:59 ET (16:00 ET 2008-03-05
 to 2009-07-29, nothing earlier), early closes excluded, open interest lagged one session, AM/PM
-settlement, exercise style from Option_Info, optionid persistence, -99.99 missing values,
-Saturday expirations, declaration dates without a time, vendor analytics kept apart."""
+settlement, exercise style from the security-level Option_Info, optionid persistence, -99.99
+missing values, Saturday expirations, declaration dates without a time, vendor analytics kept
+apart, and next-open vendor availability (Phase 5 review)."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import pytest
 
 from amopt.data.adapters.optionmetrics import (
     OptionIdMap,
+    OptionInfo,
     OptionMetricsBatch,
     check_columns,
     normalize_distributions,
@@ -36,8 +38,13 @@ pytestmark = pytest.mark.integration
 CAL = TradingCalendar()
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE: dict[str, Any] = {"dataset_id": "sample_fixtures", "provenance": Provenance.SAMPLE}
-TICKERS = {1001: "SPY", 2002: "SPX", 3003: "XSP"}  # invented secids
-STYLES = {11: "A", 12: "A", 21: "E", 22: "E", 31: "E", 41: "?"}
+TICKERS = {1001: "SPY", 2002: "SPX", 3003: "XSP", 4004: "IWM"}  # invented secids
+INFO = {  # security-level Option_Info (secid -> style); 4004 carries the unknown style '?'
+    1001: OptionInfo(1001, "A", None, None),
+    2002: OptionInfo(2002, "E", None, None),
+    3003: OptionInfo(3003, "E", None, None),
+    4004: OptionInfo(4004, "?", None, None),
+}
 
 
 def opt(**kw: Any) -> dict[str, Any]:
@@ -73,7 +80,7 @@ def run(
     return normalize_option_prices(
         rows,
         ticker_by_secid=TICKERS,
-        exercise_by_optionid=STYLES,
+        info_by_secid=INFO,
         calendar=CAL,
         registry=reg or ContractRegistry(),
         idmap=idmap or OptionIdMap(),
@@ -97,7 +104,10 @@ def test_strike_units_quote_time_and_oi_lag() -> None:
     assert (q.bid, q.ask) == (9.85, 9.92)
     assert q.quote_ts == datetime(2023, 3, 15, 15, 59, tzinfo=NEW_YORK).astimezone(UTC)
     assert q.quote_ts == datetime(2023, 3, 15, 19, 59, tzinfo=UTC)  # EDT (DST began 12 March)
-    assert q.published_ts == q.quote_ts  # public in real time; not the download time
+    # observation is 15:59; the vendor record is available only from the next session's open
+    # (Phase 5 review: availability is not observation)
+    assert q.published_ts == CAL.open_utc(date(2023, 3, 16))
+    assert q.vintage_known is False  # today's corrected WRDS vintage
     assert q.oi_date == date(2023, 3, 14)  # lagged one session
     assert q.exercise is Exercise.AMERICAN
     assert q.vendor_iv == 0.2031  # diagnostic column only
@@ -112,7 +122,7 @@ def test_rows_are_excluded_not_repaired() -> None:
             opt(date=date(2023, 11, 24)),  # early close (day after Thanksgiving)
             opt(date=date(2023, 3, 18)),  # Saturday
             opt(secid=9999),  # not in the confirmed universe
-            opt(optionid=41),  # exercise style '?'
+            opt(secid=4004, symbol="IWM 230421C400000", optionid=41),  # style '?'
             opt(ss_flag="E"),  # non-standard expiration (vendor data error)
             opt(symbol="AAPL 230421C150000", optionid=12),  # root not in the product table
             opt(
@@ -206,6 +216,9 @@ def test_underlying_close_and_negative_close() -> None:
     u1, u2 = normalize_security_prices(rows, ticker_by_secid=TICKERS, calendar=CAL, **SAMPLE)
     assert u1.last == 395.52
     assert u1.quote_ts == CAL.close_utc(date(2023, 3, 15))  # official close, 16:00 ET
+    assert u1.published_ts == CAL.open_utc(date(2023, 3, 16))  # vendor release: next open
+    assert u1.source_kind == "quote"
+    assert u1.vintage_known is False
     assert u2.last is None
     assert (u2.bid, u2.ask) == (395.98, 396.02)
 
@@ -214,7 +227,7 @@ def test_distributions() -> None:
     rows: list[dict[str, Any]] = [
         {
             "secid": 1001,
-            "record_d": date(2023, 3, 20),
+            "record_date": date(2023, 3, 20),
             "ex_date": date(2023, 3, 17),
             "amount": 1.506,
             "declare_date": date(2023, 3, 16),
@@ -222,10 +235,14 @@ def test_distributions() -> None:
             "distr_type": "1",
             "cancel_flag": "0",
             "currency": "USD",
+            "seq_num": 1,
+            "adj_factor": 1.0,
+            "frequency": None,
+            "approx_flag": None,
         },
         {
             "secid": 1001,
-            "record_d": None,
+            "record_date": None,
             "ex_date": date(2023, 6, 16),
             "amount": 1.6,
             "declare_date": None,
@@ -233,10 +250,14 @@ def test_distributions() -> None:
             "distr_type": "%",
             "cancel_flag": "0",
             "currency": "USD",
+            "seq_num": 1,
+            "adj_factor": 1.0,
+            "frequency": None,
+            "approx_flag": None,
         },
         {
             "secid": 1001,
-            "record_d": None,
+            "record_date": None,
             "ex_date": date(2023, 9, 15),
             "amount": 1.5,
             "declare_date": date(2023, 9, 14),
@@ -244,10 +265,14 @@ def test_distributions() -> None:
             "distr_type": "1",
             "cancel_flag": "1",
             "currency": "USD",
+            "seq_num": 1,
+            "adj_factor": 1.0,
+            "frequency": None,
+            "approx_flag": None,
         },
         {
             "secid": 1001,
-            "record_d": None,
+            "record_date": None,
             "ex_date": date(2023, 10, 2),
             "amount": 2.0,
             "declare_date": date(2023, 9, 1),
@@ -255,17 +280,25 @@ def test_distributions() -> None:
             "distr_type": "2",
             "cancel_flag": "0",
             "currency": "USD",
+            "seq_num": 1,
+            "adj_factor": 1.0,
+            "frequency": None,
+            "approx_flag": None,
         },
     ]
-    divs, issues = normalize_distributions(rows, ticker_by_secid=TICKERS, calendar=CAL, **SAMPLE)
+    batch = normalize_distributions(rows, ticker_by_secid=TICKERS, calendar=CAL, **SAMPLE)
+    divs, issues = batch.dividends, batch.issues
     (d,) = divs
     assert d.amount == 1.506
     assert d.status == "declared"
     # declared on the 16th with no time of day: usable only from the open of the 17th
     assert d.declaration_ts == CAL.open_utc(date(2023, 3, 17))
     assert d.schedule_published_ts is None
-    assert len(issues) == 3
-    assert any("projected" in i for i in issues)
+    assert batch.excluded == {
+        "cancelled": 1,
+        "distribution type 2 (corporate-action review)": 1,
+        "projected (vendor estimate)": 1,
+    }
     assert any("cancelled" in i for i in issues)
     assert any("corporate-action" in i for i in issues)
 

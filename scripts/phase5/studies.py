@@ -825,6 +825,7 @@ def s5_styles(quick: bool) -> dict[str, Any]:
                             engine_iv=(
                                 d.american_iv.sigma_engine_uncertainty if d.american_iv else 0.0
                             ),
+                            price_kind="deamericanized",
                         )
                     )
         am_slices.append(SliceData(T, tuple(sorted(apts, key=lambda p: p.k))))

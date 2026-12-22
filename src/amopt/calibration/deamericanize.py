@@ -63,6 +63,11 @@ class DeAmericanized:
     european_interval: tuple[float, float] | None = None
     black_iv_interval: tuple[float, float] | None = None
     american_iv: AmericanIVResult | None = None
+    #: the model the counterfactual depends on (ADR-0023): never an observed European price
+    assumptions: str = (
+        "model counterfactual: constant sigma over the option's life, spot-drop cash "
+        "dividends and continuous yield as given, early exercise by the named engine"
+    )
 
     @property
     def ok(self) -> bool:

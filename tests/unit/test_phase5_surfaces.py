@@ -20,6 +20,7 @@ from amopt.volsurface.arbitrage import (
 )
 from amopt.volsurface.interpolate import (
     ExtrapolationError,
+    NotIdentifiableError,
     SliceSurface,
     normalized_call,
     normalized_otm,
@@ -165,9 +166,11 @@ def test_otm_inversion_round_trips_where_a_call_price_cannot() -> None:
             c = float(normalized_call(k, w))
             assert c - float(normalized_otm(k, w)) == pytest.approx(max(1 - math.exp(k), 0.0))
     # an in-the-money call at tiny variance: its time value (~1e-92) is below double
-    # precision next to the intrinsic value, so the call price no longer identifies w
+    # precision next to the intrinsic value, so the call price no longer identifies w. The
+    # earlier code returned w = 0 here (Phase 5 review: now refused, not reported as zero)
     c = float(normalized_call(-0.3, 1e-4))
-    assert total_variance_from_call(-0.3, c) == 0.0
+    with pytest.raises(NotIdentifiableError):
+        total_variance_from_call(-0.3, c)
     assert total_variance_from_call(0.2, float(normalized_call(0.2, 0.01))) == pytest.approx(0.01)
 
 

@@ -93,11 +93,19 @@ def test_ex_date_must_be_a_session() -> None:
 
 
 def test_open_interest_available_from_the_next_session_open_across_a_holiday() -> None:
+    # Phase 5 review: OI is available from the next open after its date, but never before the
+    # row that carries it. The row here was available before that open (published 11-26), so
+    # the holiday rule alone decides; a row published later (T0) moves the OI with it.
+    early = CAL.close_utc(date(2026, 11, 25))
     q = quote(open_interest=5000, oi_date=date(2026, 11, 25), trade_date=date(2026, 11, 27),
-              quote_ts=T0, published_ts=T0, retrieved_ts=T0)  # fmt: skip
+              quote_ts=early, published_ts=early, retrieved_ts=early)  # fmt: skip
     (oi,) = [r for r in quote_records(q, CAL) if r.kind == "open_interest"]
     assert oi.published_ts == CAL.open_utc(date(2026, 11, 27))  # Thanksgiving skipped
     assert oi.event_ts == CAL.close_utc(date(2026, 11, 25))
+    late = quote(open_interest=5000, oi_date=date(2026, 11, 25), trade_date=date(2026, 11, 27),
+                 quote_ts=T0, published_ts=T0, retrieved_ts=T0)  # fmt: skip
+    (oi2,) = [r for r in quote_records(late, CAL) if r.kind == "open_interest"]
+    assert oi2.published_ts == T0  # not available before its row
 
 
 def test_corporate_action_visible_when_announced_applied_when_effective() -> None:
