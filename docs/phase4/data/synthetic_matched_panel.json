@@ -1,0 +1,308 @@
+{
+  "label": "SYNTHETIC - not market data; eep_model is a model output",
+  "pairs": 60,
+  "screen_reasons": {
+    "zero_bid": 15
+  },
+  "summary": [
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.01235563258157361,
+      "median_eep_model": 1.7583274392940496e-05,
+      "median_observed_minus_european": 0.005156181163717299,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355604966446023,
+      "median_eep_model": 0.23966254303355594,
+      "median_observed_minus_european": 0.23964159441138388,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355598332698805,
+      "median_eep_model": 0.004617381828211364,
+      "median_observed_minus_european": 0.008490946655747678,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355551812250147,
+      "median_eep_model": 0.05136526276714326,
+      "median_observed_minus_european": 0.052586553591976504,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355566919148258,
+      "median_eep_model": 0.0,
+      "median_observed_minus_european": -5.29859247311304e-07,
+      "moneyness": "0.03..0.10",
+      "pairs": 4,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355552233524912,
+      "median_eep_model": 1.2469794796491342,
+      "median_observed_minus_european": 1.2466000713953633,
+      "moneyness": "0.03..0.10",
+      "pairs": 4,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.01235563758852254,
+      "median_eep_model": 0.06279881186357628,
+      "median_observed_minus_european": 0.06721693429132358,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.012355530770544819,
+      "median_eep_model": 0.009526556886793491,
+      "median_observed_minus_european": 0.013934186661006431,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "31-90d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.05309004349411577,
+      "median_eep_model": 0.939211417455593,
+      "median_observed_minus_european": 0.9518476320198204,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.053090509613056336,
+      "median_eep_model": 0.006964576983828241,
+      "median_observed_minus_european": 0.015683049214262113,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.05308992372519857,
+      "median_eep_model": 1.6819227347724297,
+      "median_observed_minus_european": 1.6855821620536364,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.053090122945261956,
+      "median_eep_model": 0.0010156206175512827,
+      "median_observed_minus_european": -0.0006249816030900468,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.053090466852086605,
+      "median_eep_model": 0.15822581610901715,
+      "median_observed_minus_european": 0.16032690222430218,
+      "moneyness": "0.03..0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.05309068221300935,
+      "median_eep_model": 0.018245909905846958,
+      "median_observed_minus_european": 0.01964483182304555,
+      "moneyness": "0.03..0.10",
+      "pairs": 4,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "wide",
+      "median_carry_difference": 0.053090511642774466,
+      "median_eep_model": 0.004253864940829466,
+      "median_observed_minus_european": 0.0028608031626985043,
+      "moneyness": "0.03..0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": 0.05309013191650814,
+      "median_eep_model": 1.8620265616666636,
+      "median_observed_minus_european": 1.862497762705825,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "wide",
+      "median_carry_difference": 0.05309009763994226,
+      "median_eep_model": 6.479536770929994e-05,
+      "median_observed_minus_european": 0.0022097994521810757,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "8-30d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.0035084858775180283,
+      "median_eep_model": 0.0,
+      "median_observed_minus_european": -0.6721441099417458,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.003508505908147286,
+      "median_eep_model": 0.7885652733375643,
+      "median_observed_minus_european": 1.3682604892781391,
+      "moneyness": "-0.03..0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.0035084864233948503,
+      "median_eep_model": 0.0,
+      "median_observed_minus_european": -0.838220003590088,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.003508493660980684,
+      "median_eep_model": 0.31117416917365404,
+      "median_observed_minus_european": 0.7747455966959862,
+      "moneyness": "-0.10..-0.03",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.0035084909667194636,
+      "median_eep_model": 0.0,
+      "median_observed_minus_european": -0.34786356067929614,
+      "moneyness": "0.03..0.10",
+      "pairs": 4,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.0035084952379633265,
+      "median_eep_model": 2.9952300771384834,
+      "median_observed_minus_european": 3.30810979067196,
+      "moneyness": "0.03..0.10",
+      "pairs": 4,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.003508490708145213,
+      "median_eep_model": 0.0,
+      "median_observed_minus_european": -0.8819378893673999,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "C",
+      "tenor": "91-365d"
+    },
+    {
+      "liquidity": "medium",
+      "median_carry_difference": -0.0035084886874398747,
+      "median_eep_model": 0.12273364675400478,
+      "median_observed_minus_european": 0.44328887911905657,
+      "moneyness": "k<-0.10",
+      "pairs": 2,
+      "provenance": "synthetic",
+      "right": "P",
+      "tenor": "91-365d"
+    }
+  ],
+  "targets": {
+    "h1": {
+      "beyond_sample": 60,
+      "by_provenance": {
+        "synthetic": 540
+      },
+      "expired_before_eval": 0,
+      "horizon": 1,
+      "missing_eval_quote": 0,
+      "produced": 540,
+      "rejected_eval_quote": 0
+    },
+    "h5": {
+      "beyond_sample": 300,
+      "by_provenance": {
+        "synthetic": 300
+      },
+      "expired_before_eval": 0,
+      "horizon": 5,
+      "missing_eval_quote": 0,
+      "produced": 300,
+      "rejected_eval_quote": 0
+    }
+  }
+}

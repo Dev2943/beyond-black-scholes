@@ -1,0 +1,122 @@
+{
+  "coverage": {
+    "first_trade_date": "2026-03-02",
+    "last_trade_date": "2026-03-13",
+    "trade_dates": 10,
+    "underlyings": [
+      "SPX",
+      "SPY"
+    ]
+  },
+  "created_utc": "2026-12-22T00:00:00+00:00",
+  "dataset_id": "synthetic_chains",
+  "fingerprint": "85d506d355255aeced5b8e173e4022ade0bbb688ea237fdc5ea0f9e891457662",
+  "licence": {
+    "branch": "A",
+    "licence": "own work",
+    "permitted": [
+      "commit_to_git",
+      "publish_aggregates",
+      "redistribute",
+      "research"
+    ],
+    "retain_until": null,
+    "source": "amopt.validation.synthetic_chains (seeded SPY-like American / SPX-like European chains)",
+    "status": "available"
+  },
+  "provenance": "synthetic",
+  "schema_version": "amopt.chain.v1",
+  "tables": {
+    "dividends": {
+      "files": {
+        "dividends/dataset_id=synthetic_chains/underlying=SPY/part-d55f5439608ce93ffd6a.parquet": "cf32dae146805fcfcb66abf87658d9d8bdc42923a3afb5207ff6aa5c5578d7fb"
+      },
+      "fingerprint": "d55f5439608ce93ffd6ada9f326ea7a1ae3ffc17b7c7025ccf21d039ab2abc9d",
+      "rows": 8
+    },
+    "option_quotes": {
+      "files": {
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-02/part-f79a3e63d2e5fc6fb977.parquet": "2ea521d28856301c5a875bde7492432bb6020107f4dd60a09ad445071545ec2e",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-03/part-7c52cee0d264f05eacea.parquet": "bbd501b90635b76ff68566977e7490508047b5ef8eb6e913203c87d613bb109d",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-04/part-7a4a2b3471d03e83ce6b.parquet": "7a15e82f3575c5eb9af594aebb4a8a4152f7e9f076d3cf631b6b33a5f870adec",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-05/part-535f4b0eb23d063ee5ad.parquet": "62834f1a72e6b204bc8203ff41614048a1db9ca3cd7b826badfcb2cb1a5df3cb",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-06/part-904950184f666ed10ef5.parquet": "fabe78bc7520198d4332b55457c050e8881d29ec77e860144c9c4afbab64ecc9",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-09/part-086ba47d206bdbafc12f.parquet": "47f325c309c7c1c4b694060d740d39012fee6fd6273131211f6a453ec3961ae4",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-10/part-b782665145c8769104db.parquet": "4aab0709de5404b38357afe9f3177a2d90e2758a088fa35397d56e2f7f7ef283",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-11/part-e4e1d5ccef93da43054e.parquet": "9f6d96c8789fef7b6cdd56216b6916ea1aa358237b2613317a2ebfbb8ead172e",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-12/part-fc6ecca8543b954593c7.parquet": "b3c989e5b2bb2c5997634f4683a87a465133cc46e8ce1352ca8116c8f139a0a1",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-13/part-e0bf6ad49dc5fabfad14.parquet": "b3d039d34cdb7e32cb9aa897d49f8c2991ace862bd0bb87e96c1e22b9efd466d",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-02/part-1d15f960765e9db08214.parquet": "d2ee9915b6737aa34aea203906bfc9948cbd7ec40a9cc91be815178c171e810d",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-03/part-1a2fb3c62662b1ab80e4.parquet": "4b7c2a403747715ce1231e24088b708f8b1ed3ec1b0b8399b93425b9aaf15968",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-04/part-42205f181d862df34a46.parquet": "ef3566a81a1ad5aa03653d5cc95eb2c6a4ee05acf3e057830f5f2a1e26aaf6e8",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-05/part-c633716859aa0c262610.parquet": "54551e230d51e589a81477a998546032e427c157367a68e49136bb1fe3b42884",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-06/part-0177d1f25d9d2364ccc8.parquet": "dd2ba90448836a9b0767ee0b97ea7c5757ddccd50c2288231b154a98d4c8a3b2",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-09/part-f7fc25d4e301d2ea0d67.parquet": "c2d0b146511c394de38c90373ba8fd8ea267cf250f341bf1bd901015636b0a00",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-10/part-c6c9cb9d92b7f33a26ab.parquet": "c18b425475de4ec9638a8cebcf9b17a5a450cabfb2461602f3a6caa1e136512c",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-11/part-55340b55f32e38f307b4.parquet": "9b9e3a3b965a84e0b2f190de14c199865b5525c845e8db369e7c2b7949119dc3",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-12/part-96a9d0296ecbdcb8a3c0.parquet": "36721668f39ce9e2014569987751ab912e3e4cf428688ae48b3d53220124b927",
+        "option_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-13/part-45ebd0a6e3ad96303ade.parquet": "fdf1a16c1138d5beb3c161f4c0c422323dd3f891b682e5c71f8a8ccef33a21c5"
+      },
+      "fingerprint": "8d846d2e5fdc20f3525ff9c0e405ebba1310e8c632e3abc69a51026bf6e15386",
+      "rows": 600
+    },
+    "rates": {
+      "files": {
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-02/part-28dd985788d9291327f0.parquet": "d6a5a86f22248614c9100ff88268984e6c7fabe34cb7bc11464c3d9118327c4c",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-03/part-a0d073a9a323a5f4b2bd.parquet": "ea9c0a12e65f28cde9adf36ec64125392ab7abe086d6c2825fa7e6a4a298ab36",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-04/part-f244979e5bc14d10ad2d.parquet": "f1427c307fd427fac39b03c70d1b4eb6fc51b0e024247a754bde1f326a1942f7",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-05/part-e33ca9b3ceb44f4a1d66.parquet": "157ec04868e2e338f6c70ee4afa81bd46aba2743ad8655e1a2709f215b42e606",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-06/part-7cab98a91630b2bcca4b.parquet": "43681ff783c7b00ea139cdc137a171ff28c0751d3e93baa7d6320c5d7468bd93",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-09/part-ded7d7ddb895802cf348.parquet": "536241f84017a4a01e4b5abb7888d2e1693ce91cc594d5aa7d1255bf71d6fb14",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-10/part-502f619387af94114508.parquet": "363b6ac5270f8e039fefa6d24afea64dc2dcbd634f1413aaa8a7b892113420c7",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-11/part-0173be86f3f013cb5505.parquet": "db76c64bf7bf031554239623660de80f0c9b08f3b8ab649ace504ec85460800f",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-12/part-bc2dff706b9bc570ad89.parquet": "b6ea005ce5673affee7420f73b40987a2fde250be9663dd7e7e567a7252c453a",
+        "rates/dataset_id=synthetic_chains/curve_date=2026-03-13/part-2dc78424909cbeb2028f.parquet": "aeaa52862b56b18597642a2edda6a7e35f55e9c967e2567df4a5d9a9033fcb53"
+      },
+      "fingerprint": "ae4906fb96b3d73cc171b203a496c488a3b45ffcbbc2dad83ccbe7236d3eed3f",
+      "rows": 40
+    },
+    "rejections": {
+      "files": {
+        "rejections/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-10/part-13683ceb63fd8e1d149e.parquet": "cd6e2d7d0841bd716e9b4d7cd4508d8b0335762d7f14e83f2ee328135d27f535",
+        "rejections/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-11/part-b154cd68cd08de1cc37c.parquet": "4fac3620151f0ffd9df2255510c72e234441cdc226413648d2e39172505f87e0",
+        "rejections/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-12/part-5cd632fbc367e314a940.parquet": "90d9fa8cae8feb1ce7406785537f8aa2312f8d5fd737a5f73e4ddbf3ceca0667",
+        "rejections/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-13/part-0a9a7b8222fd329ac275.parquet": "ad2e3f2d3f1a8fb7ed653dc61020dea7ba10e7d3330801643798f275761f6118",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-06/part-9772081a1327edb297c8.parquet": "954f19a3445a46a6c353b7b4cb0d3e015e8acd9f4e9d67064e4244eb63ab9a4e",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-09/part-991f5be0870da6b29d7f.parquet": "fa240612940b327644b5e030670ee2436c3ad987f82b7abc531cec68302cfcfe",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-10/part-adfdec123d927e4fd5f7.parquet": "628fdb142a2dd1e73a03afed8fc8f9508463d19a39e5c74a22b814d2ec7a8efa",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-11/part-c378d770ab1a199e5675.parquet": "75d77bb5fe0ed3df7122e4b6a7faae9b5446399d74a3f7e5aa624943764bd9a5",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-12/part-c7664250abf7e418a730.parquet": "7e8ec242ada01ab954f52ceb43789deb7c683bf2e050526b7fb7b8c7ddf7cb5f",
+        "rejections/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-13/part-54fa86b5c1cf7d082457.parquet": "426e455362162922f15fbaf78c3fb88700393b2203a0e5b046df4248085c1a76"
+      },
+      "fingerprint": "4cd1f2db6c1e6b1bf0511ff914fc1c840282ea7feeeaa2b8231899e073d6a3b3",
+      "rows": 15
+    },
+    "underlying_quotes": {
+      "files": {
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-02/part-f64e9fa24aa0d4a15f3c.parquet": "1ef98702b199dff1f38af1e26f086a8ea9239cdc6ca048bfa869f621030ab96c",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-03/part-45fc89ea6196125a83ef.parquet": "c0afeb44bcefb4cd87154a09618f17fa51b42838ac731a43ef4819fa94798e09",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-04/part-957697d36c0d656f1046.parquet": "9e8243cd38e915b84305fb563ce311720767f5e080fd524568501e81e84303d9",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-05/part-35ab5488740e93f53538.parquet": "94808d02ca1238c6cedbcff453b00dc6c172bc6347092b041e961f48f3bade75",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-06/part-2f25998f66a6b0610d7e.parquet": "dcac7953132ccd4c247bc4ae0106808ad8e79c8574adc1f74fd5a137faa95317",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-09/part-187b5990975bdcb0f5c1.parquet": "9771286e6c4b9c0e7718706e14d8cb311ae4709b7a445f870f8b9d42bc2d2f5e",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-10/part-286dd519a156e6568486.parquet": "5c61da5e4b4f38b70a19f5b2703376fbce36466e20dc6c88d1ab46d9ce0f0559",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-11/part-cfe503d5a42a04c83a2a.parquet": "161f895c128f2af9504e36a9f9a9b2377ad3212d9611910f5ee4ef6369db68a9",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-12/part-17bcfbba9272524a8ec7.parquet": "300fa2f53194ee6ee90556e3a88259a59e136401d416e7ad73eca59518017738",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPX/trade_date=2026-03-13/part-494cc54594b537e670aa.parquet": "105f32db38d0780c52fdc023b29531afe27d739586aab1745da1ad14b3f07556",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-02/part-a3835570eecfc01a79c4.parquet": "34eac228af33ea3212b9a2e9aaff6d12d63b3a64496abd4ef203fdeb4f1fbecd",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-03/part-ccde7fda5703dd47ccc6.parquet": "a4927108f0712b4fb46f7cdf57fe5b7301d61720ba3d58d33b3c19650a4945e3",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-04/part-4aff100c54c459a62a70.parquet": "70e9eaf26212288fb6a245c98c789804a52a0f6b204d9b27a8ee50efbbbf5f3c",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-05/part-8f9548f8cb26cf5d2c4b.parquet": "454cc7e701adabe402dffd73673bbdbfd41c454ac97dd7c54d9d920e7fc715c1",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-06/part-05f1921284b4cfbb92c2.parquet": "7b7f707c0bea0989900aeaa1cf26210b2ec2f0682ad8ed0de500ee88446f7949",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-09/part-fdb9837d7c6e7da7f6cb.parquet": "29200125eafca0f89e837c9d82d54376781eab70216c0cafeaeaeb232a87e95d",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-10/part-4e4c03ff5943a3fc8c40.parquet": "21849d335d0af3c379da09bc24d27c104fc48d0a35d1d64c36553d9757753fc0",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-11/part-8eeeb8815938d7a06832.parquet": "d2b792c89f00af2ca8be6733e3b81883387a4436223e1de0928b805187299dae",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-12/part-0b2cdd760350833c2486.parquet": "9d4c6666a94922a77113964f899e7ad2cfa254721a2d226c6fe1b16f63b4d83a",
+        "underlying_quotes/dataset_id=synthetic_chains/underlying=SPY/trade_date=2026-03-13/part-712c3c6f008d2bc9937d.parquet": "36339859c0b290a57c05aa289bd1c9c52bc9178a6d5b9b4389c6ee5b7fce3c65"
+      },
+      "fingerprint": "bac8697adb2d6626cda8c9e0a0cd43f055c863cda8af35f33b658957e6559413",
+      "rows": 20
+    }
+  }
+}
