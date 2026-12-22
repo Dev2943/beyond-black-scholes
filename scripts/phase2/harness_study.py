@@ -239,11 +239,13 @@ def summarise(rows: list[dict[str, Any]], cases: dict[str, Case]) -> str:
     ex = [r for r in fin if r["engine"] == "bsm" and r["status"] == "OK"]
     if ex:
         L.append(
-            f"\nClosed form within 64 eps x condition scale: "
+            "\nThe closed form is checked against a 60-digit mpmath evaluation of the same "
+            "formula: a floating-point accuracy check, not an independent method. "
+            f"Within 64 eps x condition scale: "
             f"{sum(r['within_eps_bound'] for r in ex)}/{len(ex)}; max |err| / bound = "
             f"{max(abs(r['error']) / r['eps_bound'] for r in ex):.2f}."
         )
-    sc = [r for r in fin if r["status"] == "OK" and not r["independent"]]
+    sc = [r for r in fin if r["status"] == "OK" and not r["independent"] and r["kind"] != "exact"]
     if sc:
         L.append(
             "\n**Self-consistency only (no independent reference):** "
@@ -465,7 +467,42 @@ def plots(rows: list[dict[str, Any]], cases: dict[str, Case]) -> None:
     )
 
 
+def resummarise() -> None:
+    """Rebuild the summary and plots from the stored rows (no re-pricing)."""
+    d = json.loads((DATA / "harness.json").read_text())
+    cases = {}
+    for cid, c in d["cases"].items():
+        ex = "american" if c["american"] else "european"
+        cash = tuple((float(t), float(a)) for t, a in c["cash"])
+        cases[cid] = make_case(
+            cid,
+            c["right"],
+            ex,
+            c["S"],
+            c["K"],
+            c["T"],
+            c["r"],
+            c["q"],
+            c["sigma"],
+            cash,
+            tuple(c["tags"]),
+        )
+    m = d["manifest"]
+    summary = summarise(d["rows"], cases)
+    plots(d["rows"], cases)
+    head = (
+        f"# Phase 2 harness summary (generated)\n\nconfig sha256 "
+        f"`{m['config_sha256'][:16]}`, {m['cases']} cases, {m['rows']} rows, "
+        f"{m['wall_seconds']:.0f} s wall. SYNTHETIC numerical cases only.\n\n"
+    )
+    (DATA / "harness_summary.md").write_text(head + summary + "\n")
+    print(summary)
+
+
 def main() -> None:
+    if "--resummarise" in sys.argv:
+        resummarise()
+        return
     t_start = time.perf_counter()
     cases = build_cases()
     by_id = {c.case_id: c for c in cases}
