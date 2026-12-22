@@ -67,13 +67,11 @@ def main() -> None:
             c: {"size": rej[c] / CFG["size_reps"], "fallbacks": fb[c], "lag": lag(c, T, h)[0]}
             for c in rej
         }
-        lines.append(
-            f"DM size h={h:2d}: "
-            + ", ".join(
-                f"{c} {v['size']:.3f} (lag {v['lag']}{', fb ' + str(v['fallbacks']) if v['fallbacks'] else ''})"
-                for c, v in dm[h].items()
-            )
-        )
+        parts = []
+        for c, v in dm[h].items():
+            fbs = f", {v['fallbacks']} fallbacks" if v["fallbacks"] else ""
+            parts.append(f"{c} {v['size']:.3f} (lag {v['lag']}{fbs})")
+        lines.append(f"DM size h={h:2d}: " + ", ".join(parts))
     boot = {}
     for h in CFG["horizons"]:
         rng = generator(CFG["seed"], f"v2/boot/h{h}")

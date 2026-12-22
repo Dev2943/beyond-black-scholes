@@ -1,3 +1,6 @@
+# v1 policy (Bartlett lag max(h-1, auto), block max(h,5)) on the fresh seed 3003. Run twice by
+# mistake as "v3" before the policy fill took effect (identical outputs: deterministic); kept as
+# an out-of-sample replication of the v1 failure. See configs/phase2v/inference_confirm_v3.toml.
 size h= 1: naive_contract_t 0.600, date_iid_t 0.058, dm_hac 0.066, block_bootstrap 0.058  (MC s.e. 0.005 / boot 0.011)
 size h= 5: naive_contract_t 0.793, date_iid_t 0.360, dm_hac 0.089, block_bootstrap 0.085  (MC s.e. 0.005 / boot 0.011)
 size h=20: naive_contract_t 0.906, date_iid_t 0.671, dm_hac 0.114, block_bootstrap 0.117  (MC s.e. 0.005 / boot 0.011)
