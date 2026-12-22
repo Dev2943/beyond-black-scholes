@@ -61,7 +61,9 @@ started**.
 - **Generator**: seeded; risk-neutral pricing only; labelled synthetic; truths with
   provenance; labelled defects.
 - **Regression baselines**: pricing, Greeks, accuracy, work counters, `uv.lock` and the
-  synthetic-chain hash. Mutation-checked: a shift of 1e-8 in a value, a relative change of
+  synthetic-chain hash (floats rounded to 1e-9 absolute). The first CI run showed that a
+  significant-digit hash is machine-dependent (R-2-11); the fix went in as baseline
+  revision 2, with the reason recorded. Mutation-checked: a shift of 1e-8 in a value, a relative change of
   1e-6 in a gamma and one extra lattice step are all caught.
 - **Configs**: versioned, committed before each run, with hashes in every output.
 

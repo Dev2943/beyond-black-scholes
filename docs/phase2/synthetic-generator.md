@@ -68,8 +68,15 @@ Changing a defect probability therefore leaves every other quote's noise unchang
 - RNG: `numpy.random.Generator(PCG64(seed))`.
 - The manifest records `spec_sha256`, `quotes_sha256` (exact), the amopt, numpy and scipy
   versions, and the RNG.
-- The regression baseline stores a hash with values rounded to 10 significant digits, so the
-  cross-interpreter check ignores last-bit libm differences.
+- The regression baseline stores a hash with every float rounded to 1e-9 *absolute*.
+  - The exact-bit hash is machine-specific. The first CI run showed a 10-significant-digit
+    hash differing between the development container and the GitHub runners; it was identical
+    on both runner interpreters.
+  - The cause is noise-level fields, such as the ~1e-14 closed-form-versus-quadrature
+    uncertainty, whose leading digits are machine-dependent. Every engine value agreed to
+    1e-10.
+  - Reproducibility is therefore claimed to 1e-9 across machines and bit for bit only on the
+    same machine.
 
 ## 5. Measured properties
 

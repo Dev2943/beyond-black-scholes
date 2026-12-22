@@ -34,8 +34,10 @@ Date: 2026-12-21
    - Stored per (engine, case): value, Greeks, status, deterministic work counters, and the
      error against an independent reference.
    - Tests cover pricing (1e-10 relative), Greeks (1e-8), accuracy (≤ 1.5× the stored error),
-     work counters (exact), the `uv.lock` hash and a seeded synthetic-chain hash (rounded to
-     10 significant digits).
+     work counters (exact), the `uv.lock` hash and a seeded synthetic-chain hash (floats
+     rounded to 1e-9 absolute). Significant-digit rounding was tried first and failed on CI:
+     noise-level fields (~1e-14) differ in their leading digits between machines (baseline
+     revision 2).
    - Wall-clock time is never gated: no universal threshold survives different hardware, so
      the deterministic work counters stand in for it.
    - Regeneration goes through a script that bumps the revision, records a reason, and refuses

@@ -16,6 +16,7 @@ Blockers are in `docs/phase2/sources.md`.
 | R-2-07 | Sub-grid boundary uncertainty is conservative (bands 3–30× wider than the realised error) | boundary.md §3 | Low | Calibrate the estimator against the integral-equation reference if sharper bands are needed |
 | R-2-08 | Lattice Greeks near the free boundary (deep ITM American put) miss the Greek tolerance at 1600 steps | harness H-5, p04 | Low | Use the PDE for Greeks near the boundary, or smoothed lattices (out of scope) |
 | R-2-09 | The integral-equation reference rests on a standard representation whose papers were not obtained (L-IE) | sources.md | Low | Obtain Kim (1990) or Carr–Jarrow–Myneni (1992) to close the citation; the numerics are checked |
+| R-2-11 | Synthetic chains are bit-reproducible only on the same machine. Across machines they are reproducible to 1e-9 absolute (noise-level fields differ) | CI run on 63d579f; baseline revision 2 | Low | Keep the absolute-rounded hash; never compare exact hashes across machines |
 | R-2-10 | The regression baseline fails CI whenever `uv.lock` changes (by design) | ADR-0017 | Process | Regenerate with `make_baseline.py --reason` in the same pull request as a dependency change |
 
 ## Carried over (status after Phase 2)
