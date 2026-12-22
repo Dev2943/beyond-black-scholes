@@ -1,6 +1,16 @@
 # Phase 2: dividend-jump interpolation comparison. PREDEFINED before the study was run;
 # the study script records this file's SHA-256 with its outputs.
-version = 1
+version = 2
+# CHANGELOG
+# v1 (sha256 89f8dd9c...): run once; results kept in docs/phase2/data/dividend_interpolation_v1.json.
+#   Two metric defects found when reading the v1 results, fixed in v2 BEFORE the v2 run:
+#   (a) the v1 case set contains none of the stress conditions under which the cubic jump was
+#       already known (Phase 1D review-2 sweep) to undershoot: positivity was untested there;
+#   (b) the v1 convexity count was not baseline-relative: the PRE-jump grid data itself is not
+#       exactly convex near the far boundary (77 nodes, up to 4.7e-8 in a sample case), so every
+#       method "violated" convexity. v2 counts only violations exceeding max(bound, the largest
+#       pre-jump violation of the same jump) and reports the largest excess.
+#   The selection rule is unchanged.
 methods = ["cubic", "pchip", "linear"]
 grids = [500, 1000, 2000]          # N = M (space_steps = time_steps)
 K = 100.0
@@ -31,7 +41,19 @@ bound_rel = 2.2737367544323206e-13   # 1024 * 2.220446049250313e-16
 # post-jump data checks on the grid interior, each counted when violated by more than the bound:
 #   positivity  V_post >= -bound
 #   monotonicity call: V[j+1] - V[j] >= -bound; put: V[j+1] - V[j] <= +bound
-#   convexity   V[j] <= chord(V[j-1], V[j+1]) + bound   (non-uniform S spacing)
+#   convexity   V[j] <= chord(V[j-1], V[j+1]) + max(bound, largest pre-jump violation)
+#               (non-uniform S spacing; baseline-relative, v2)
+
+[stress]
+# Conditions of the Phase 1D review-2 sweep under which the cubic jump undershot (shape metrics
+# only; no Greeks): deep OTM / low vol / large or late dividends, coarse and fine grids.
+rights = ["call", "put"]
+exercises = ["european", "american"]
+spots = [30.0, 60.0, 100.0]
+vols = [0.1, 0.4]
+dividends = [[0.95, 20.0], [0.95, 60.0], [0.5, 60.0], [0.05, 20.0]]
+grids = [150, 600]
+r = 0.03
 
 [selection]
 # Decision rule fixed in advance:
