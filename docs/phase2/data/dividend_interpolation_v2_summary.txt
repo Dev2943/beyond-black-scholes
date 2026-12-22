@@ -1,0 +1,26 @@
+/home/claude/beyond-black-scholes/.venv/lib/python3.12/site-packages/scipy/interpolate/_cubic.py:329: RuntimeWarning: overflow encountered in divide
+  whmean = (w1/mk[:-1] + w2/mk[1:]) / (w1 + w2)
+cubic  stress   N=  150 cases= 96 neg_nodes=    16 neg_cases=  6 min=-5.09e-05 mono=   25 conv_cases= 58 conv_excess_max=1.39e+00
+cubic  european N=  500 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 36 conv_excess_max=8.38e-02 | price max=1.97e-03 med=8.26e-04 delta max=5.84e-05 med=1.72e-05 gamma max=5.24e-06 med=1.06e-06 theta max=1.16e-03 med=3.60e-04
+cubic  american N=  500 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 15 conv_excess_max=7.43e-02
+cubic  stress   N=  600 cases= 96 neg_nodes=     0 neg_cases=  0 min=-1.26e-55 mono=    0 conv_cases= 57 conv_excess_max=3.48e-01
+cubic  european N= 1000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 36 conv_excess_max=5.59e-02 | price max=5.28e-04 med=2.03e-04 delta max=1.45e-05 med=4.89e-06 gamma max=1.35e-06 med=3.01e-07 theta max=3.12e-04 med=6.51e-05
+cubic  american N= 1000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 15 conv_excess_max=3.17e-02
+cubic  european N= 2000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 30 conv_excess_max=2.14e-02 | price max=1.27e-04 med=5.13e-05 delta max=3.51e-06 med=1.37e-06 gamma max=3.41e-07 med=9.11e-08 theta max=2.24e-04 med=3.16e-05
+cubic  american N= 2000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 12 conv_excess_max=1.89e-02
+pchip  stress   N=  150 cases= 96 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 69 conv_excess_max=1.39e+00
+pchip  european N=  500 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 33 conv_excess_max=8.38e-02 | price max=1.97e-03 med=8.27e-04 delta max=5.84e-05 med=1.76e-05 gamma max=5.60e-06 med=1.02e-06 theta max=1.16e-03 med=3.91e-04
+pchip  american N=  500 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 12 conv_excess_max=7.43e-02
+pchip  stress   N=  600 cases= 96 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 72 conv_excess_max=3.48e-01
+pchip  european N= 1000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 37 conv_excess_max=5.59e-02 | price max=5.28e-04 med=2.04e-04 delta max=1.45e-05 med=4.88e-06 gamma max=1.53e-06 med=3.01e-07 theta max=3.12e-04 med=6.61e-05
+pchip  american N= 1000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 12 conv_excess_max=3.17e-02
+pchip  european N= 2000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 45 conv_excess_max=2.14e-02 | price max=1.27e-04 med=5.13e-05 delta max=3.51e-06 med=1.37e-06 gamma max=3.70e-07 med=9.52e-08 theta max=2.36e-04 med=3.16e-05
+pchip  american N= 2000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 12 conv_excess_max=1.89e-02
+linear stress   N=  150 cases= 96 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 72 conv_excess_max=1.39e+00
+linear european N=  500 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 48 conv_excess_max=8.38e-02 | price max=1.56e-03 med=3.37e-04 delta max=2.45e-04 med=4.11e-05 gamma max=9.22e-05 med=9.81e-07 theta max=3.09e-02 med=2.76e-04
+linear american N=  500 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 15 conv_excess_max=7.43e-02
+linear stress   N=  600 cases= 96 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 72 conv_excess_max=3.48e-01
+linear european N= 1000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 48 conv_excess_max=5.59e-02 | price max=3.42e-04 med=8.27e-05 delta max=7.95e-05 med=1.30e-05 gamma max=2.04e-05 med=2.39e-07 theta max=9.31e-03 med=6.95e-05
+linear american N= 1000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 15 conv_excess_max=3.17e-02
+linear european N= 2000 cases= 48 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 48 conv_excess_max=2.14e-02 | price max=8.22e-05 med=1.94e-05 delta max=1.79e-05 med=2.22e-06 gamma max=1.16e-05 med=8.34e-08 theta max=5.95e-03 med=1.64e-05
+linear american N= 2000 cases= 24 neg_nodes=     0 neg_cases=  0 min=+0.00e+00 mono=    0 conv_cases= 15 conv_excess_max=1.89e-02

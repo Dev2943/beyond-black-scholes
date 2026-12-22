@@ -119,8 +119,22 @@ class FDConfig:
     theta_bump_rel: float = 1e-4
     tie_rel_tol: float = 64 * EPS
     #: Interpolation of V(S - D, t_d+) in x = ln S at a dividend jump (ADR-0014 item 6):
-    #: "cubic" (not-a-knot spline), "pchip" (shape-preserving piecewise cubic), "linear".
-    dividend_interpolation: str = "cubic"
+    #: "pchip" (shape-preserving piecewise cubic, default since Phase 2), "cubic" (not-a-knot
+    #: spline), "linear". Chosen by the predefined study configs/phase2/dividend_interpolation.toml:
+    #: cubic undershoots (negative values, monotonicity violations) under stress; linear has
+    #: 25x larger worst-case theta and the largest convexity defects; pchip passes both hard
+    #: shape criteria with cubic-level accuracy (docs/phase2/dividend-interpolation.md).
+    dividend_interpolation: str = "pchip"
+    #: Time grid within each segment (Phase 2C): "uniform"; "graded", tau = a + (b - a)(m/n)^2,
+    #: i.e. steps growing like sqrt(tau - a), the behaviour Forsyth & Vetzal (2002, Sec. 10)
+    #: derive for their selector near expiry; "adaptive", their selector (10.1)
+    #:   k_new = min_i [dnorm * max(D, |V_i^new|, |V_i^old|) / |V_i^new - V_i^old|] * k_old
+    #: with D = adaptive_scale * K (they use D = 1 for dollar options; K = 100 in their tests).
+    time_grid: str = "uniform"
+    adaptive_dnorm: float = 0.1
+    #: Initial step of the adaptive selector as a fraction of T (FV: 1e-3 years at T = 0.25).
+    adaptive_dt0_rel: float = 4e-3
+    adaptive_scale: float = 0.01
 
     def __post_init__(self) -> None:
         for name in ("space_steps", "time_steps"):
@@ -129,6 +143,10 @@ class FDConfig:
                 raise ValueError(f"{name} must be an int >= 2")
         if self.rannacher_half_steps not in (0, 2, 4):
             raise ValueError("rannacher_half_steps must be 0, 2 or 4")
+        if self.time_grid not in ("uniform", "graded", "adaptive"):
+            raise ValueError("time_grid must be 'uniform', 'graded' or 'adaptive'")
+        if not (self.adaptive_dnorm > 0 and 0 < self.adaptive_dt0_rel < 1 and self.adaptive_scale > 0):
+            raise ValueError("adaptive parameters must be positive (dt0_rel < 1)")
         if self.dividend_interpolation not in ("cubic", "pchip", "linear"):
             raise ValueError("dividend_interpolation must be 'cubic', 'pchip' or 'linear'")
         if self.time_steps > MAX_TIME_STEPS:
@@ -329,6 +347,8 @@ class Solution:
     stats: SolveStats
     boundary_raw: dict[str, FloatArray] | None
     counts: tuple[int, ...] = ()  # steps per segment (frozen for bumped repricings)
+    #: Adaptive mode: per-segment (step / segment length, theta), frozen for repricings.
+    step_fractions: tuple[tuple[tuple[float, float], ...], ...] | None = None
 
 
 def _tridiag_matvec(a_l: float, a_d: float, a_u: float, x: FloatArray) -> FloatArray:
@@ -394,12 +414,17 @@ def _schedule(
     for seg, (a, b) in enumerate(itertools.pairwise(marks)):
         n = counts[seg] if counts is not None else max(n_min, round(cfg.time_steps * (b - a) / T))
         used.append(n)
-        k = (b - a) / n
+        if cfg.time_grid == "graded":
+            edges = a + (b - a) * (np.arange(n + 1, dtype=np.float64) / n) ** 2
+            ks = [float(v) for v in np.diff(edges)]
+        else:
+            ks = [(b - a) / n] * n
         if cfg.scheme is TimeScheme.BACKWARD_EULER:
-            steps += [(k, 1.0)] * n
+            steps += [(k, 1.0) for k in ks]
         else:
             R = min(cfg.rannacher_half_steps // 2, n)
-            steps += [(0.5 * k, 1.0)] * (2 * R) + [(k, 0.5)] * (n - R)
+            for i, k in enumerate(ks):
+                steps += [(0.5 * k, 1.0), (0.5 * k, 1.0)] if i < R else [(k, 0.5)]
         if seg < len(order):
             jumps[len(steps) - 1] = order[seg]
     return steps, jumps, tuple(used)
@@ -434,7 +459,11 @@ def _apply_dividend(
     if method == "cubic":
         out[inside] = CubicSpline(x, V, bc_type="not-a-knot")(xq)
     elif method == "pchip":
-        out[inside] = PchipInterpolator(x, V)(xq)
+        # scipy's slope estimate divides by secant slopes; on flat runs (V ~ 0 far OTM) that
+        # overflows to inf and is then (correctly) mapped to a zero derivative. The warning is
+        # benign and silenced locally.
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            out[inside] = PchipInterpolator(x, V)(xq)
     else:
         out[inside] = np.interp(xq, x, V)
     if below.any():
@@ -463,6 +492,7 @@ def solve(
     american: bool, cfg: FDConfig, want_boundary: bool = False,
     dividends: tuple[tuple[float, float], ...] = (),
     seg_counts: tuple[int, ...] | None = None,
+    fixed_steps: tuple[tuple[tuple[float, float], ...], ...] | None = None,
 ) -> tuple[Solution | None, str | None, PricingStatus, dict[str, object]]:  # fmt: skip
     """March from tau = 0 to tau = T. ``dividends`` are (tau_d, amount) with 0 < tau_d < T.
     Returns (solution, reason, status, grid diagnostics). Every input is validated before
@@ -472,8 +502,27 @@ def solve(
         return None, "time to expiry or ex-date levels invalid", PricingStatus.INVALID_GRID, {}
     if seg_counts is not None and len(seg_counts) != len(div_taus) + 1:
         return None, "frozen schedule does not match the dividends", PricingStatus.INVALID_GRID, {}
-    steps, jumps, counts = _schedule(T, cfg, div_taus, seg_counts)
-    k_max = max(kk for kk, _ in steps)
+    marks = [0.0, *sorted(div_taus), T]
+    order = sorted(range(len(div_taus)), key=lambda i: div_taus[i])
+    adaptive = cfg.time_grid == "adaptive" and fixed_steps is None
+    if fixed_steps is not None:
+        # frozen per-segment step fractions (adaptive repricing): rescale to the segment lengths
+        if len(fixed_steps) != len(marks) - 1:
+            return None, "frozen steps do not match the segments", PricingStatus.INVALID_GRID, {}
+        steps, jumps = [], {}
+        for seg, (a, b) in enumerate(itertools.pairwise(marks)):
+            steps += [(f * (b - a), th) for f, th in fixed_steps[seg]]
+            if seg < len(order):
+                jumps[len(steps) - 1] = order[seg]
+        counts = tuple(len(fs) for fs in fixed_steps)
+    elif adaptive:
+        k0 = min(cfg.adaptive_dt0_rel * T, marks[1] - marks[0])
+        steps = [(k0, 1.0)]  # start-up: the first steps are backward Euler (see below)
+        jumps = {0: order[0]} if (len(marks) > 2 and k0 >= marks[1] - 1e-15 * T) else {}
+        counts = ()
+    else:
+        steps, jumps, counts = _schedule(T, cfg, div_taus, seg_counts)
+    k_max = max(kk for kk, _ in steps) if not adaptive else T
     if not (k_max > 0.0 and math.isfinite(k_max)):
         return None, "time step not positive and finite", PricingStatus.INVALID_GRID, {}
     if grid.size * len(steps) > MAX_WORK:
@@ -484,7 +533,12 @@ def solve(
     issue = operator_issue(op, k_max)
     if issue is not None:
         return None, issue, PricingStatus.INVALID_GRID, diag
-    checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+    if adaptive:  # the selector never exceeds the dominance limit; check the worst case now
+        checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+        k_dom = (0.9 / abs(r)) if r < 0.0 else math.inf  # margin 1 + theta k r > 0.1
+    else:
+        checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+        k_dom = math.inf
     worst = min(checks.values(), key=lambda c: c.dominance_margin)
     diag["m_matrix"] = worst.ok
     diag["m_matrix_margin"] = worst.dominance_margin
@@ -509,27 +563,47 @@ def solve(
     stats = SolveStats()
     cap = cfg.pi_max_iter if cfg.pi_max_iter is not None else ni + 2
     n_steps = len(steps)
-    raw: dict[str, FloatArray] | None = None
+    del n_steps
+    rec: dict[str, list[float]] | None = None
     if want_boundary and american:
-        raw = {key: np.full(n_steps, np.nan) for key in ("lo", "hi", "crit")}
-        raw.update({key: np.zeros(n_steps) for key in ("n_ex", "n_tie", "segs", "kind", "t")})
-    taus = np.cumsum([kk for kk, _ in steps])
-    for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
-        taus[m_] = dividends[d_][0]
-    bc_lo_all, bc_hi_all = _boundary_values(s[0], s[-1], K, taus, r, q, sigma, is_call, american,
-                                            dividends)  # fmt: skip
+        rec = {key: [] for key in ("lo", "hi", "crit", "n_ex", "n_tie", "segs", "kind", "t")}
+    if not adaptive:
+        taus = np.cumsum([kk for kk, _ in steps])
+        for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
+            taus[m_] = dividends[d_][0]
+        bc_lo_all, bc_hi_all = _boundary_values(s[0], s[-1], K, taus, r, q, sigma, is_call,
+                                                american, dividends)  # fmt: skip
     tau = 0.0
     prev = V.copy()
     policy: BoolArray | None = None  # True = continuation
-    for m, (kk, th) in enumerate(steps):
+    seg = 0  # adaptive: current segment index; steps taken in it
+    seg_steps = 0
+    seg_fracs: list[list[tuple[float, float]]] = [[] for _ in range(len(marks) - 1)]
+    m = -1
+    while m + 1 < len(steps):
+        m += 1
+        kk, th = steps[m]
         tau_new = tau + kk
+        if adaptive:
+            if (kk, th) not in checks:
+                checks[(kk, th)] = check_m_matrix(op, th, kk)
+                if not checks[(kk, th)].ok:
+                    return None, checks[(kk, th)].reason, PricingStatus.INVALID_GRID, diag
+            seg_fracs[seg].append((kk / (marks[seg + 1] - marks[seg]), th))
+            seg_steps += 1
+            bl, bh = _boundary_values(s[0], s[-1], K, np.array([tau_new]), r, q, sigma, is_call,
+                                      american, dividends)  # fmt: skip
+            bc_lo_all_m, bc_hi_all_m = float(bl[0]), float(bh[0])
         a_l, a_d, a_u = -th * kk * op.lower, 1.0 - th * kk * op.diag, -th * kk * op.upper
         e_l, e_d, e_u = (
             (1 - th) * kk * op.lower,
             1.0 + (1 - th) * kk * op.diag,
             (1 - th) * kk * op.upper,
         )
-        bc_lo, bc_hi = float(bc_lo_all[m]), float(bc_hi_all[m])
+        if adaptive:
+            bc_lo, bc_hi = bc_lo_all_m, bc_hi_all_m
+        else:
+            bc_lo, bc_hi = float(bc_lo_all[m]), float(bc_hi_all[m])
         rhs = e_d * V[1:-1] + e_l * V[:-2] + e_u * V[2:]
         rhs[0] -= a_l * bc_lo
         rhs[-1] -= a_u * bc_hi
@@ -615,18 +689,17 @@ def solve(
             stats.complementarity_residual_max = max(
                 stats.complementarity_residual_max, float(np.max(np.abs(comp))) / scale
             )
-            if raw is not None and policy is not None:
+            if rec is not None and policy is not None:
                 tol = cfg.tie_rel_tol * np.maximum(np.abs(xi), c)
                 exer = (~policy) & (c > 0.0) & (np.abs(res) > tol)
                 tie = (c > 0.0) & ~exer & (np.abs(xi - c) <= tol)
-                raw["t"][m] = T - tau_new
-                raw["n_ex"][m], raw["n_tie"][m] = float(exer.sum()), float(tie.sum())
                 runs = _runs(exer)
-                raw["segs"][m] = len(runs)
                 si = s[1:-1]
+                lo_v = hi_v = crit_v = math.nan
+                kind_v = 0.0
                 if runs:
-                    raw["lo"][m], raw["hi"][m] = si[runs[0][0]], si[runs[-1][1]]
-                    raw["crit"][m] = raw["lo"][m] if is_call else raw["hi"][m]
+                    lo_v, hi_v = float(si[runs[0][0]]), float(si[runs[-1][1]])
+                    crit_v = lo_v if is_call else hi_v
                     if len(runs) > 1:
                         kind = RegionKind.MULTIPLE_SEGMENTS
                     else:
@@ -635,7 +708,13 @@ def solve(
                         kind = (RegionKind.ALL_NODES if bottom and top else RegionKind.LOWER_TAIL
                                 if bottom else RegionKind.UPPER_TAIL if top
                                 else RegionKind.BOUNDED_INTERVAL)  # fmt: skip
-                    raw["kind"][m] = float(kind)
+                    kind_v = float(kind)
+                for key, val in (("t", T - tau_new), ("n_ex", float(exer.sum())),
+                                 ("n_tie", float(tie.sum())), ("segs", float(len(runs))),
+                                 ("lo", lo_v), ("hi", hi_v), ("crit", crit_v),
+                                 ("kind", kind_v)):  # fmt: skip
+                    rec[key].append(val)
+        V_old = V
         V = np.concatenate(([bc_lo], xi, [bc_hi]))
         tau = tau_new
         if m in jumps:
@@ -652,7 +731,39 @@ def solve(
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
         if not np.all(np.isfinite(xi)):
             return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
+        if adaptive and tau < T * (1.0 - 1e-14):
+            # Forsyth & Vetzal (2002) eq. (10.1); D = adaptive_scale * K. A jump at this level
+            # restarts the segment (Rannacher start-up again: BE steps first).
+            if m in jumps:
+                seg, seg_steps = seg + 1, 0
+            Dsc = cfg.adaptive_scale * K
+            dv = np.abs(V[1:-1] - V_old[1:-1]) if m not in jumps else np.zeros(1)
+            ratio = (cfg.adaptive_dnorm * np.maximum(Dsc, np.maximum(np.abs(V[1:-1]),
+                                                                     np.abs(V_old[1:-1])))
+                     / np.maximum(dv, TINY)) if m not in jumps else np.array([1.0])  # fmt: skip
+            k_next = float(np.min(ratio)) * kk if m not in jumps else cfg.adaptive_dt0_rel * T
+            k_next = min(k_next, k_dom, T - tau)
+            end = marks[seg + 1]
+            land = False
+            if tau + k_next >= end - 1e-12 * T:
+                k_next, land = end - tau, True
+            th_next = 1.0 if (cfg.scheme is TimeScheme.BACKWARD_EULER
+                              or seg_steps < cfg.rannacher_half_steps) else 0.5  # fmt: skip
+            if not (k_next > 0.0 and math.isfinite(k_next)):
+                return None, "adaptive step not positive", PricingStatus.NUMERICAL_FAILURE, diag
+            steps.append((k_next, th_next))
+            if land and seg < len(order):
+                jumps[len(steps) - 1] = order[seg]
+            if len(steps) > MAX_TIME_STEPS:
+                return None, "adaptive selector exceeded the step limit", PricingStatus.INVALID_GRID, diag
+    raw: dict[str, FloatArray] | None = None
+    if rec is not None:
+        raw = {key: np.asarray(val, dtype=np.float64) for key, val in rec.items()}
+    if adaptive:
+        counts = tuple(len(f) for f in seg_fracs)
+        diag["adaptive_steps"] = len(steps)
     sol = Solution(V, prev, stats, raw, counts)
+    sol.step_fractions = tuple(tuple(f) for f in seg_fracs) if adaptive else None
     if stats.not_converged_steps:
         why = (f"policy iteration not accepted at {stats.not_converged_steps} steps "
                f"({stats.acceptance_failures} failed the residual test, "
@@ -795,7 +906,7 @@ class FDEngine:
             })  # fmt: skip
             if cfg.european_twin:
                 eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs,
-                                    sol.counts)  # fmt: skip
+                                    sol.counts, sol.step_fractions)  # fmt: skip
                 if eu is not None:
                     e = float(eu.values[grid.spot_index])
                     diag["fd_european"] = e
@@ -823,12 +934,15 @@ class FDEngine:
 
     def _reprice(self, grid: Grid, K: float, T: float, r: float, q: float, v: float,
                  call: bool, am: bool, divs: tuple[tuple[float, float], ...],
-                 counts: tuple[int, ...]) -> tuple[float, str]:  # fmt: skip
+                 counts: tuple[int, ...],
+                 fixed: tuple[tuple[tuple[float, float], ...], ...] | None = None
+                 ) -> tuple[float, str]:  # fmt: skip
         """Reprice on the frozen x grid with the frozen steps per segment: only k, the
         coefficients and the given dividend levels change."""
         if not (math.isfinite(v) and v > 0.0 and math.isfinite(T) and T > 0.0):
             return math.nan, "unavailable: bumped sigma or T not positive"
-        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs, counts)
+        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs,
+                                counts if fixed is None else None, fixed)  # fmt: skip
         if sol is None or st is not PricingStatus.OK:
             return math.nan, f"unavailable: {why}"
         val = float(sol.values[grid.spot_index])

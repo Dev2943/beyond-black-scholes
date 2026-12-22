@@ -373,7 +373,7 @@ def test_dividend_jump_undershoot_is_recorded_not_clipped() -> None:
     region after a large ex-date close to expiry). Recorded as material; the price itself is
     unaffected and positive."""
     res = _price("put", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
-                 space_steps=150, time_steps=150)  # fmt: skip
+                 space_steps=150, time_steps=150, dividend_interpolation="cubic")  # fmt: skip
     d = res.diagnostics
     assert res.status is PricingStatus.OK
     assert d["dividend_jump_negative_nodes_material"] > 0
@@ -382,11 +382,23 @@ def test_dividend_jump_undershoot_is_recorded_not_clipped() -> None:
 
 
 def test_rounding_negative_grid_nodes_are_counted_separately() -> None:
-    """Measured: final grid minimum -1.6e-51 (rounding) for this deep-OTM call."""
+    """Measured with the cubic jump: final grid minimum -1.6e-51 (rounding) for this deep-OTM
+    call. (The pchip default produces no negative node here.)"""
     res = _price("call", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
-                 space_steps=150, time_steps=150)  # fmt: skip
+                 space_steps=150, time_steps=150, dividend_interpolation="cubic")  # fmt: skip
     d = res.diagnostics
     assert d["negative_grid_nodes"] == 0  # material
     assert d["negative_grid_nodes_rounding"] >= 1
     assert -d["rounding_bound"] <= d["min_grid_value"] < 0.0
     assert res.status is PricingStatus.OK
+
+
+def test_pchip_default_does_not_undershoot() -> None:
+    """Phase 2 decision (predefined study): the shape-preserving default has no undershoot in
+    the case where the cubic spline goes to -5.1e-5."""
+    res = _price("put", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
+                 space_steps=150, time_steps=150)  # fmt: skip
+    d = res.diagnostics
+    assert FDConfig().dividend_interpolation == "pchip"
+    assert d["dividend_jump_negative_nodes_material"] == 0
+    assert d["dividend_jump_min_value"] >= -d["rounding_bound"]
