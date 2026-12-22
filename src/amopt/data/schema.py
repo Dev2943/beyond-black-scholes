@@ -47,12 +47,13 @@ __all__ = [
     "SchemaError",
     "Settlement",
     "UnderlyingQuote",
+    "VendorAnalyticRow",
     "column_names",
     "from_row",
     "to_row",
 ]
 
-SCHEMA_VERSION = "amopt.chain.v1"
+SCHEMA_VERSION = "amopt.chain.v1.1"  # v1.1: + vendor_analytics (additive)
 
 
 class SchemaError(ValueError):
@@ -420,6 +421,42 @@ class RejectionRow:
             raise SchemaError("severity must be 'reject' or 'flag'")
 
 
+@dataclass(frozen=True, slots=True)
+class VendorAnalyticRow:
+    """A quantity a vendor CALCULATED, kept apart from observations (table ``vendor_analytics``).
+
+    Examples: OptionMetrics forward prices, index dividend yields (estimated by the vendor from
+    put-call parity), kernel-smoothed volatility surfaces, historical volatilities. They are
+    stored for comparison and diagnostics only: never as observed prices, never as independent
+    ground truth, never as forecasting targets without a stated justification (ADR-0022).
+
+    ``kind`` names the quantity; ``key`` holds what indexes it within (underlying, as_of)
+    (e.g. ``"exp=2027-01-15;am=0"`` or ``"days=30;delta=50;cp=C"``); ``value`` is the number in
+    ``unit``; ``method`` is the vendor's documented method, in a few words.
+    """
+
+    dataset_id: str
+    provenance: Provenance
+    calculated_by: str
+    kind: str
+    underlying: str
+    as_of: date
+    key: str
+    value: float
+    unit: str
+    method: str
+    published_ts: datetime
+    ingested_ts: datetime | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "provenance", Provenance(self.provenance))
+        if not self.calculated_by or not self.kind or not self.key:
+            raise SchemaError("vendor analytics need calculated_by, kind and key")
+        _finite_or_none("value", self.value)
+        _aware("published_ts", self.published_ts)
+        _aware("ingested_ts", self.ingested_ts)
+
+
 @dataclass(frozen=True)
 class AvailabilityPolicy:
     """How ``published_ts`` is set when a source does not publish it.
@@ -452,6 +489,7 @@ TABLES: dict[str, type[Any]] = {
     "corporate_actions": CorporateActionRow,
     "rates": RateRow,
     "rejections": RejectionRow,
+    "vendor_analytics": VendorAnalyticRow,
 }
 
 

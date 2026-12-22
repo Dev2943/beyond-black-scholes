@@ -14,11 +14,12 @@ provenance = "synthetic"
 
 [dataset.wrds_optionmetrics_ivydb]
 branch = "B"
-source = "WRDS (Wharton Research Data Services) via UMass Amherst - OptionMetrics IvyDB US"
-licence = "UMass institutional subscription terms - NOT YET REVIEWED"
+source = "WRDS (Wharton Research Data Services) via UMass Amherst Isenberg - OptionMetrics IvyDB US"
+licence = "WRDS Terms of Use + UMass subscription: academic, non-commercial research only; WRDS Data Download and Analysis Policy: delete data when no longer in use or when the UMass affiliation ends; no sharing with non-subscribers. Account approved 2026-12-22; query execution, coverage and retention terms still to confirm"
 permitted = []
 status = "pending"
 provenance = "observed"
+notes = "becomes available (research only, retain_until = graduation date) after the sample validation and your confirmation; publish_aggregates only after reading the OptionMetrics/WRDS terms on publication"
 
 [dataset.forward_collected_chains]
 branch = "A"

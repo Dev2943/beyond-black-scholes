@@ -49,6 +49,7 @@ __all__ = [
     "TransientError",
     "Transport",
     "build_quote",
+    "product_terms",
     "snapshot_id",
 ]
 
@@ -177,6 +178,40 @@ def snapshot_id(source: str, dataset_id: str, underlying: str, trade_date: date,
     return f"{source}:{dataset_id}:{underlying}:{trade_date.isoformat()}:{label}"
 
 
+def product_terms(
+    root: str,
+    expiry: date,
+    right: Right,
+    strike: float,
+    *,
+    multiplier: float | None = None,
+    deliverable: str | None = None,
+    exercise: Exercise | None = None,
+) -> ContractTerms:
+    """Contract terms from the product table (a root missing from it is an error)."""
+    prod = PRODUCTS.get(root)
+    if prod is None:
+        raise SchemaError(f"option root {root!r} is not in the product table")
+    if exercise is not None and exercise is not prod.exercise:
+        raise SchemaError(f"{root}: vendor exercise {exercise} contradicts product table")
+    mult = prod.multiplier if multiplier is None else multiplier
+    deliv = deliverable or prod.deliverable
+    adjusted = deliv != prod.deliverable or mult != prod.multiplier
+    return ContractTerms(
+        prod.underlying,
+        root,
+        expiry,
+        right,
+        strike,
+        prod.exercise,
+        prod.settlement,
+        prod.settle_timing,
+        mult,
+        deliv,
+        adjusted,
+    )
+
+
 def build_quote(
     *,
     raw: RawSnapshot,
@@ -205,29 +240,22 @@ def build_quote(
     multiplier: float | None = None,
     deliverable: str | None = None,
     exercise: Exercise | None = None,
+    contract_id: str | None = None,
 ) -> OptionQuote:
-    """Assemble one quote: product terms, OCC symbol cross-check, persistent id, clocks."""
-    prod = PRODUCTS.get(root)
-    if prod is None:
-        raise SchemaError(f"option root {root!r} is not in the product table")
-    if exercise is not None and exercise is not prod.exercise:
-        raise SchemaError(f"{root}: vendor exercise {exercise} contradicts product table")
-    mult = prod.multiplier if multiplier is None else multiplier
-    deliv = deliverable or prod.deliverable
-    adjusted = deliv != prod.deliverable or mult != prod.multiplier
-    terms = ContractTerms(
-        prod.underlying,
+    """Assemble one quote: product terms, OCC symbol cross-check, persistent id, clocks.
+
+    ``contract_id`` overrides the registry lookup when the caller tracks ids itself (e.g. the
+    OptionMetrics adapter maps the vendor's ``optionid``)."""
+    terms = product_terms(
         root,
         expiry,
         right,
         strike,
-        prod.exercise,
-        prod.settlement,
-        prod.settle_timing,
-        mult,
-        deliv,
-        adjusted,
+        multiplier=multiplier,
+        deliverable=deliverable,
+        exercise=exercise,
     )
+    mult, deliv, adjusted = terms.multiplier, terms.deliverable, terms.adjusted
     occ = format_occ(root, expiry, right, strike)
     if vendor_symbol is not None:
         vr, ve, vrt, vk = parse_occ(vendor_symbol)
@@ -238,7 +266,7 @@ def build_quote(
         dataset_id=dataset_id,
         provenance=provenance,
         snapshot_id=sid,
-        contract_id=registry.resolve(terms, raw.trade_date),
+        contract_id=contract_id or registry.resolve(terms, raw.trade_date),
         occ_symbol=occ,
         underlying=terms.underlying,
         root=root,
