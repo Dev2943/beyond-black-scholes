@@ -6,6 +6,10 @@ index's stocks, with an expense ratio, quarterly cash distributions and its own 
 demand; it trades near SPX/10 but not at it. Pairs are therefore matched on *relative* terms
 measured against each underlying's own forward, never on raw strikes:
 
+* European parity groups: one put-call parity regression per compatible group
+  (:class:`ParityGroup`: provenance, dataset, snapshot, underlying, root and contract
+  specification, expiry and the actual settlement instant, so AM-settled SPX and PM-settled
+  SPXW expiring on the same date, and SPX and XSP, are never pooled; review 3 correction);
 * session: both quotes from the same near-close snapshot session;
 * tenor: the same expiry date when listed, else the nearest within ``tenor_tol_days``;
 * moneyness: k = ln(K/F) within ``k_tol``, where F is SPX's parity-implied forward (European
@@ -31,7 +35,7 @@ import math
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 import numpy as np
 
@@ -47,9 +51,14 @@ __all__ = [
     "LIQUIDITY",
     "MONEYNESS",
     "TENORS",
+    "GroupFit",
     "MatchConfig",
     "MatchedPair",
+    "ParityGroup",
     "match_panel",
+    "parity_fits",
+    "parity_groups",
+    "settlement_utc",
     "summarize",
 ]
 
@@ -111,12 +120,27 @@ class MatchedPair:
     iv_european: float
     eep_model: float  # MODEL-IMPLIED early-exercise premium (FD American - FD European)
     observed_minus_european: float  # SPY mid - FD European at the matched SPX volatility
+    european_underlying: str = ""
+    european_root: str = ""
+    european_settle_timing: str = ""
     basis_note: str = "SPY and SPX differ (ETF vs index); matched on ln(K/F) and tenor only"
 
 
+def settlement_utc(cal: TradingCalendar, q: OptionQuote) -> datetime:
+    """When the contract's settlement value is fixed.
+
+    PM-settled series (SPXW, XSP, ETF options): the close of trading in the expiring series.
+    AM-settled series (standard SPX): the special opening quotation on the expiration date, so
+    the open of that session. Two contracts with the same expiry date but different settlement
+    timing are different instruments with different time to maturity and different forwards.
+    """
+    if q.settle_timing == "AM":
+        return cal.open_utc(q.expiry)
+    return cal.option_close_utc(q.expiry, q.root, expiring=True)
+
+
 def _years(cal: TradingCalendar, q: OptionQuote) -> float:
-    close = cal.option_close_utc(q.expiry, q.root, expiring=True)
-    return (close - q.quote_ts).total_seconds() / YEAR_SECONDS
+    return (settlement_utc(cal, q) - q.quote_ts).total_seconds() / YEAR_SECONDS
 
 
 def _rel(q: OptionQuote) -> float:
@@ -124,6 +148,122 @@ def _rel(q: OptionQuote) -> float:
         return math.inf
     m = 0.5 * (q.bid + q.ask)
     return (q.ask - q.bid) / m if m > 0 else math.inf
+
+
+@dataclass(frozen=True, order=True)
+class ParityGroup:
+    """Everything that must agree for options to share one put-call parity regression.
+
+    One forward and one discount factor exist per (instrument, settlement instant, snapshot):
+    SPX and XSP are different indices; standard SPX (AM) and SPXW (PM) expiring on the same
+    date settle at different times; adjusted or non-standard contracts deliver something else;
+    quotes from different snapshots or datasets describe different moments or vintages.
+    """
+
+    provenance: str
+    dataset_id: str
+    trade_date: date
+    snapshot_id: str
+    underlying: str
+    root: str
+    settlement: str
+    settle_timing: str
+    multiplier: float
+    deliverable: str
+    adjusted: bool
+    expiry: date
+    settlement_utc: datetime
+
+    @classmethod
+    def of(cls, cal: TradingCalendar, q: OptionQuote) -> ParityGroup:
+        return cls(
+            q.provenance.value,
+            q.dataset_id,
+            q.trade_date,
+            q.snapshot_id,
+            q.underlying,
+            q.root,
+            q.settlement.value,
+            q.settle_timing,
+            q.multiplier,
+            q.deliverable,
+            q.adjusted,
+            q.expiry,
+            settlement_utc(cal, q),
+        )
+
+    @property
+    def control(self) -> tuple[str, str, str]:
+        """The European control class a pair is reported under: (underlying, root, AM/PM)."""
+        return (self.underlying, self.root, self.settle_timing)
+
+
+@dataclass(frozen=True)
+class GroupFit:
+    group: ParityGroup
+    fit: ParityFit
+    T: float  # years from the mean quote time to settlement
+    n_strikes: int
+
+
+def parity_groups(
+    cal: TradingCalendar, european: Sequence[OptionQuote]
+) -> dict[ParityGroup, list[OptionQuote]]:
+    """European quotes split into compatible parity groups.
+
+    Raises if a group holds two quotes for the same (strike, right): that is either a
+    duplicate in the data or two contracts that this key fails to separate, and pooling them
+    silently (the Phase 4 defect) is what this function exists to prevent."""
+    out: dict[ParityGroup, list[OptionQuote]] = defaultdict(list)
+    for q in european:
+        if q.exercise is not Exercise.EUROPEAN:
+            raise ValueError(f"{q.contract_id} is not European-exercise")
+        out[ParityGroup.of(cal, q)].append(q)
+    for g, qs in out.items():
+        seen: set[tuple[float, str]] = set()
+        for q in qs:
+            k = (q.strike, q.right.value)
+            if k in seen:
+                raise ValueError(f"two quotes for strike {q.strike} {q.right.value} in {g}")
+            seen.add(k)
+    return dict(sorted(out.items()))
+
+
+def parity_fits(
+    cal: TradingCalendar,
+    european: Sequence[OptionQuote],
+    underlyings: Sequence[UnderlyingQuote],
+    min_strikes: int = 3,
+) -> dict[ParityGroup, GroupFit]:
+    """One parity regression per compatible group (groups whose fit fails are omitted;
+    the reason is on the ParityFit when called group by group)."""
+    und = {(u.snapshot_id, u.underlying): u for u in underlyings}
+    out: dict[ParityGroup, GroupFit] = {}
+    for g, legs in parity_groups(cal, european).items():
+        legs = [q for q in legs if q.mid is not None and q.mid > 0]
+        calls = {q.strike: q for q in legs if q.right.value == "C"}
+        puts = {q.strike: q for q in legs if q.right.value == "P"}
+        ks = sorted(set(calls) & set(puts))
+        if not ks:
+            continue
+        T = float(np.mean([_years(cal, calls[k]) for k in ks]))
+        if T <= 0:
+            continue
+        level = und.get((g.snapshot_id, g.underlying))
+        spot = level.mid if level is not None else None
+        fit = parity_forward(
+            Exercise.EUROPEAN,
+            T,
+            ks,
+            [calls[k].mid or 0.0 for k in ks],
+            [puts[k].mid or 0.0 for k in ks],
+            [1.0 / max(_rel(calls[k]) + _rel(puts[k]), 1e-4) ** 2 for k in ks],
+            spot,
+            min_strikes,
+        )
+        if fit.ok:
+            out[g] = GroupFit(g, fit, T, len(ks))
+    return out
 
 
 def match_panel(
@@ -137,7 +277,11 @@ def match_panel(
 ) -> list[MatchedPair]:
     """Pairs per session (see the module notes). ``american_dividends(q)`` returns the
     (t_years, amount) dividends visible at the quote's origin before its expiry (e.g. from
-    :func:`amopt.data.dividends.pricing_dividends` on a PIT view)."""
+    :func:`amopt.data.dividends.pricing_dividends` on a PIT view).
+
+    Each European control class (underlying, root, AM/PM) present is matched separately, so
+    an SPY contract can produce one pair against SPXW and another against XSP, each tagged
+    with its control; European groups are never pooled (:func:`parity_groups`)."""
     cfg = cfg or MatchConfig()
     provs = {q.provenance for q in (*european, *american)}
     if len(provs) > 1:
@@ -146,69 +290,49 @@ def match_panel(
         raise ValueError("the European leg must be European-exercise")
     if any(q.exercise is not Exercise.AMERICAN for q in american):
         raise ValueError("the American leg must be American-exercise")
-    usable = [q for q in (*european, *american) if q.mid is not None and q.mid > 0]
-    und = {(u.trade_date, u.underlying): u for u in underlyings}
+    eu = [q for q in european if q.mid is not None and q.mid > 0]
+    am = [q for q in american if q.mid is not None and q.mid > 0]
+    fits = parity_fits(calendar, eu, underlyings, cfg.min_parity_strikes)
+    und = {(u.snapshot_id, u.underlying): u for u in underlyings}
     fd = FDEngine(FDConfig(space_steps=cfg.fd_steps, time_steps=cfg.fd_steps))
     out: list[MatchedPair] = []
-    for s in sorted({q.trade_date for q in usable}):
-        curve = curves.get(s)
-        if curve is None:
+    for a in am:
+        curve = curves.get(a.trade_date)
+        spot = und.get((a.snapshot_id, a.underlying))
+        if curve is None or spot is None or spot.mid is None or a.mid is None:
             continue
-        eu = [q for q in usable if q.trade_date == s and q.exercise is Exercise.EUROPEAN]
-        am = [q for q in usable if q.trade_date == s and q.exercise is Exercise.AMERICAN]
-        fits: dict[date, tuple[ParityFit, float]] = {}
-        for e in sorted({q.expiry for q in eu}):
-            legs = [q for q in eu if q.expiry == e]
-            calls = {q.strike: q for q in legs if q.right.value == "C"}
-            puts = {q.strike: q for q in legs if q.right.value == "P"}
-            ks = sorted(set(calls) & set(puts))
-            if not ks:
-                continue
-            T = float(np.mean([_years(calendar, calls[k]) for k in ks]))
-            level = und.get((s, legs[0].underlying))
-            spot = level.mid if level is not None else None
-            fit = parity_forward(
-                Exercise.EUROPEAN,
-                T,
-                ks,
-                [calls[k].mid or 0 for k in ks],
-                [puts[k].mid or 0 for k in ks],
-                [1.0 / max(_rel(calls[k]) + _rel(puts[k]), 1e-4) ** 2 for k in ks],
-                spot,
-                cfg.min_parity_strikes,
-            )
-            if fit.ok:
-                fits[e] = (fit, T)
-        spy = und.get((s, am[0].underlying)) if am else None
-        if spy is None or spy.mid is None or not fits:
+        Ta = _years(calendar, a)
+        if Ta <= 0:
             continue
-        S = spy.mid
-        for a in am:
-            Ta = _years(calendar, a)
-            if Ta <= 0:
+        S = spot.mid
+        r = curve.rate(Ta)
+        divs = american_dividends(a)
+        pv = sum(d * math.exp(-r * t) for t, d in divs if 0 < t < Ta)
+        ka = math.log(a.strike / ((S - pv) * math.exp(r * Ta)))
+        same_session = [
+            gf
+            for gf in fits.values()
+            if gf.group.provenance == a.provenance.value and gf.group.trade_date == a.trade_date
+        ]
+        controls = sorted({gf.group.control for gf in same_session})
+        for ctl in controls:
+            cand = [gf for gf in same_session if gf.group.control == ctl]
+            gf = min(cand, key=lambda g: (abs((g.group.expiry - a.expiry).days), g.group))
+            if abs((gf.group.expiry - a.expiry).days) > cfg.tenor_tol_days:
                 continue
-            cand = sorted(fits, key=lambda e: (abs((e - a.expiry).days), e))
-            e = cand[0]
-            if abs((e - a.expiry).days) > cfg.tenor_tol_days:
+            legs = [q for q in eu if ParityGroup.of(calendar, q) == gf.group and q.right is a.right]
+            if not legs:
                 continue
-            fit, Te = fits[e]
-            r = curve.rate(Ta)
-            divs = american_dividends(a)
-            pv = sum(d * math.exp(-r * t) for t, d in divs if 0 < t < Ta)
-            Fa = (S - pv) * math.exp(r * Ta)
-            ka = math.log(a.strike / Fa)
-            legs = [q for q in eu if q.expiry == e and q.right is a.right]
+            fit = gf.fit
             best = min(legs, key=lambda q: abs(math.log(q.strike / fit.forward) - ka))
             ke = math.log(best.strike / fit.forward)
-            if abs(ke - ka) > cfg.k_tol:
-                continue
-            if best.mid is None or a.mid is None:
+            if abs(ke - ka) > cfg.k_tol or best.mid is None:
                 continue
             iv = implied_vol(
                 best.mid,
                 fit.forward * fit.discount,
                 best.strike,
-                Te,
+                gf.T,
                 fit.rate,
                 0.0,
                 is_call=best.right.value == "C",
@@ -228,9 +352,9 @@ def match_panel(
             q_e = fit.implied_yield
             out.append(
                 MatchedPair(
-                    s,
+                    a.trade_date,
                     a.provenance.value,
-                    _label((a.expiry - s).days, TENORS),
+                    _label((a.expiry - a.trade_date).days, TENORS),
                     _label(ka, MONEYNESS),
                     _label(_rel(a), LIQUIDITY),
                     a.right.value,
@@ -241,7 +365,7 @@ def match_panel(
                     _rel(a),
                     _rel(best),
                     Ta,
-                    Te,
+                    gf.T,
                     ka,
                     ke,
                     r,
@@ -251,27 +375,39 @@ def match_panel(
                     sig,
                     pa.value - pe.value,
                     a.mid - pe.value,
+                    european_underlying=ctl[0],
+                    european_root=ctl[1],
+                    european_settle_timing=ctl[2],
                 )
             )
     return out
 
 
 def summarize(pairs: Sequence[MatchedPair]) -> list[dict[str, object]]:
-    """Counts and medians per (provenance, tenor, moneyness, liquidity, right)."""
+    """Counts and medians per (provenance, European control, tenor, moneyness, liquidity,
+    right); pairs against different European controls are never summarised together."""
     groups: dict[tuple[str, ...], list[MatchedPair]] = defaultdict(list)
     for p in pairs:
         groups[
-            (p.provenance, p.tenor_bucket, p.moneyness_bucket, p.liquidity_bucket, p.right)
+            (
+                p.provenance,
+                f"{p.european_underlying}/{p.european_root}/{p.european_settle_timing}",
+                p.tenor_bucket,
+                p.moneyness_bucket,
+                p.liquidity_bucket,
+                p.right,
+            )
         ].append(p)
     rows = []
     for k, ps in sorted(groups.items()):
         rows.append(
             {
                 "provenance": k[0],
-                "tenor": k[1],
-                "moneyness": k[2],
-                "liquidity": k[3],
-                "right": k[4],
+                "european_control": k[1],
+                "tenor": k[2],
+                "moneyness": k[3],
+                "liquidity": k[4],
+                "right": k[5],
                 "pairs": len(ps),
                 "median_eep_model": float(np.median([p.eep_model for p in ps])),
                 "median_observed_minus_european": float(

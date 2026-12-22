@@ -6,6 +6,7 @@
   },
   "summary": [
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.01235563258157361,
       "median_eep_model": 1.7583274392940496e-05,
@@ -17,6 +18,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355604966446023,
       "median_eep_model": 0.23966254303355594,
@@ -28,6 +30,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355598332698805,
       "median_eep_model": 0.004617381828211364,
@@ -39,6 +42,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355551812250147,
       "median_eep_model": 0.05136526276714326,
@@ -50,6 +54,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355566919148258,
       "median_eep_model": 0.0,
@@ -61,6 +66,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355552233524912,
       "median_eep_model": 1.2469794796491342,
@@ -72,6 +78,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.01235563758852254,
       "median_eep_model": 0.06279881186357628,
@@ -83,6 +90,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.012355530770544819,
       "median_eep_model": 0.009526556886793491,
@@ -94,6 +102,7 @@
       "tenor": "31-90d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.05309004349411577,
       "median_eep_model": 0.939211417455593,
@@ -105,6 +114,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.053090509613056336,
       "median_eep_model": 0.006964576983828241,
@@ -116,6 +126,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.05308992372519857,
       "median_eep_model": 1.6819227347724297,
@@ -127,6 +138,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.053090122945261956,
       "median_eep_model": 0.0010156206175512827,
@@ -138,6 +150,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.053090466852086605,
       "median_eep_model": 0.15822581610901715,
@@ -149,6 +162,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.05309068221300935,
       "median_eep_model": 0.018245909905846958,
@@ -160,6 +174,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "wide",
       "median_carry_difference": 0.053090511642774466,
       "median_eep_model": 0.004253864940829466,
@@ -171,6 +186,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": 0.05309013191650814,
       "median_eep_model": 1.8620265616666636,
@@ -182,6 +198,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "wide",
       "median_carry_difference": 0.05309009763994226,
       "median_eep_model": 6.479536770929994e-05,
@@ -193,6 +210,7 @@
       "tenor": "8-30d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.0035084858775180283,
       "median_eep_model": 0.0,
@@ -204,6 +222,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.003508505908147286,
       "median_eep_model": 0.7885652733375643,
@@ -215,6 +234,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.0035084864233948503,
       "median_eep_model": 0.0,
@@ -226,6 +246,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.003508493660980684,
       "median_eep_model": 0.31117416917365404,
@@ -237,6 +258,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.0035084909667194636,
       "median_eep_model": 0.0,
@@ -248,6 +270,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.0035084952379633265,
       "median_eep_model": 2.9952300771384834,
@@ -259,6 +282,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.003508490708145213,
       "median_eep_model": 0.0,
@@ -270,6 +294,7 @@
       "tenor": "91-365d"
     },
     {
+      "european_control": "SPX/SPXW/PM",
       "liquidity": "medium",
       "median_carry_difference": -0.0035084886874398747,
       "median_eep_model": 0.12273364675400478,

@@ -148,6 +148,7 @@ def test_matched_panel(syn: SyntheticChains) -> None:
     rows = summarize(pairs)
     assert sum(int(r["pairs"]) for r in rows) == 30  # type: ignore[call-overload]
     assert {r["provenance"] for r in rows} == {"synthetic"}
+    assert {r["european_control"] for r in rows} == {"SPX/SPXW/PM"}
 
 
 def test_matched_panel_refuses_mixed_provenance(syn: SyntheticChains) -> None:

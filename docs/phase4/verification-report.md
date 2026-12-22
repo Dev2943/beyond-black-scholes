@@ -122,3 +122,31 @@ model was built or tuned.**
 - **Scripts:** `scripts/phase4/synthetic_sample.py` and `scripts/phase4/schema_doc.py`.
 
 Phase 5 has not been started.
+
+## Addendum: review 3 correction (European parity grouping)
+
+ChatGPT's audit of PR #6 found that `comparative.match_panel` grouped European chains by expiry
+date only. I reproduced it before changing anything: exact BSM chains for SPXW and XSP with one
+expiry produced a pooled regression that reported `ok=True` with forward 4859, while the true
+forwards were 6008 and 600.8.
+
+**The fix** (`ParityGroup`, `parity_groups`, `parity_fits`, `settlement_utc`): one regression per
+compatible group, where a group has a single value of each of the following.
+- provenance, dataset and snapshot (with its session);
+- underlying, root and contract specification (settlement type, multiplier, deliverable, adjustment);
+- expiry and the **actual settlement instant**: standard SPX is AM-settled at the open of the expiry date; SPXW, XSP and ETF options settle at the expiring-series close.
+
+A group holding two quotes for one (strike, right) raises an error instead of overwriting. Each
+European control class (underlying, root, AM/PM) is matched and summarised separately, and the
+American spot is taken from each quote's own snapshot.
+
+**Regression tests:** `tests/integration/test_phase4_parity_groups.py` (7 tests, on mixed SPX (AM), SPXW (PM) and XSP chains).
+- The pooled fit is never a valid estimate.
+- Each group recovers its own true forward and discount to 1e-9.
+- AM and PM series expiring the same date settle 6.5 hours apart and form different groups.
+- Seven kinds of incompatibility each separate the groups.
+- Duplicates raise.
+- Two snapshots of one instrument are fitted separately.
+- `match_panel` tags every pair with its own control.
+
+The default suite now has 882 passed. The synthetic panel summary was regenerated (now per control).
