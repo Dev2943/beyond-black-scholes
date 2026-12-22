@@ -158,10 +158,19 @@ class Preregistration:
         sp = c["splits"]
         if sp.get("embargo", sp.get("horizon", 0)) < sp.get("horizon", 0):
             errs.append("embargo below the forecast horizon")
-        if c["inference"].get("hac_lag", 0) < sp.get("horizon", 1) - 1:
+        inf_ = c["inference"]
+        h_ = sp.get("horizon", 1)
+        if inf_.get("hac_lag", 0) < h_ - 1:
             errs.append("HAC lag below h - 1")
-        if c["inference"].get("bootstrap_block", 0) < sp.get("horizon", 1):
-            errs.append("bootstrap block shorter than the horizon")
+        # Phase 2V-D: Bartlett at lag h - 1 and blocks of length h over-reject under overlap;
+        # the confirmed policy is the truncated kernel at lag >= h - 1 and blocks >= max(3h, 5).
+        kern = inf_.get("hac_kernel")
+        if kern not in ("rectangular", "bartlett"):
+            errs.append("hac_kernel must be 'rectangular' or 'bartlett'")
+        if kern == "bartlett" and not inf_.get("hac_kernel_justification"):
+            errs.append("a Bartlett kernel needs hac_kernel_justification (Phase 2V-D size study)")
+        if inf_.get("bootstrap_block", 0) < max(3 * h_, 5):
+            errs.append("bootstrap block below max(3h, 5) (Phase 2V-D coverage study)")
         if not c["success_criteria"] or not c["failure_criteria"]:
             errs.append("success and failure criteria must both be stated")
 

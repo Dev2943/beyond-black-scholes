@@ -5,12 +5,14 @@ Handover Part 4, section 1 item 7 ("Dependence") and section 3 item 4 ("Statisti
 * the unit of analysis is the DATE, not the contract: losses are averaged equally within each
   (date, underlying) chain, then across underlyings per date (:func:`date_level`). Thousands of
   options on one date share that date's market move and are one observation, not thousands;
-* Diebold-Mariano on the date-level loss differential with a Newey-West (Bartlett) long-run
-  variance and lag >= h - 1 for overlapping h-day targets (:func:`dm_test`); the
-  Harvey-Leybourne-Newbold small-sample correction with Student-t reference is applied by default;
+* Diebold-Mariano on the date-level loss differential with a HAC long-run variance, lag >= h - 1
+  for overlapping h-day targets (:func:`dm_test`); default: truncated kernel at lag h - 1
+  (Bartlett available); the Harvey-Leybourne-Newbold correction with Student-t reference;
 * a time-block bootstrap that resamples whole dates (all contracts of a date together, so the
-  cross-sectional dependence is preserved) in blocks of length >= h (:func:`moving_blocks`,
-  :func:`bootstrap_mean`, :func:`bootstrap_panel_mean`);
+  cross-sectional dependence is preserved); default block max(3h, 5) (:func:`default_block`,
+  :func:`moving_blocks`, :func:`bootstrap_mean`, :func:`bootstrap_panel_mean`);
+* the defaults come from the Phase 2V-D study: the handover minimums (Bartlett lag h - 1, block h)
+  over-rejected under overlap (docs/phase2v/inference.md);
 * Holm's step-down correction over the pre-registered primary family (:func:`holm`);
 * minimum detectable effect delta_min = (z_{1 - alpha'/2} + z_{1 - beta}) sqrt(LRV / N) and the
   matching N for a target effect (:func:`mde`, :func:`required_dates`), confirmed by simulation:
@@ -36,6 +38,7 @@ __all__ = [
     "bootstrap_mean",
     "bootstrap_panel_mean",
     "date_level",
+    "default_block",
     "default_lag",
     "dm_test",
     "holm",
@@ -113,16 +116,25 @@ def dm_test(
     lag: int | None = None,
     hln: bool = True,
     alternative: str = "two-sided",
-    kernel: str = "bartlett",
+    kernel: str = "rectangular",
 ) -> DMResult:
     """Diebold-Mariano test of E[d] = 0 for a date-level loss differential d (candidate minus
     benchmark; negative mean = candidate better). ``alternative``: "two-sided", "less"
-    (candidate better) or "greater"."""
+    (candidate better) or "greater".
+
+    Default policy (Phase 2V-D, confirmed on a fresh seed, docs/phase2v/inference.md): the
+    truncated (rectangular) kernel at lag h - 1 for h > 1 (the automatic lag for h = 1), with a
+    Bartlett fallback if that estimate is not positive. The handover minimum "Bartlett with lag
+    >= h - 1" over-rejected (size 0.09 at h = 5 with 500 dates) because Bartlett weights
+    under-state the long-run variance of an MA(h - 1) differential."""
     x = np.asarray(d, dtype=np.float64)
     n = x.size
     if n < 3:
         raise ValueError("too few dates")
-    L = default_lag(n, horizon) if lag is None else lag
+    if lag is None:
+        L = horizon - 1 if (kernel == "rectangular" and horizon > 1) else default_lag(n, horizon)
+    else:
+        L = lag
     if horizon - 1 > L:
         raise ValueError("lag below h - 1 under-states the variance of overlapping targets")
     lrv = newey_west_lrv(x, L, kernel)
@@ -147,6 +159,11 @@ def dm_test(
     else:
         raise ValueError("alternative must be two-sided, less or greater")
     return DMResult(float(x.mean()), stat, p, L, n, lrv, kernel, fallback)
+
+
+def default_block(horizon: int) -> int:
+    """Bootstrap block length max(3h, 5) (Phase 2V-D: blocks of length h under-cover)."""
+    return max(3 * horizon, 5)
 
 
 def moving_blocks(n: int, block: int, rng: np.random.Generator) -> NDArray[np.int64]:

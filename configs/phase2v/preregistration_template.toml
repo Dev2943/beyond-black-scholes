@@ -48,7 +48,8 @@ holdout = 120                    # final dates reserved, opened once
 alpha = 0.05
 holm_family = ["H1"]             # exactly the primary hypotheses
 hac_lag = 4                      # >= horizon - 1
-bootstrap_block = 5              # >= horizon
+hac_kernel = "rectangular"       # truncated at lag h - 1 (Phase 2V-D); bartlett needs a justification
+bootstrap_block = 15             # >= max(3h, 5) (Phase 2V-D)
 bootstrap_reps = 2000
 bootstrap_seed = 0
 power_target = 0.8

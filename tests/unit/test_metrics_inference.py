@@ -136,6 +136,24 @@ def test_dm_requires_lag_at_least_h_minus_1() -> None:
     assert inf.default_lag(100, 20) == 19
 
 
+def test_dm_default_policy_is_the_confirmed_one() -> None:
+    """Phase 2V-D: truncated kernel at lag h - 1 (automatic lag for h = 1); block max(3h, 5)."""
+    x = np.random.default_rng(5).standard_normal(500)
+    r = inf.dm_test(x, horizon=5)
+    assert (r.kernel, r.lag) == ("rectangular", 4)
+    assert inf.dm_test(x, horizon=1).lag == inf.default_lag(500, 1)
+    assert inf.dm_test(x, horizon=5, kernel="bartlett").lag == inf.default_lag(500, 5)
+    assert (inf.default_block(1), inf.default_block(5), inf.default_block(20)) == (5, 15, 60)
+
+
+def test_rectangular_kernel_and_fallback() -> None:
+    x = np.array([1.0, -1.0, 1.0, -1.0])
+    assert inf.newey_west_lrv(x, 1, "rectangular") == pytest.approx(1.0 - 1.5)  # negative
+    r = inf.dm_test(np.tile(x, 10) + 0.1, horizon=2, lag=1)
+    assert r.fallback  # rectangular not positive -> Bartlett used
+    assert r.lrv > 0
+
+
 def test_dm_detects_a_large_effect_and_not_none() -> None:
     rng = np.random.default_rng(3)
     d = rng.standard_normal(500)

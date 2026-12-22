@@ -58,6 +58,8 @@ def test_incomplete_registrations_are_rejected(tmp_path: Path) -> None:
         c | {"splits": dict(c["splits"]) | {"embargo": 2}},
         c | {"synthetic_disclaimer": ""},
         c | {"exercise_styles": ["bermudan"]},
+        c | {"inference": dict(c["inference"]) | {"bootstrap_block": 5}},  # < 3h (2V-D)
+        c | {"inference": dict(c["inference"]) | {"hac_kernel": "bartlett"}},  # unjustified
     ]
     reg = Registry(tmp_path / "r.jsonl")
     for b in bad:
