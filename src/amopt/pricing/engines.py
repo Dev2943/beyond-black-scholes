@@ -48,6 +48,15 @@ class BSMEngine:
                 state,
                 diagnostics={"reason": "BSM closed form prices European exercise only"},
             )
+        if state.cash_dividends:
+            return ContractPrice(
+                math.nan,
+                PricingStatus.UNSUPPORTED,
+                self.name,
+                contract,
+                state,
+                diagnostics={"reason": "cash dividends need the FD engine (ADR-0014)"},
+            )
         res = bsm_price(*args, is_call=contract.is_call)
         status = _STATUS.get(PriceStatus(int(res.status)), PricingStatus.NUMERICAL_FAILURE)
         greeks = None

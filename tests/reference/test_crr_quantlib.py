@@ -60,8 +60,12 @@ CASES = [
 # Case 3 (r = -1%, q = -0.5% American put) is excluded from the binomial match: QuantLib 1.40's
 # binomial American price there is *below its own European price* (n = 500: 1.426250 vs
 # 1.430018), which violates American >= European. QuantLib's FD engine gives American =
-# European = 1.429481, as amopt does; see test_negative_rate_put_consistency. Documented in the
-# Phase 1C report (section G); QuantLib's source was not inspected.
+# European = 1.429481, as amopt does; see test_negative_rate_put_consistency.
+# Phase 1D: source-level cause confirmed. It is not specific to negative rates. QuantLib's
+# American lattice skips the terminal payoff whenever its grid end (T/n)*n rounds below T
+# (exact `now <= stoppingTimes_[1]` comparison in DiscretizedVanillaOption); n = 500 is such a
+# step count for this T. See tests/reference/test_lr_quantlib.py and
+# docs/phase1d/quantlib-american-terminal.md. The exclusion is kept (unchanged test scope).
 BINOMIAL_CASES = [c for i, c in enumerate(CASES) if i != 3]
 
 

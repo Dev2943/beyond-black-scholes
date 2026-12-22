@@ -90,25 +90,24 @@ id = "american-put-S36-K40-T1-r6-s20"
 model = "black-scholes-merton"
 quantity = "price"
 inputs = { S = 36.0, K = 40.0, T = 1.0, r = 0.06, q = 0.0, sigma = 0.20, right = "P", exercise = "american" }
-value = 4.4866
-status = "provisional"
-tolerance_abs = 2e-4
-tolerance_justification = "Only QuantLib methods so far, still converging in the 4th decimal: FD-CN 3200x3200 4.486536, LR n=10001 4.486628, CRR n=10001 4.486673."
+value = 4.486674
+status = "independently_reproduced"
+tolerance_abs = 5e-6
+tolerance_justification = "Three extrapolated estimates from independent methods agree within 1.9e-7 (amopt PDE 4.48667437, amopt Leisen-Reimer 4.48667456, QuantLib FD 4.48667442; scripts/phase1d/american_put_consensus.py). The value is their 6-decimal rounding (<= 5.6e-7 from each). The CRR odd/even average at n = 40000 keeps an O(1/n) bias of +2.6e-6. 5e-6 covers every listed reproduction and the extrapolations' order uncertainty (time order 1.23 estimated, not proven)."
 sources = ["Candidate literature comparison: Longstaff & Schwartz (2001), Review of Financial Studies, Table 1 - NOT yet checked against the paper; do not cite a literature value until it is"]
 reproductions = [
-  { method = "QuantLib FdBlackScholesVanillaEngine CN 3200x3200", value = 4.486535692524649, date = "2026-12-21" },
-  { method = "QuantLib BinomialVanillaEngine lr n=10001", value = 4.486627529083993, date = "2026-12-21" },
-  { method = "QuantLib BinomialVanillaEngine crr n=10001", value = 4.486673171929963, date = "2026-12-21" },
-  { method = "QuantLib FD Richardson 2*V(8000x8000) - V(4000x4000) (spread vs 2000/4000 estimate 4.8e-7)", value = 4.48667442, date = "2026-12-21" },
-  { method = "amopt CRR exact probability, odd/even average n = 10000/10001", value = 4.48668182, date = "2026-12-21" },
-  { method = "amopt CRR exact probability, n = 10001", value = 4.486671846374772, date = "2026-12-21" },
+  { method = "amopt FD PDE (log spot, CN + Rannacher 4 half-steps, policy iteration): space Richardson h = ln(K/S)/128, /256 at M = 8000, plus time correction from M = 2000/4000/8000 (observed order 1.23)", value = 4.486674367779337, date = "2026-12-21" },
+  { method = "amopt Leisen-Reimer, first-order Richardson n = 25601/51201 (order 1, monotone, verified)", value = 4.486674560350154, date = "2026-12-21" },
+  { method = "QuantLib FD Richardson 2*V(8000x8000) - V(4000x4000)", value = 4.486674422530931, date = "2026-12-21" },
+  { method = "amopt CRR exact probability, odd/even average n = 40000/40001", value = 4.486676586572328, date = "2026-12-21" },
 ]
-revision = 2
+revision = 3
 history = [
   { revision = 1, date = "2026-12-21", change = "recorded as provisional", reason = "Phase 1 target: reproduce with amopt CRR/LR + Richardson and an independent PSOR/Crank-Nicolson solver" },
   { revision = 2, date = "2026-12-21", change = "added amopt CRR and QuantLib FD-Richardson reproductions; value, tolerance and status unchanged", reason = "Phase 1C. Promotion needs a second independent amopt method (LR or PDE, Phase 1D) per the Phase 0 roadmap, so the entry stays provisional." },
+  { revision = 3, date = "2026-12-21", change = "status provisional -> independently_reproduced; value 4.4866 -> 4.486674; tolerance 2e-4 -> 5e-6; reproductions replaced by converged (extrapolated) estimates", reason = "Phase 1D: two independent amopt methods (finite-difference PDE with policy iteration, Leisen-Reimer) and QuantLib FD agree within 1.9e-7. The old value was a 4-decimal rounding and the old tolerance covered unconverged points." },
 ]
-notes = "Phase 1C: amopt CRR (odd/even average) and QuantLib FD Richardson agree to 7.4e-6, both inside the provisional 4.4866 +/- 2e-4. The QuantLib LR value at n=10001 is 4.7e-5 below both; not investigated (LR is Phase 1D). All three reproductions from one library, plus one amopt method: not promoted."
+notes = "Superseded revision-2 reproductions (unextrapolated convergence points, kept for the record): QuantLib FD-CN 3200x3200 4.486535692524649; QuantLib lr n=10001 4.486627529083993; QuantLib crr n=10001 4.486673171929963; QuantLib FD Richardson 8000/4000 4.48667442; amopt CRR odd/even 10000/10001 4.48668182; amopt CRR n=10001 4.486671846374772. The Phase 1C note that QuantLib LR at n=10001 is 4.7e-5 low is explained: LR converges at first order from below for this American put (error -4.8e-3/n*101 approx), see docs/phase1d/convergence-report.md. The literature value is still unchecked."
 
 [[benchmark]]
 id = "zero-vol-american-Z1-call-interior"

@@ -90,3 +90,43 @@ def test_reproduced_deterministic_american_hold(b: Benchmark) -> None:
         is_call=i["right"] == "C",
     )
     assert math.isclose(out.value, b.value, abs_tol=b.tolerance_abs, rel_tol=0)
+
+
+AMERICAN_BSM = [
+    b
+    for b in REG
+    if b.status == "independently_reproduced"
+    and b.inputs.get("exercise") == "american"
+    and b.model == "black-scholes-merton"
+]
+
+
+@pytest.mark.parametrize("b", AMERICAN_BSM, ids=[b.id for b in AMERICAN_BSM])
+def test_reproduced_american_bsm_references_hold(b: Benchmark) -> None:
+    """Both independent amopt methods, at CI-affordable resolutions with their verified
+    extrapolations: LR first-order Richardson (12801/25601) and the PDE joint refinement
+    Richardson (h = ln(K/S)/128, /256 with M = 10 m; order from the last two differences)."""
+    from amopt.pricing.contracts import MarketState, VanillaContract
+    from amopt.pricing.fd import FDConfig, FDEngine
+    from amopt.pricing.lattice.lr import LRConfig, LREngine
+
+    i = b.inputs
+    S, K, T, r, q, v = (float(i[k]) for k in ("S", "K", "T", "r", "q", "sigma"))
+    c = VanillaContract.of("call" if i["right"] == "C" else "put", "american", K, T)
+    st = MarketState(S, r, q, v)
+    assert b.value is not None
+    assert b.tolerance_abs is not None
+    na, nb = 12801, 25601
+    la = LREngine(LRConfig(steps=na, european_twin=False)).price(c, st).value
+    lb = LREngine(LRConfig(steps=nb, european_twin=False)).price(c, st).value
+    assert math.isclose(
+        (nb * lb - na * la) / (nb - na), b.value, abs_tol=b.tolerance_abs, rel_tol=0
+    )
+    D = abs(math.log(K / S))
+    vals = [
+        FDEngine(FDConfig(log_step=D / m, time_steps=10 * m)).price(c, st).value
+        for m in (64, 128, 256)
+    ]
+    d1, d2 = vals[1] - vals[0], vals[2] - vals[1]
+    p = math.log2(d1 / d2)
+    assert math.isclose(vals[2] + d2 / (2**p - 1), b.value, abs_tol=b.tolerance_abs, rel_tol=0)

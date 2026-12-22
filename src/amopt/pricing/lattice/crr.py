@@ -322,6 +322,12 @@ class CRREngine:
                 diagnostics=diag,
             )
 
+        if state.cash_dividends:  # ADR-0014: a recombining tree cannot carry model A
+            return result(
+                math.nan,
+                PricingStatus.UNSUPPORTED,
+                reason="cash dividends need the FD engine (ADR-0014)",
+            )
         ref = bsm_price(S, K, T, r, q, v, is_call=call)
         regime = int(ref.regime)
         if regime == Regime.OUT_OF_DOMAIN:

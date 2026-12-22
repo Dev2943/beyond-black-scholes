@@ -1,7 +1,7 @@
 {
   "american-put-S36-K40-T1-r6-s20": {
-    "revision": 2,
-    "sha256": "e74207732e8e0aae4fe1fba0e260675ed2ccf7e8dc641a1beb1e2473e5a1dfde"
+    "revision": 3,
+    "sha256": "6bf4c3918347efe9dbacf103f95002deeea233e75d47868db534e689a0679b40"
   },
   "bsm-euro-call-S100-K100-T1-r5-s20": {
     "revision": 1,

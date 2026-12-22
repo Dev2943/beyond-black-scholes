@@ -1,0 +1,725 @@
+"""Finite-difference Black-Scholes-Merton PDE: European and American vanilla options (Phase 1D-B).
+
+Specification (docs/phase1d/pde-math.md; math register R6):
+- Reversed time tau = T - t, log spot x = ln S, constant r, q, sigma:
+      V_tau = (sigma^2/2) V_xx + mu V_x - r V,  mu = r - q - sigma^2/2,  V(x, 0) = g(e^x).
+- Uniform x grid with the spot on a node; the strike is also put on a node when
+  |ln(S/K)| >= h/2 (h = |ln(S/K)|/m). Otherwise the strike cell's payoff is its exact cell
+  average (diagnostic ``strike_on_node`` False).
+- Space: central differences (convection="central"), first-order upwind ("upwind"), or
+  "auto" (central iff the Peclet condition sigma^2/2 >= |mu| h/2 holds, else upwind).
+- Time: theta-scheme. Backward Euler (theta = 1) or Crank-Nicolson (theta = 1/2) with
+  Rannacher start-up: the first R = rannacher_half_steps/2 CN steps are replaced by
+  2R backward-Euler half steps (Giles & Carter 2006, J. Comput. Finance 9(4), sections 1, 3:
+  four half-steps (R = 2) is the minimum for second-order V, Delta, Gamma for European
+  payoffs with a kink; two half-steps is not analysed there and is compared empirically here).
+- Dirichlet boundaries at both ends: the BSM European value, and for American contracts
+  max(BSM European, intrinsic). Their effect is measured by the domain study.
+- American: at every (sub)step the linear complementarity problem
+      A x >= b, x >= c, (A x - b)_i (x - c)_i = 0,  A = I - theta k L_h, c = payoff,
+  is solved by policy iteration (Reisinger & Witte, SIAM J. Financial Math. 3(1):459-478,
+  2012; arXiv:1012.4976 v4, Algorithm 2.1 with the tie rule (2.4) of Corollary 2.3).
+  Its convergence theorem (Thm 2.2: monotone, finite termination; Cor. 2.3: at most N + 1
+  iterations) assumes A is an M-matrix. This is *checked*, not assumed: A must be a
+  Z-matrix (off-diagonals <= 0) with positive diagonal and strict diagonal dominance, which
+  is sufficient. Otherwise the engine returns INVALID_GRID. With central differences the
+  dominance margin is 1 + theta k r, so r < 0 requires theta k |r| < 1.
+- Greeks at the spot node: Delta = V_x/S, Gamma = (V_xx - V_x)/S^2 with central differences.
+  Theta (dV/dt at fixed S, per year) by central calendar-time repricing on the *same* x grid
+  (frozen grid, so the difference is smooth in T). The operator theta -(L_h V)(x_S) (0 at an
+  exercised spot) is reported in diagnostics for comparison. Vega and rho by central bump
+  repricing on the frozen grid.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Final
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.linalg import lapack
+
+from amopt.pricing.bsm import Regime, bsm_price
+from amopt.pricing.contracts import (
+    CashDividend,
+    ContractPrice,
+    ExerciseStyle,
+    GreekSet,
+    MarketState,
+    PricingStatus,
+    VanillaContract,
+)
+from amopt.pricing.deterministic import continuous_american
+from amopt.pricing.lattice._tree import _runs
+from amopt.pricing.lattice.crr import ExerciseBoundary, RegionKind, double_continuation_expected
+
+FloatArray = NDArray[np.float64]
+BoolArray = NDArray[np.bool_]
+EPS: Final = float(np.finfo(np.float64).eps)
+TINY: Final = float(np.finfo(np.float64).tiny)
+MAX_GRID_NODES: Final = 2_000_000
+MAX_TIME_STEPS: Final = 1_000_000
+#: Largest |x| = |ln S| on the grid, so every node spot is finite and normal.
+MAX_LOG_SPOT: Final = 700.0
+
+
+class TimeScheme(StrEnum):
+    BACKWARD_EULER = "be"
+    CRANK_NICOLSON = "cn"
+
+
+class Convection(StrEnum):
+    CENTRAL = "central"
+    UPWIND = "upwind"
+    AUTO = "auto"
+
+
+@dataclass(frozen=True, slots=True)
+class FDConfig:
+    space_steps: int = 800
+    time_steps: int = 800
+    scheme: TimeScheme = TimeScheme.CRANK_NICOLSON
+    #: Backward-Euler half steps replacing the first CN steps (0, 2 or 4); ignored for BE.
+    rannacher_half_steps: int = 4
+    #: Domain half-width beyond [min(ln S, ln K), max(ln S, ln K)], in units of sigma sqrt(T),
+    #: plus |mu| T.
+    domain_sd: float = 8.0
+    #: Explicit log-step h (overrides space_steps). Used by convergence studies.
+    log_step: float | None = None
+    align_strike: bool = True
+    convection: Convection = Convection.AUTO
+    greeks: bool = False
+    boundary: bool = False
+    european_twin: bool = False
+    #: Policy-iteration cap; None means N + 2 (one more than Cor. 2.3's bound N + 1).
+    pi_max_iter: int | None = None
+    vega_bump_rel: float = 1e-4
+    rho_bump_abs: float = 1e-5
+    theta_bump_rel: float = 1e-4
+    tie_rel_tol: float = 64 * EPS
+
+    def __post_init__(self) -> None:
+        for name in ("space_steps", "time_steps"):
+            val = getattr(self, name)
+            if not isinstance(val, int) or isinstance(val, bool) or val < 2:
+                raise ValueError(f"{name} must be an int >= 2")
+        if self.rannacher_half_steps not in (0, 2, 4):
+            raise ValueError("rannacher_half_steps must be 0, 2 or 4")
+        if self.time_steps > MAX_TIME_STEPS:
+            raise ValueError(f"time_steps above {MAX_TIME_STEPS}")
+        if not (self.domain_sd > 0 and (self.log_step is None or self.log_step > 0)):
+            raise ValueError("domain_sd and log_step must be positive")
+        if not (self.vega_bump_rel > 0 and self.rho_bump_abs > 0 and 0 < self.theta_bump_rel < 0.5):
+            raise ValueError("bumps must be positive (theta_bump_rel < 0.5)")
+        object.__setattr__(self, "scheme", TimeScheme(self.scheme))
+        object.__setattr__(self, "convection", Convection(self.convection))
+        if (
+            self.scheme is TimeScheme.CRANK_NICOLSON
+            and 2 * self.time_steps < self.rannacher_half_steps
+        ):
+            raise ValueError("too few time steps for the requested Rannacher start-up")
+
+
+@dataclass(frozen=True, slots=True)
+class Grid:
+    x0: float  # ln S
+    h: float
+    j_lo: int  # node j has x = x0 + j h, j = j_lo..j_hi (j_lo < 0 < j_hi)
+    j_hi: int
+    strike_on_node: bool
+
+    @property
+    def size(self) -> int:
+        return self.j_hi - self.j_lo + 1
+
+    @property
+    def spot_index(self) -> int:
+        return -self.j_lo
+
+    def x(self) -> FloatArray:
+        return self.x0 + self.h * np.arange(self.j_lo, self.j_hi + 1, dtype=np.float64)
+
+
+def build_grid(
+    S: float, K: float, T: float, r: float, q: float, sigma: float, cfg: FDConfig,
+    div_total: float = 0.0,
+) -> tuple[Grid | None, str | None]:  # fmt: skip
+    """Uniform log-spot grid. With cash dividends the lower end also covers
+    ln(S - sum D) - half-width (when S > sum D), where the spot is after the drops."""
+    x0, xk = math.log(S), math.log(K)
+    mu = r - q - 0.5 * sigma * sigma
+    half = cfg.domain_sd * sigma * math.sqrt(T) + abs(mu) * T
+    lo, hi = min(x0, xk) - half, max(x0, xk) + half
+    if 0.0 < div_total < S:
+        lo = min(lo, math.log(S - div_total) - half)
+    if not (abs(lo) <= MAX_LOG_SPOT and abs(hi) <= MAX_LOG_SPOT):
+        return None, "grid spots outside float64 range (|ln S| > 700 at a domain end)"
+    h_t = cfg.log_step if cfg.log_step is not None else (hi - lo) / cfg.space_steps
+    dist = abs(xk - x0)
+    on_node = True
+    if cfg.align_strike and dist >= 0.5 * h_t:
+        h = dist / max(1, round(dist / h_t))
+    else:
+        h = h_t
+        on_node = dist == 0.0
+    if not h > 0.0:
+        return None, "log step underflows"
+    j_lo = math.floor((lo - x0) / h) - 1
+    j_hi = math.ceil((hi - x0) / h) + 1
+    j_lo, j_hi = min(j_lo, -2), max(j_hi, 2)
+    if j_hi - j_lo + 1 > MAX_GRID_NODES:
+        return None, f"grid needs {j_hi - j_lo + 1} nodes, above {MAX_GRID_NODES}"
+    if abs(x0 + j_lo * h) > MAX_LOG_SPOT or abs(x0 + j_hi * h) > MAX_LOG_SPOT:
+        return None, "grid spots outside float64 range (|ln S| > 700 at a domain end)"
+    return Grid(x0, h, j_lo, j_hi, on_node), None
+
+
+def _payoff(x: FloatArray, K: float, is_call: bool) -> FloatArray:
+    s = np.exp(x)
+    return np.maximum(s - K, 0.0) if is_call else np.maximum(K - s, 0.0)
+
+
+def _initial(grid: Grid, K: float, is_call: bool) -> FloatArray:
+    """Terminal payoff; the cell containing an off-node strike gets its exact cell average."""
+    x = grid.x()
+    g = _payoff(x, K, is_call)
+    if grid.strike_on_node:
+        return g
+    xk, h = math.log(K), grid.h
+    j = int(np.argmin(np.abs(x - xk)))
+    a, b = x[j] - 0.5 * h, x[j] + 0.5 * h
+    if is_call:  # (1/h) int_{max(a,xk)}^{b} (e^x - K) dx
+        lo = max(a, xk)
+        g[j] = ((math.exp(b) - math.exp(lo)) - K * (b - lo)) / h if b > lo else 0.0
+    else:  # (1/h) int_{a}^{min(b,xk)} (K - e^x) dx
+        up = min(b, xk)
+        g[j] = (K * (up - a) - (math.exp(up) - math.exp(a))) / h if up > a else 0.0
+    return g
+
+
+@dataclass(frozen=True, slots=True)
+class Operator:
+    lower: float  # coefficient of V_{j-1} in L_h V
+    diag: float
+    upper: float
+    scheme: str  # "central" or "upwind"
+
+
+def operator(r: float, q: float, sigma: float, h: float, conv: Convection) -> Operator:
+    alpha = 0.5 * sigma * sigma / (h * h)
+    mu = r - q - 0.5 * sigma * sigma
+    beta = mu / (2.0 * h)
+    use_central = conv is Convection.CENTRAL or (conv is Convection.AUTO and alpha >= abs(beta))
+    if use_central:
+        return Operator(alpha - beta, -2.0 * alpha - r, alpha + beta, "central")
+    if mu >= 0.0:
+        return Operator(alpha, -2.0 * alpha - mu / h - r, alpha + mu / h, "upwind")
+    return Operator(alpha - mu / h, -2.0 * alpha + mu / h - r, alpha, "upwind")
+
+
+@dataclass(frozen=True, slots=True)
+class MMatrixCheck:
+    ok: bool
+    z_pattern: bool  # off-diagonals of A <= 0
+    dominance_margin: float  # min_i (a_ii - sum_j |a_ij|) over interior rows (needs > 0)
+    reason: str
+
+
+def check_m_matrix(op: Operator, theta: float, k: float) -> MMatrixCheck:
+    """Sufficient M-matrix conditions for A = I - theta k L_h (constant coefficients, so one
+    interior row decides; boundary-adjacent rows lose an off-diagonal and only gain margin)."""
+    a_l, a_d, a_u = -theta * k * op.lower, 1.0 - theta * k * op.diag, -theta * k * op.upper
+    z = a_l <= 0.0 and a_u <= 0.0
+    margin = a_d - abs(a_l) - abs(a_u)
+    ok = z and a_d > 0.0 and margin > 0.0
+    reason = "ok"
+    if not z:
+        reason = "A has a positive off-diagonal (Peclet condition fails; use upwind or auto)"
+    elif not margin > 0.0:
+        reason = f"A not strictly diagonally dominant (margin {margin:.3g}; needs theta k |r| < 1)"
+    return MMatrixCheck(ok, z, margin, reason)
+
+
+@dataclass(slots=True)
+class SolveStats:
+    pi_iterations_total: int = 0
+    pi_iterations_max: int = 0
+    lcp_solves: int = 0
+    complementarity_residual_max: float = 0.0
+    not_converged_steps: int = 0
+    #: Per applied dividend (in tau order): interior nodes exercised just before the ex-date.
+    dividend_exercise_nodes: list[int] = field(default_factory=list)
+    #: Steps whose LCP stopped on the stationary-iterate rule rather than an unchanged policy.
+    stationary_stops: int = 0
+
+
+@dataclass(slots=True)
+class Solution:
+    values: FloatArray  # at tau = T on the grid
+    prev_values: FloatArray  # at the previous time level (tau = T - k_last)
+    stats: SolveStats
+    boundary_raw: dict[str, FloatArray] | None
+
+
+def _tridiag_matvec(a_l: float, a_d: float, a_u: float, x: FloatArray) -> FloatArray:
+    y = a_d * x
+    y[1:] += a_l * x[:-1]
+    y[:-1] += a_u * x[1:]
+    return y
+
+
+def _gtsv(dl: FloatArray, d: FloatArray, du: FloatArray, b: FloatArray) -> FloatArray:
+    _, _, _, x, info = lapack.dgtsv(dl, d, du, b)
+    if info != 0:
+        raise np.linalg.LinAlgError(f"dgtsv info={info}")
+    return np.asarray(x, dtype=np.float64)
+
+
+def _pv_remaining(taus: FloatArray, divs: tuple[tuple[float, float], ...], r: float,
+                  q: float) -> FloatArray:  # fmt: skip
+    """At reversed time tau, PV of dividends still to come (tau_i < tau), discounted at r - q
+    so that (S - PV) e^{(r-q) tau} is model A's forward (ADR-0014 item 7)."""
+    pv = np.zeros_like(taus)
+    for tau_i, amt in divs:
+        later = taus > tau_i
+        pv[later] += amt * np.exp(-(r - q) * (taus[later] - tau_i))
+    return pv
+
+
+def _boundary_values(
+    s_lo: float, s_hi: float, K: float, taus: FloatArray, r: float, q: float, sigma: float,
+    is_call: bool, american: bool, divs: tuple[tuple[float, float], ...] = (),
+) -> tuple[FloatArray, FloatArray]:  # fmt: skip
+    """Dirichlet values at both grid ends for every time level tau > 0, in one BSM call:
+    the European value (escrow-adjusted spot max(S - PV, 0) when cash dividends remain; a
+    boundary approximation only, ADR-0014 item 7), and for American contracts max(., intrinsic)."""
+    spots = np.array([[s_lo], [s_hi]])
+    adj = np.maximum(spots - _pv_remaining(taus, divs, r, q)[None, :], 0.0) if divs else spots
+    eu = np.asarray(bsm_price(adj, K, taus[None, :], r, q, sigma, is_call=is_call).price)
+    if american:
+        intrinsic = (spots - K) if is_call else (K - spots)
+        eu = np.maximum(eu, intrinsic)
+    return eu[0].astype(np.float64), eu[1].astype(np.float64)
+
+
+def _schedule(
+    T: float, cfg: FDConfig, div_taus: list[float]
+) -> tuple[list[tuple[float, float]], dict[int, int]]:
+    """Time steps (k, theta) from tau = 0 to T with every ex-date level tau_d exact.
+
+    Segments between mandatory levels get max(1, round(M * length / T)) uniform steps; CN
+    segments start with Rannacher's backward-Euler half steps, restarted after every ex-date
+    (ADR-0014 item 8). Returns the steps and {step index -> dividend index} for the jumps."""
+    marks = [0.0, *sorted(div_taus), T]
+    steps: list[tuple[float, float]] = []
+    jumps: dict[int, int] = {}
+    order = sorted(range(len(div_taus)), key=lambda i: div_taus[i])
+    for seg, (a, b) in enumerate(itertools.pairwise(marks)):
+        n = max(1, round(cfg.time_steps * (b - a) / T))
+        k = (b - a) / n
+        if cfg.scheme is TimeScheme.BACKWARD_EULER:
+            steps += [(k, 1.0)] * n
+        else:
+            R = min(cfg.rannacher_half_steps // 2, n)
+            steps += [(0.5 * k, 1.0)] * (2 * R) + [(k, 0.5)] * (n - R)
+        if seg < len(order):
+            jumps[len(steps) - 1] = order[seg]
+    return steps, jumps
+
+
+def _zero_stock_value(K: float, tau: float, r: float, is_call: bool, american: bool) -> float:
+    """Option on a stock at 0 forever (limited liability after S <= D; ADR-0014 item 5)."""
+    if is_call:
+        return 0.0
+    eu = K * math.exp(-r * tau)
+    return max(K, eu) if american else eu
+
+
+def _apply_dividend(
+    V: FloatArray, x: FloatArray, s: FloatArray, amount: float, tau_d: float, K: float,
+    r: float, q: float, sigma: float, is_call: bool, american: bool,
+    later: tuple[tuple[float, float], ...],
+) -> FloatArray:  # fmt: skip
+    """Jump condition V(S, t_d-) = V(S - D, t_d+), then the obstacle for American (ADR-0014
+    item 4). Linear interpolation in x = ln S; below the grid, the boundary formula; S <= D,
+    the zero-stock value."""
+    post = s - amount
+    out = np.empty_like(V)
+    pos = post > 0.0
+    below = pos & (post < s[0])
+    inside = pos & ~below
+    out[inside] = np.interp(np.log(post[inside]), x, V)
+    if below.any():
+        sb = post[below]
+        pv = float(_pv_remaining(np.array([tau_d]), later, r, q)[0]) if later else 0.0
+        vals = np.asarray(bsm_price(np.maximum(sb - pv, 0.0), K, tau_d, r, q, sigma,
+                                    is_call=is_call).price, dtype=np.float64)  # fmt: skip
+        if american:
+            vals = np.maximum(vals, (sb - K) if is_call else (K - sb))
+        out[below] = vals
+    out[~pos] = _zero_stock_value(K, tau_d, r, is_call, american)
+    if american:
+        out = np.maximum(out, _payoff(x, K, is_call))
+    return out
+
+
+def _exercised_at_jump(V_post: FloatArray, x: FloatArray, K: float, is_call: bool) -> int:
+    """Interior nodes where the cum-dividend obstacle binds strictly (exercise at t_d-)."""
+    g = _payoff(x, K, is_call)[1:-1]
+    v = V_post[1:-1]
+    return int(np.sum((g > 0.0) & (np.abs(v - g) <= 64 * EPS * np.maximum(g, 1.0))))
+
+
+def solve(
+    grid: Grid, K: float, T: float, r: float, q: float, sigma: float, is_call: bool,
+    american: bool, cfg: FDConfig, want_boundary: bool = False,
+    dividends: tuple[tuple[float, float], ...] = (),
+) -> tuple[Solution | None, str | None, PricingStatus, dict[str, object]]:  # fmt: skip
+    """March from tau = 0 to tau = T. ``dividends`` are (tau_d, amount) with 0 < tau_d < T.
+    Returns (solution, reason, status, grid diagnostics)."""
+    div_taus = [d[0] for d in dividends]
+    steps, jumps = _schedule(T, cfg, div_taus)
+    op = operator(r, q, sigma, grid.h, cfg.convection)
+    diag: dict[str, object] = {"convection_used": op.scheme}
+    checks = {(kk, th): check_m_matrix(op, th, kk) for kk, th in set(steps)}
+    worst = min(checks.values(), key=lambda c: c.dominance_margin)
+    diag["m_matrix"] = worst.ok
+    diag["m_matrix_margin"] = worst.dominance_margin
+    cn_explicit = [1.0 + (1.0 - th) * kk * op.diag for kk, th in set(steps) if th < 1.0]
+    #: CN's explicit part I + k/2 L_h has a non-negative diagonal iff this is >= 0; when it is
+    #: not, the scheme is not monotone (oscillation risk), which Rannacher start-up damps.
+    diag["cn_explicit_diag_min"] = min(cn_explicit) if cn_explicit else None
+    if american and not worst.ok:
+        return None, worst.reason, PricingStatus.INVALID_GRID, diag
+    x = grid.x()
+    s = np.exp(x)
+    c_full = _payoff(x, K, is_call)
+    V = _initial(grid, K, is_call)
+    n = grid.size
+    ni = n - 2  # interior unknowns 1..n-2
+    c = c_full[1:-1]
+    stats = SolveStats()
+    cap = cfg.pi_max_iter if cfg.pi_max_iter is not None else ni + 2
+    n_steps = len(steps)
+    raw: dict[str, FloatArray] | None = None
+    if want_boundary and american:
+        raw = {key: np.full(n_steps, np.nan) for key in ("lo", "hi", "crit")}
+        raw.update({key: np.zeros(n_steps) for key in ("n_ex", "n_tie", "segs", "kind", "t")})
+    taus = np.cumsum([kk for kk, _ in steps])
+    for m_, d_ in jumps.items():  # make the ex-date levels exact (no cumulative rounding)
+        taus[m_] = dividends[d_][0]
+    bc_lo_all, bc_hi_all = _boundary_values(s[0], s[-1], K, taus, r, q, sigma, is_call, american,
+                                            dividends)  # fmt: skip
+    tau = 0.0
+    prev = V.copy()
+    policy: BoolArray | None = None  # True = continuation
+    for m, (kk, th) in enumerate(steps):
+        tau_new = tau + kk
+        a_l, a_d, a_u = -th * kk * op.lower, 1.0 - th * kk * op.diag, -th * kk * op.upper
+        e_l, e_d, e_u = (
+            (1 - th) * kk * op.lower,
+            1.0 + (1 - th) * kk * op.diag,
+            (1 - th) * kk * op.upper,
+        )
+        bc_lo, bc_hi = float(bc_lo_all[m]), float(bc_hi_all[m])
+        rhs = e_d * V[1:-1] + e_l * V[:-2] + e_u * V[2:]
+        rhs[0] -= a_l * bc_lo
+        rhs[-1] -= a_u * bc_hi
+        prev = V
+        if not american:
+            dl = np.full(ni - 1, a_l)
+            dd = np.full(ni, a_d)
+            du = np.full(ni - 1, a_u)
+            xi = _gtsv(dl, dd, du, rhs)
+        else:
+            # Policy iteration (RW Algorithm 2.1). Policy True = continuation row of A,
+            # False = exercise row x_i = c_i; ties go to continuation (RW (2.4)). Stop when the
+            # policy of the new iterate equals the policy that produced it: then x solves the
+            # LCP exactly (up to the linear solve). `its` counts linear solves.
+            #
+            # Floating-point tie rule: RW's theorem is in exact arithmetic. Where both
+            # (A x - b)_i and (x - c)_i are at rounding level (e.g. far out of the money, c = 0,
+            # x ~ 0) the exact comparison can alternate forever. A comparison within the
+            # rounding bound of the residual, tol_i = 16 eps (|A||x| + |b|)_i, is treated as a
+            # tie and so as continuation, as in (2.4). A second stopping rule (the iterate is
+            # stationary to rounding) is counted separately in the diagnostics.
+            xi = np.maximum(V[1:-1], c)  # warm start from the previous time level
+            used: BoolArray | None = None
+            its = 0
+            converged = False
+            while True:
+                res = _tridiag_matvec(a_l, a_d, a_u, xi) - rhs
+                tol = 16.0 * EPS * (_tridiag_matvec(abs(a_l), abs(a_d), abs(a_u), np.abs(xi))
+                                    + np.abs(rhs))  # fmt: skip
+                pol = res <= xi - c + tol
+                if used is not None and np.array_equal(pol, used):
+                    converged = True
+                    break
+                if its >= cap:
+                    break
+                ex = ~pol
+                dd = np.where(ex, 1.0, a_d)
+                dl = np.where(ex[1:], 0.0, a_l)
+                du = np.where(ex[:-1], 0.0, a_u)
+                x_new = _gtsv(dl, dd, du, np.where(ex, c, rhs))
+                its += 1
+                stationary = bool(np.all(np.abs(x_new - xi) <= 4.0 * EPS * np.abs(x_new) + TINY))
+                xi = x_new
+                used = pol
+                if stationary and its > 1:
+                    converged = True
+                    stats.stationary_stops += 1
+                    break
+            if not converged:
+                stats.not_converged_steps += 1
+            policy = used
+            stats.lcp_solves += 1
+            stats.pi_iterations_total += its
+            stats.pi_iterations_max = max(stats.pi_iterations_max, its)
+            res = _tridiag_matvec(a_l, a_d, a_u, xi) - rhs
+            comp = np.minimum(res, xi - c)
+            scale = max(1.0, float(np.max(np.abs(rhs))))
+            stats.complementarity_residual_max = max(
+                stats.complementarity_residual_max, float(np.max(np.abs(comp))) / scale
+            )
+            if raw is not None and policy is not None:
+                tol = cfg.tie_rel_tol * np.maximum(np.abs(xi), c)
+                exer = (~policy) & (c > 0.0) & (np.abs(res) > tol)
+                tie = (c > 0.0) & ~exer & (np.abs(xi - c) <= tol)
+                raw["t"][m] = T - tau_new
+                raw["n_ex"][m], raw["n_tie"][m] = float(exer.sum()), float(tie.sum())
+                runs = _runs(exer)
+                raw["segs"][m] = len(runs)
+                si = s[1:-1]
+                if runs:
+                    raw["lo"][m], raw["hi"][m] = si[runs[0][0]], si[runs[-1][1]]
+                    raw["crit"][m] = raw["lo"][m] if is_call else raw["hi"][m]
+                    if len(runs) > 1:
+                        kind = RegionKind.MULTIPLE_SEGMENTS
+                    else:
+                        a0, b0 = runs[0]
+                        bottom, top = a0 == 0, b0 == ni - 1
+                        kind = (RegionKind.ALL_NODES if bottom and top else RegionKind.LOWER_TAIL
+                                if bottom else RegionKind.UPPER_TAIL if top
+                                else RegionKind.BOUNDED_INTERVAL)  # fmt: skip
+                    raw["kind"][m] = float(kind)
+        V = np.concatenate(([bc_lo], xi, [bc_hi]))
+        tau = tau_new
+        if m in jumps:
+            tau_d, amount = dividends[jumps[m]]
+            tau = tau_d
+            later = tuple(d for d in dividends if d[0] < tau_d)
+            V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later)
+            if american:
+                stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
+        if not np.all(np.isfinite(xi)):
+            return None, "non-finite grid values", PricingStatus.NUMERICAL_FAILURE, diag
+    sol = Solution(V, prev, stats, raw)
+    if stats.not_converged_steps:
+        return sol, "policy iteration hit its cap", PricingStatus.NOT_CONVERGED, diag
+    return sol, None, PricingStatus.OK, diag
+
+
+def dividends_for(
+    T: float, cash: tuple[CashDividend, ...]
+) -> tuple[tuple[tuple[float, float], ...], int]:
+    """(tau_d, amount) for ex-dates inside (0, T) with positive amounts, and how many were
+    ignored (ex-date at or after expiry, or zero amount; ADR-0014 item 3)."""
+    used = tuple((T - d.time, d.amount) for d in cash if d.time < T and d.amount > 0.0)
+    return used, len(cash) - len(used)
+
+
+def spot_greeks(grid: Grid, V: FloatArray, S: float) -> tuple[float, float, float, float]:
+    """Value, delta, gamma and V_xx at the spot node (central differences in x)."""
+    j = grid.spot_index
+    h = grid.h
+    vx = (V[j + 1] - V[j - 1]) / (2.0 * h)
+    vxx = (V[j + 1] - 2.0 * V[j] + V[j - 1]) / (h * h)
+    return float(V[j]), float(vx / S), float((vxx - vx) / (S * S)), float(vxx)
+
+
+class FDEngine:
+    """Finite-difference BSM engine implementing :class:`amopt.pricing.contracts.Pricer`."""
+
+    name = "fd_bsm"
+
+    def __init__(self, config: FDConfig | None = None) -> None:
+        self.config = config or FDConfig()
+
+    def price(self, contract: VanillaContract, state: MarketState) -> ContractPrice:
+        cfg = self.config
+        S, K, T = state.spot, contract.strike, contract.maturity
+        r, q, v = state.rate, state.dividend_yield, state.volatility
+        call, american = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
+
+        def result(value: float, status: PricingStatus, **d: object) -> ContractPrice:
+            greeks = d.pop("_greeks", None)
+            return ContractPrice(value=value, status=status, engine=self.name,
+                                 contract=contract, state=state,
+                                 greeks=greeks,  # type: ignore[arg-type]
+                                 diagnostics=d)  # fmt: skip
+
+        ref = bsm_price(S, K, T, r, q, v, is_call=call)
+        regime = int(ref.regime)
+        if regime == Regime.OUT_OF_DOMAIN:
+            return result(math.nan, PricingStatus.OUT_OF_DOMAIN, input_issues=int(ref.input_issues))
+        if regime == Regime.EXPIRY:
+            return result(contract.payoff(S), PricingStatus.OK, regime="expiry")
+        divs, ignored = dividends_for(T, state.cash_dividends)
+        if regime in (Regime.ZERO_VOL, Regime.ZERO_SPOT):
+            label = "zero_vol" if regime == Regime.ZERO_VOL else "zero_spot"
+            if divs:
+                why0 = "cash dividends with sigma = 0 or S = 0 not implemented"
+                return result(math.nan, PricingStatus.UNSUPPORTED, reason=why0)
+            if not american:
+                return result(float(ref.price), PricingStatus.OK, regime=label)
+            cont = continuous_american(S, K, T, r, q, is_call=call)
+            return result(cont.value, PricingStatus.OK, regime=label,
+                          continuous_time_tau=cont.tau)  # fmt: skip
+
+        div_total = sum(a for _, a in divs)
+        grid, why = build_grid(S, K, T, r, q, v, cfg, div_total)
+        if grid is None:
+            return result(math.nan, PricingStatus.INVALID_GRID, reason=why)
+        sol, why, st, gdiag = solve(grid, K, T, r, q, v, call, american, cfg, cfg.boundary, divs)
+        diag: dict[str, object] = {
+            "nodes": grid.size,
+            "log_step": grid.h,
+            "time_steps": cfg.time_steps,
+            "scheme": cfg.scheme.value,
+            "rannacher_half_steps": cfg.rannacher_half_steps
+            if cfg.scheme is TimeScheme.CRANK_NICOLSON else 0,
+            "strike_on_node": grid.strike_on_node,
+            "s_min": math.exp(grid.x0 + grid.j_lo * grid.h),
+            "s_max": math.exp(grid.x0 + grid.j_hi * grid.h),
+            "cash_dividends_applied": len(divs),
+            "cash_dividends_ignored": ignored,
+            **gdiag,
+        }  # fmt: skip
+        if sol is None:
+            return result(math.nan, st, reason=why, **diag)
+        value, delta, gamma, _ = spot_greeks(grid, sol.values, S)
+        if not divs:
+            diag["bsm_european"] = float(ref.price)
+        if american:
+            diag.update({
+                "pi_iterations_total": sol.stats.pi_iterations_total,
+                "pi_iterations_max": sol.stats.pi_iterations_max,
+                "pi_iterations_mean": sol.stats.pi_iterations_total / max(1, sol.stats.lcp_solves),
+                "complementarity_residual_max": sol.stats.complementarity_residual_max,
+                "pi_stationary_stops": sol.stats.stationary_stops,
+                "dividend_exercise_nodes": list(sol.stats.dividend_exercise_nodes),
+            })  # fmt: skip
+            if cfg.european_twin:
+                eu, _, _, _ = solve(grid, K, T, r, q, v, call, False, cfg, False, divs)
+                if eu is not None:
+                    e = float(eu.values[grid.spot_index])
+                    diag["fd_european"] = e
+                    diag["early_exercise_premium"] = value - e
+            if cfg.boundary and sol.boundary_raw is not None:
+                diag["boundary"] = _to_boundary(sol.boundary_raw, call, r, q)
+        if st is not PricingStatus.OK:
+            return result(value, st, reason=why, **diag)
+        if cfg.greeks:
+            greeks, avail, extra = self._greeks(grid, sol, contract, state, value, delta, gamma)
+            diag["_greeks"] = greeks
+            diag["greek_availability"] = avail
+            diag.update(extra)
+        return result(value, PricingStatus.OK, regime="grid", **diag)
+
+    def _reprice(self, grid: Grid, K: float, T: float, r: float, q: float, v: float,
+                 call: bool, am: bool, cash: tuple[CashDividend, ...] = ()
+                 ) -> tuple[float, str]:  # fmt: skip
+        """Reprice on the frozen x grid (only k = T/M and the coefficients change). Cash
+        dividends keep their calendar ex-dates, so their tau_d move with T."""
+        divs, _ = dividends_for(T, cash)
+        sol, why, st, _ = solve(grid, K, T, r, q, v, call, am, self.config, False, divs)
+        if sol is None or st is not PricingStatus.OK:
+            return math.nan, f"unavailable: {why}"
+        return float(sol.values[grid.spot_index]), "ok"
+
+    def _greeks(
+        self, grid: Grid, sol: Solution, contract: VanillaContract, state: MarketState,
+        value: float, delta: float, gamma: float,
+    ) -> tuple[GreekSet, dict[str, str], dict[str, object]]:  # fmt: skip
+        cfg = self.config
+        S, K, T = state.spot, contract.strike, contract.maturity
+        r, q, v = state.rate, state.dividend_yield, state.volatility
+        call, am = contract.is_call, contract.exercise is ExerciseStyle.AMERICAN
+        avail: dict[str, str] = {"delta": "ok", "gamma": "ok"}
+
+        def central(lo: tuple[float, float, float], hi: tuple[float, float, float],
+                    h: float, name: str) -> float:  # fmt: skip
+            a, wa = self._reprice(grid, K, lo[0], lo[1], q, lo[2], call, am, state.cash_dividends)
+            b, wb = self._reprice(grid, K, hi[0], hi[1], q, hi[2], call, am, state.cash_dividends)
+            if wa != "ok" or wb != "ok":
+                avail[name] = wa if wa != "ok" else wb
+                return math.nan
+            avail[name] = "ok"
+            return (b - a) / (2.0 * h)
+
+        ht = cfg.theta_bump_rel * T
+        theta = -central((T - ht, r, v), (T + ht, r, v), ht, "theta")
+        if avail["theta"] == "ok":
+            avail["theta"] = "ok (calendar-time repricing at fixed S, frozen grid)"
+        hv = cfg.vega_bump_rel * v
+        vega = central((T, r, v - hv), (T, r, v + hv), hv, "vega")
+        hr = cfg.rho_bump_abs
+        rho = central((T, r - hr, v), (T, r + hr, v), hr, "rho")
+        op = operator(r, q, v, grid.h, cfg.convection)
+        j, Vg = grid.spot_index, sol.values
+        lv = op.lower * Vg[j - 1] + op.diag * Vg[j] + op.upper * Vg[j + 1]
+        g = max(S - K, 0.0) if call else max(K - S, 0.0)
+        exercised = am and g > 0.0 and abs(value - g) <= cfg.tie_rel_tol * max(g, 1.0)
+        # dV/dt = -V_tau = -(L_h V) in the continuation region; 0 at an exercised spot.
+        extra: dict[str, object] = {
+            "theta_operator": 0.0 if exercised else -float(lv),
+            # one-sided difference over the last time step (first order in k)
+            "theta_last_step": float((sol.prev_values[j] - Vg[j]) / (T / cfg.time_steps)),
+        }
+        greeks = GreekSet(delta=delta, gamma=gamma, vega=vega, theta=theta, rho=rho,
+                          method=("fd_bsm: delta/gamma central differences at the spot node; "
+                                  "theta calendar-time repricing; vega/rho bump-reprice "
+                                  "(all on the frozen grid)"))  # fmt: skip
+        return greeks, avail, extra
+
+
+def _to_boundary(raw: dict[str, FloatArray], is_call: bool, r: float, q: float) -> ExerciseBoundary:
+    kind = raw["kind"].astype(np.int8)
+    return ExerciseBoundary(
+        times=raw["t"].astype(np.float64),
+        critical_spot=raw["crit"],
+        exercised_nodes=raw["n_ex"].astype(np.int64),
+        tie_nodes=raw["n_tie"].astype(np.int64),
+        disconnected_dates=int((kind == RegionKind.MULTIPLE_SEGMENTS).sum()),
+        exercise_lower=raw["lo"],
+        exercise_upper=raw["hi"],
+        segments=raw["segs"].astype(np.int64),
+        region_kind=kind,
+        bounded_interval_dates=int((kind == RegionKind.BOUNDED_INTERVAL).sum()),
+        double_continuation_expected=double_continuation_expected(is_call, r, q),
+    )
+
+
+def fd_price(contract: VanillaContract, state: MarketState, config: FDConfig | None = None
+             ) -> ContractPrice:  # fmt: skip
+    return FDEngine(config).price(contract, state)
+
+
+__all__ = [
+    "Convection",
+    "FDConfig",
+    "FDEngine",
+    "Grid",
+    "MMatrixCheck",
+    "TimeScheme",
+    "build_grid",
+    "check_m_matrix",
+    "fd_price",
+    "operator",
+    "solve",
+]
