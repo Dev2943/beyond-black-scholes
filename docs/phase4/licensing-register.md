@@ -10,13 +10,14 @@ This page is the human-readable view as of 2026-12-22 (updated in the Phase 5 co
 
 ## Datasets available now
 
-All available datasets are own work. There is no market data among them.
+Apart from WRDS (licensed, kept local), all available datasets are own work.
 
 | dataset | provenance | status | permitted |
 |---|---|---|---|
 | `synthetic` | synthetic | available | research, publish_aggregates, redistribute, commit_to_git |
 | `synthetic_chains` | synthetic | available | research, publish_aggregates, redistribute, commit_to_git |
 | `sample_fixtures` | sample (hand-written) | available | research, commit_to_git, redistribute |
+| `wrds_optionmetrics_ivydb` | observed (WRDS / OptionMetrics) | available (terms confirmed by the user 2026-12-22) | acquire_local, research, publish_aggregates (derived results only). **No** redistribute, **no** commit_to_git. The personal authorization and retention deadline are kept locally in `data/wrds/authorization.json`; the full download needs a retention deadline (pending) |
 
 ## Datasets awaiting approval
 
@@ -28,7 +29,6 @@ These are observed market data. None is approved.
 | `tradier_chains` | C | not_approved | personal use only; account holders only; no redistribution | funded brokerage account |
 | `thetadata_eod` | C | not_approved | personal, non-commercial | free account; adapter after field check |
 | `cboe_datashop_eod` | C | not_approved | data policies not yet reviewed; SPX underlying needs a CGI licence | purchase, and a review of the policies |
-| `wrds_optionmetrics_ivydb` | B | pending | academic, non-commercial; no sharing with non-subscribers; delete when the UMass affiliation ends. Account approved and Python access verified 2026-12-22; schema discovery run; **no rows downloaded** | (1) your local-download authorization (`optionmetrics_pull.py authorize`, grants `acquire_local` + `research` only); (2) `retain_until` = affiliation end date, before the full download; (3) a separate decision on publishing or sharing aggregates |
 | `us_treasury_par_curve` | A | pending | US government data; reuse terms to confirm | read the terms on the site |
 | `forward_collected_chains` | A | not_approved | superseded by the per-provider entries | (none) |
 

@@ -1,13 +1,17 @@
 # OptionMetrics IvyDB US via WRDS: conventions, adapter and acquisition
 
-**Status (2026-12-22, corrective review).**
-- Your UMass WRDS account works from Python on your Mac (Duo configured). Your `discover`
-  run reached `optionm` and returned table sizes and option-price years 1996–2025.
-- It stopped on two column mismatches, `opinfd` and `distrd`. Both are corrected here.
-- **No historical option data has been downloaded**, and none exists in this repository.
-- The dataset `wrds_optionmetrics_ivydb` is still `pending` in `data/licences.toml`.
-  - The scripts now refuse to download until you record your authorization (step 2 below).
-  - The full download also needs `retain_until`.
+**Status (2026-12-22, after the second review).**
+- Your corrected `discover` validated all 60 required tables for 2015–2025. Option-price
+  tables exist for 1996–2025 with no annual gaps.
+- You confirmed the WRDS terms: local academic research and publication of derived research
+  results are permitted, and raw licensed data stays private.
+  - The tracked register `data/licences.toml` now records these **dataset terms**:
+    `acquire_local`, `research`, `publish_aggregates`, and never `redistribute` or
+    `commit_to_git`.
+  - Your **personal authorization** (name, date, statement, retention deadline) is written
+    by `authorize` to the git-ignored `data/wrds/authorization.json`, never to the register.
+- **No option rows have been downloaded yet.** The retention deadline is pending: the full
+  download refuses until it is set.
 
 ## Sources
 
@@ -51,7 +55,7 @@
 | Rates | Zero_Curve, continuously compounded, ACT/365; the unit (percent or decimal) is **not stated** in the manual | `validate` fails until you pass `--zero-unit`, after reading the min and max it reports |
 | Missing values | −99.99 is the documented code for implied volatility and Greeks | becomes null. A negative bid or offer is excluded (not read as a code) |
 | Vendor analytics | IV, Greeks, forwards, index dividend yields, the volatility surface, historical volatility | `vendor_*` diagnostic columns and the `vendor_analytics` table only. They are never targets or ground truth |
-| Retention | WRDS: delete when your UMass affiliation ends; academic, non-commercial use; no sharing with non-subscribers | `retain_until` is **pending**: you give the date. The full download refuses without it |
+| Retention | WRDS: delete when your UMass affiliation ends; academic, non-commercial use; no sharing with non-subscribers | the deadline is **pending**: you set it with `authorize --retain-until` (stored locally). The full download refuses without it |
 
 ## Acquisition controls
 
@@ -62,10 +66,10 @@ They are in `amopt.data.adapters.optionmetrics_acquire`, tested offline against 
    - A failure writes `discovery_failed.json` and deletes stale manifests.
    - Later steps accept a manifest only if it matches the current column mapping, covers the
      years and is less than 30 days old.
-2. **authorize** records your authorization in `data/licences.toml`:
-   - `status = "available"` and `permitted = ["acquire_local", "research"]`;
-   - your name, the date and the statement you confirmed.
-   - It never grants publication or redistribution.
+2. **authorize** records your personal authorization in `data/wrds/authorization.json`
+   (git-ignored). The statement is generic: it authorizes local research downloads, not a
+   specification, which does not exist yet at that point. `--retain-until` adds the deletion
+   date that the full download requires.
 3. **secids** checks against the lookup: `secids.json` is accepted only if each secid appears
    among the Security_Name candidates for its ticker. No secid is hard-coded anywhere.
 4. **Query scope.** Every query uses the mapped columns only and is filtered by the confirmed
@@ -82,9 +86,15 @@ They are in `amopt.data.adapters.optionmetrics_acquire`, tested offline against 
    Security_Name.
 6. **estimate** counts every part of the full request, auxiliary tables included, plus option
    rows per secid and year. It prints the specification hash.
-7. **approve** requires you to retype that hash, and binds the estimate file's hash too.
-   - An old empty `APPROVED_FULL` file is refused.
-   - A changed specification or estimate needs a new approval.
+7. **approve** binds the full acquisition to four things:
+   - the specification (you retype its hash);
+   - its estimate file;
+   - the **current** discovery manifest;
+   - a **PASS** validation of a sample drawn under that same specification and discovery.
+
+   The validation record stores the sample manifest's hash. Re-downloading or editing the
+   sample, a new discovery, or a changed estimate all invalidate the approval, and `full`
+   rechecks all of them. An old empty `APPROVED_FULL` file is refused.
 8. **Downloads** write each part to a temporary file, read it back, hash it, rename it and
    record it in `<mode>/manifest.json`.
    - A rerun resumes: verified parts are skipped, temporary leftovers are removed, and
@@ -99,49 +109,51 @@ They are in `amopt.data.adapters.optionmetrics_acquire`, tested offline against 
    It exits 1 (FAIL) if any of these holds:
    - a file is missing or unverified;
    - a confirmed ticker has zero normalized quotes or underlying rows;
+   - **every** normalized quote of a ticker was rejected by the quality screen;
    - Option_Info is missing or ambiguous;
    - the zero-curve unit is not confirmed.
 
 ## Mac Terminal commands
 
-Run these from your clone. The `wrds` package prompts for your password and Duo itself and can
-store the password in your `~/.pgpass`. The scripts never read, print or store it.
+Run these from your clone. The `wrds` package prompts for your password and Duo itself. These
+commands work once PR #7 is merged into `main`.
 
 ```bash
 cd ~/beyond-black-scholes                 # your clone; adjust the path
-git fetch origin && git switch phase-5 && git pull --ff-only
+git fetch origin && git switch main && git pull --ff-only
 export WRDS_USERNAME=<your WRDS username>
 
-# 1. discover: schema and coverage only, no rows
+# 0. discovery: already passed for you, but rerun it if it is more than 30 days old or the
+#    mapping changed (the later steps say so)
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py discover
 
-# 2. authorize local download (interactive: read the statement, type AUTHORIZE)
+# 1. personal authorization, stored only in data/wrds/authorization.json (type AUTHORIZE)
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya"
 
-# 3. secids: Security_Name candidates for SPY, SPX, XSP (add --later for QQQ, IWM)
+# 2. SECID lookup: Security_Name candidates for SPY, SPX, XSP (add --later for QQQ, IWM)
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py secids
-#    then write your choice, using the secids printed above:
-cat > data/wrds/secids.json <<'EOF'
-{"SPY": <secid>, "SPX": <secid>, "XSP": <secid>}
-EOF
+#    write your choice, using the secids printed above, e.g. with a text editor:
+#    {"SPY": <secid>, "SPX": <secid>, "XSP": <secid>}   ->   data/wrds/secids.json
+nano data/wrds/secids.json
 
-# 4. estimate: row counts of the full request and coverage per secid and year
+# 3. estimation: every part of the full request plus coverage per secid and year;
+#    note the specification hash it prints
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py estimate
 
-# 5. sample: one week, 2023-03-13..17, same tables and filters as full
+# 4. sample acquisition: one week, 2023-03-13..17, same tables and filters as full
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py sample
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode sample
 
-# 6. validate: the first run reports the zero-curve range and FAILS on the unconfirmed unit
+# 5. validation: the first run reports the zero-curve range and FAILS on the unconfirmed unit
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py validate
 #    a maximum near 5 means percent, near 0.05 decimal; then:
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py validate --zero-unit percent
 ```
 
-Do **not** run `approve` or `full` yet. They wait for the review of the sample and for
-`retain_until`:
+**Not yet.** These wait for the review of the sample and for your retention date:
 
 ```bash
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya" --retain-until YYYY-MM-DD
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py approve --name "Dev Golakiya" --spec-sha256 <hash printed by estimate>
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py full
 ```
@@ -169,8 +181,8 @@ output):
 - the per-dataset totals that `estimate` prints;
 - any `STOP:` message.
 
-Whether the WRDS and UMass terms allow sending even aggregates to an external service is your
-decision. The register records publication of aggregates as **pending**.
+You confirmed that derived research results may be published. The shareable summary contains
+only such aggregates, and is scanned for identifiers before it is written.
 
 **Do not share** (with me or anyone outside your WRDS access):
 - any Parquet file under `data/wrds/`;
@@ -184,9 +196,7 @@ Nothing under `data/wrds/` is tracked by git.
 
 ## Still pending (yours to decide)
 
-1. The `authorize` step, which records that you accept the WRDS terms for local download.
-2. `retain_until` (your affiliation end date) and whether derived aggregates may be published or
-   shared. Both are pending in the register.
-3. The secids, from the `secids` output.
-4. XSP coverage in your account, and the zero-curve unit, from the sample summary.
-5. The approval of the full specification, after the sample review.
+1. The secids, from the `secids` output.
+2. XSP coverage in your account, and the zero-curve unit, both from the sample summary.
+3. The retention deadline, via `authorize --retain-until`, before the full download.
+4. The approval of the full specification, after the sample validation passes.

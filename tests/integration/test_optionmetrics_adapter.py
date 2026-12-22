@@ -30,7 +30,7 @@ from amopt.data.adapters.optionmetrics import (
 )
 from amopt.data.calendar import NEW_YORK, TradingCalendar
 from amopt.data.contracts import ContractRegistry
-from amopt.data.licensing import LicenceError, load_registry
+from amopt.data.licensing import LicenceError, Purpose, load_registry, require_use
 from amopt.data.schema import Exercise, Provenance, SchemaError
 from amopt.data.store import ParquetStore
 
@@ -356,15 +356,12 @@ def test_vendor_analytics_are_kept_apart(tmp_path: Path) -> None:
     st = ParquetStore(tmp_path, load_registry(ROOT / "data" / "licences.toml"))
     (w,) = st.write("vendor_analytics", fw + vs)
     assert w.written == 2
-    # the real dataset is not yet approved: nothing from it can be stored
-    real = normalize_vendor_analytics(
-        "historical_volatility",
-        [{"secid": 1001, "date": date(2023, 3, 15), "days": 30, "volatility": 0.18}],
-        ticker_by_secid=TICKERS,
-        calendar=CAL,
-    )
-    with pytest.raises(LicenceError, match="pending"):
-        st.write("vendor_analytics", real)
+    # the WRDS terms permit local research and derived publication, never committing or
+    # redistributing rows (Phase 5 review: dataset terms in the register, see licences.toml)
+    reg = load_registry(ROOT / "data" / "licences.toml")
+    for purpose in (Purpose.COMMIT_TO_GIT, Purpose.REDISTRIBUTE):
+        with pytest.raises(LicenceError, match="not permitted"):
+            require_use(reg, "wrds_optionmetrics_ivydb", purpose)
 
 
 def test_column_check_and_secid_candidates() -> None:

@@ -27,9 +27,14 @@ did not succeed, and records what it did so the next stage can check it:
    level: may carry identifiers) and a SHAREABLE aggregate-only summary, which is scanned for
    identifiers before it is written.
 
-Licensing: secids, sample and full need ``acquire_local`` permitted for the dataset in
-``data/licences.toml``; validate needs ``research``; full also needs ``retain_until`` (the WRDS
-policy requires deletion when the affiliation ends). Nothing here writes outside ``out``.
+Licensing has two layers. The tracked register ``data/licences.toml`` records what the
+dataset's TERMS permit (``acquire_local``, ``research``, ``publish_aggregates`` for derived
+results; never redistribution of rows). The PERSONAL authorization (who, when, the statement
+confirmed, the retention deadline) is written by ``authorize`` to the git-ignored
+``data/wrds/authorization.json`` and never to the tracked register. secids, sample and full need
+both; full also needs a retention deadline that has not passed. The full acquisition is then
+bound by ``approve`` to the specification, its estimate, the current discovery manifest and a
+PASS validation of a sample drawn under them. Nothing here writes outside ``out``.
 """
 
 from __future__ import annotations
@@ -87,7 +92,9 @@ __all__ = [
     "lookup_secids",
     "plan",
     "record_authorization",
+    "require_acquisition",
     "require_approval",
+    "require_authorization",
     "require_discovery",
     "require_licence",
     "run_discovery",
@@ -165,67 +172,88 @@ def _now() -> datetime:
 
 
 # ================================================================================= licensing
-def require_licence(licences: Path, purpose: Purpose, *, need_retention: bool = False) -> None:
-    """Refuse unless ``data/licences.toml`` documents the purpose for the WRDS dataset."""
+def require_licence(licences: Path, purpose: Purpose) -> None:
+    """Refuse unless the tracked register ``data/licences.toml`` documents that the WRDS
+    dataset's terms permit the purpose (dataset-level terms, not a personal authorization)."""
     try:
-        lic = require_use(load_registry(licences), DATASET, purpose)
+        require_use(load_registry(licences), DATASET, purpose)
     except LicenceError as e:
-        raise AcquisitionError(
-            f"licence check failed: {e}. Record the authorization first "
-            "(optionmetrics_pull.py authorize; see docs/phase5/optionmetrics.md)"
-        ) from e
-    if need_retention and lic.retain_until is None:
-        raise AcquisitionError(
-            "the full acquisition needs retain_until in data/licences.toml (the WRDS policy "
-            "requires deleting the data when your UMass affiliation ends)"
-        )
+        raise AcquisitionError(f"licence check failed: {e}") from e
 
 
 AUTH_STATEMENT = (
-    "I hold an approved UMass Amherst WRDS account, I have read the WRDS Terms of Use and the "
-    "WRDS Data Download and Analysis Policy, and I authorize downloading the OptionMetrics "
-    "subset described in data/wrds/estimate.json to this machine for my own academic, "
-    "non-commercial research, to be deleted when my affiliation ends"
+    "I hold an approved UMass Amherst WRDS account and I have read the WRDS Terms of Use and "
+    "the WRDS Data Download and Analysis Policy. I authorize downloading OptionMetrics IvyDB "
+    "US subsets to this machine for my own academic research, keeping the raw data private "
+    "and deleting it when my affiliation ends. A full acquisition additionally needs my "
+    "separate approval of an estimated, sample-validated specification"
 )
+AUTH_FILE = "authorization.json"
 
 
-def record_authorization(licences: Path, by: str, on: date, statement: str) -> None:
-    """Record the user's authorization for local acquisition in the licence register.
+def record_authorization(
+    out: Path, by: str, on: date, statement: str, *, retain_until: date | None = None
+) -> Path:
+    """Record the user's PERSONAL authorization in ``<out>/authorization.json``.
 
-    Sets the WRDS entry to ``available`` with ``permitted = ["acquire_local", "research"]`` and
-    records who authorized it, when, and the statement they confirmed. It never grants
-    publication or redistribution, and it leaves ``retain_until`` for the user to set."""
+    ``out`` is the git-ignored ``data/wrds/`` folder: the authorization (name, date, statement,
+    retention deadline) is personal and stays on the user's machine; the tracked register
+    ``data/licences.toml`` only records what the dataset's terms permit. The statement is
+    generic (it authorizes local research downloads, not a specification, which does not
+    exist yet when this runs); the full acquisition is bound separately by :func:`approve`.
+    Re-running replaces the record (e.g. to add ``retain_until``)."""
     if statement.strip() != AUTH_STATEMENT:
         raise AcquisitionError("the authorization statement was not confirmed verbatim")
     if not by.strip():
         raise AcquisitionError("the authorization needs your name")
-    text = licences.read_text(encoding="utf-8")
-    head = f"[dataset.{DATASET}]"
-    i = text.find(head)
-    if i < 0:
-        raise AcquisitionError(f"{DATASET} is not in {licences.name}")
-    j = text.find("\n[", i + len(head))
-    j = len(text) if j < 0 else j + 1
-    block = text[i:j]
-    block = re.sub(r'(?m)^status = ".*"$', 'status = "available"', block)
-    block = re.sub(r"(?m)^permitted = \[.*\]$", 'permitted = ["acquire_local", "research"]', block)
-    block = re.sub(r"(?m)^(authorized_by|authorized_on|authorization) = .*\n", "", block)
-    block = block.rstrip("\n") + (
-        f"\nauthorized_by = {json.dumps(by.strip())}\nauthorized_on = {on.isoformat()}\n"
-        f"authorization = {json.dumps(statement.strip())}\n"
+    if retain_until is not None and retain_until < on:
+        raise AcquisitionError("retain_until lies before the authorization date")
+    p = out / AUTH_FILE
+    _write_json(
+        p,
+        {
+            "dataset": DATASET,
+            "authorized_by": by.strip(),
+            "authorized_on": on.isoformat(),
+            "statement_sha256": _sha(AUTH_STATEMENT.encode()),
+            "statement": AUTH_STATEMENT,
+            "retain_until": retain_until.isoformat() if retain_until else None,
+        },
     )
-    new = text[:i] + block + ("\n" if j < len(text) else "") + text[j:]
-    tmp = licences.with_name(licences.name + ".tmp")
-    tmp.write_text(new, encoding="utf-8")
-    try:
-        lic = load_registry(tmp)[DATASET]
-    except Exception as e:
-        tmp.unlink()
-        raise AcquisitionError(f"the edited licence register does not parse: {e}") from e
-    if Purpose.PUBLISH_AGGREGATES in lic.permitted or Purpose.REDISTRIBUTE in lic.permitted:
-        tmp.unlink()
-        raise AcquisitionError("refusing: the authorization must not grant publication")
-    os.replace(tmp, licences)
+    return p
+
+
+def require_authorization(
+    out: Path, *, need_retention: bool = False, today: date | None = None
+) -> dict[str, Any]:
+    """The local authorization must exist, match the current statement and, for the full
+    acquisition, carry a retention deadline that has not passed."""
+    p = out / AUTH_FILE
+    if not p.exists():
+        raise AcquisitionError("no local authorization: run `authorize` first")
+    a = _read_json(p)
+    cur = _sha(AUTH_STATEMENT.encode())
+    if (
+        a.get("dataset") != DATASET
+        or a.get("statement_sha256") != cur
+        or _sha(str(a.get("statement", "")).encode()) != cur
+    ):
+        raise AcquisitionError("the local authorization is for another statement: re-authorize")
+    ru = a.get("retain_until")
+    if ru is not None and (today or date.today()) > date.fromisoformat(ru):
+        raise AcquisitionError(f"the retention deadline {ru} has passed: delete the data")
+    if need_retention and ru is None:
+        raise AcquisitionError(
+            "the full acquisition needs a retention deadline: re-run `authorize` with "
+            "--retain-until YYYY-MM-DD (WRDS: delete when your affiliation ends)"
+        )
+    return dict(a)
+
+
+def require_acquisition(licences: Path, out: Path, *, need_retention: bool = False) -> None:
+    """Both the dataset terms (tracked register) and the personal authorization (local)."""
+    require_licence(licences, Purpose.ACQUIRE_LOCAL)
+    require_authorization(out, need_retention=need_retention)
 
 
 # ================================================================================= discovery
@@ -494,14 +522,52 @@ def estimate(
 
 
 # ================================================================================= approval
-def approve(out: Path, spec: AcquisitionSpec, typed_sha256: str, approved_by: str) -> Path:
-    """Bind the full acquisition to the reviewed specification (the user retypes its hash)."""
+VALIDATION_RECORD = Path("reports") / "validation_record.json"
+
+
+def _validation_record(
+    out: Path, spec: AcquisitionSpec, discovery: Mapping[str, Any]
+) -> tuple[dict[str, Any], str]:
+    """The current PASS record of the sample validation, checked against the specification,
+    the discovery manifest and the sample as it is on disk now."""
+    p = out / VALIDATION_RECORD
+    if not p.exists():
+        raise AcquisitionError("no successful sample validation: run `sample` and `validate`")
+    rec = _read_json(p)
+    if rec.get("status") != "PASS":
+        raise AcquisitionError("the sample validation did not pass")
+    if rec.get("spec_sha256") != spec.sha256():
+        raise AcquisitionError("the sample was validated for another specification")
+    if rec.get("discovery_sha256") != discovery_sha(discovery):
+        raise AcquisitionError("the sample was validated under another discovery manifest")
+    man = _manifest_path(out, "sample")
+    if not man.exists() or _file_sha(man) != rec.get("sample_manifest_sha256"):
+        raise AcquisitionError("the sample changed after it was validated: validate again")
+    problems = verify(out, spec, discovery, "sample")
+    if problems:
+        raise AcquisitionError("the validated sample no longer verifies: " + "; ".join(problems))
+    return dict(rec), _file_sha(p)
+
+
+def approve(
+    out: Path,
+    spec: AcquisitionSpec,
+    discovery: Mapping[str, Any],
+    typed_sha256: str,
+    approved_by: str,
+) -> Path:
+    """Bind the full acquisition to (1) the reviewed specification, whose hash the user
+    retypes, (2) its estimate, (3) the current discovery manifest and (4) a PASS validation of
+    a sample drawn under that same specification and discovery."""
     est_p = out / "estimate.json"
     if not est_p.exists():
         raise AcquisitionError("run `estimate` first: approval binds to its specification")
     est = _read_json(est_p)
     if est.get("spec_sha256") != spec.sha256():
         raise AcquisitionError("estimate.json is for another specification: rerun `estimate`")
+    if est.get("discovery_sha256") != discovery_sha(discovery):
+        raise AcquisitionError("estimate.json was made under another discovery: rerun it")
+    _, rec_sha = _validation_record(out, spec, discovery)
     if typed_sha256.strip().lower() != spec.sha256():
         raise AcquisitionError("the typed hash does not match the reviewed specification")
     if not approved_by.strip():
@@ -512,6 +578,8 @@ def approve(out: Path, spec: AcquisitionSpec, typed_sha256: str, approved_by: st
         {
             "spec_sha256": spec.sha256(),
             "estimate_sha256": _file_sha(est_p),
+            "discovery_sha256": discovery_sha(discovery),
+            "validation_record_sha256": rec_sha,
             "approved_by": approved_by.strip(),
             "approved_utc": _now().isoformat(),
         },
@@ -519,20 +587,27 @@ def approve(out: Path, spec: AcquisitionSpec, typed_sha256: str, approved_by: st
     return p
 
 
-def require_approval(out: Path, spec: AcquisitionSpec) -> None:
+def require_approval(out: Path, spec: AcquisitionSpec, discovery: Mapping[str, Any]) -> None:
+    """The approval must match the specification, the estimate file, the CURRENT discovery
+    manifest and the PASS validation record, all as they are now."""
     if (out / "APPROVED_FULL").exists():
         raise AcquisitionError(
             "an old empty APPROVED_FULL marker is not an approval: delete it and run `approve`"
         )
     p = out / "APPROVED_FULL.json"
     if not p.exists():
-        raise AcquisitionError("no approval: run `estimate`, review it, then `approve`")
+        raise AcquisitionError("no approval: run `estimate`, `sample`, `validate`, then `approve`")
     a = _read_json(p)
     if a.get("spec_sha256") != spec.sha256():
         raise AcquisitionError("the approval was given for another specification")
     est_p = out / "estimate.json"
     if not est_p.exists() or _file_sha(est_p) != a.get("estimate_sha256"):
         raise AcquisitionError("estimate.json changed after the approval: review and re-approve")
+    if a.get("discovery_sha256") != discovery_sha(discovery):
+        raise AcquisitionError("discovery changed after the approval: review and re-approve")
+    _, rec_sha = _validation_record(out, spec, discovery)
+    if rec_sha != a.get("validation_record_sha256"):
+        raise AcquisitionError("the sample validation changed after the approval: re-approve")
 
 
 # ======================================================================= download / verify
@@ -710,6 +785,8 @@ class ValidationResult:
     failures: list[str]
     shareable: dict[str, Any]
     local: dict[str, Any] = field(default_factory=dict)
+    spec_sha256: str = ""
+    discovery_sha256: str = ""
 
 
 def _rows(p: Path) -> list[dict[str, Any]]:
@@ -786,6 +863,10 @@ def validate_sample(
     elif not rates:
         failures.append("zero curve: no usable rows after normalization")
     res = screen(batch.quotes, [_same_snapshot(u, batch.quotes) for u in unds])
+    acc_by = Counter(q.underlying for q in res.accepted)
+    for t, _ in spec.secids:
+        if q_by[t] > 0 and acc_by[t] == 0:
+            failures.append(f"{t}: every normalized quote was rejected by the quality screen")
     names = _rows(parts["security_name"])
     shareable: dict[str, Any] = {
         "status": "FAIL" if failures else "PASS",
@@ -811,6 +892,7 @@ def validate_sample(
             else None
         ),
         "screen_reasons": res.reasons(),
+        "quotes_accepted_by_screen_by_underlying": dict(sorted(acc_by.items())),
         "underlying_rows_by_ticker": dict(sorted(u_by.items())),
         "dividends_ingested": len(divs.dividends),
         "distributions_excluded_by_reason": divs.excluded,
@@ -835,7 +917,14 @@ def validate_sample(
         "security_name_rows": names,
         "screen_rows": [asdict(r) for r in res.rows][:500],
     }
-    return ValidationResult(shareable["status"], failures, shareable, local)
+    return ValidationResult(
+        shareable["status"],
+        failures,
+        shareable,
+        local,
+        spec_sha256=spec.sha256(),
+        discovery_sha256=discovery_sha(discovery),
+    )
 
 
 def write_reports(out: Path, result: ValidationResult) -> tuple[Path, Path]:
@@ -850,4 +939,20 @@ def write_reports(out: Path, result: ValidationResult) -> tuple[Path, Path]:
     sh.with_suffix(".md").write_text("\n".join(md) + "\n", encoding="utf-8")
     with contextlib.suppress(FileNotFoundError):
         (out / "reports" / "sample_report.json").unlink()  # the old mixed report
+    rec = out / VALIDATION_RECORD
+    man = _manifest_path(out, "sample")
+    if result.status == "PASS" and man.exists() and result.spec_sha256:
+        _write_json(
+            rec,
+            {
+                "status": "PASS",
+                "spec_sha256": result.spec_sha256,
+                "discovery_sha256": result.discovery_sha256,
+                "sample_manifest_sha256": _file_sha(man),
+                "shareable_summary_sha256": _file_sha(sh),
+                "created_utc": _now().isoformat(),
+            },
+        )
+    else:
+        rec.unlink(missing_ok=True)  # a failed validation leaves no usable record
     return loc, sh

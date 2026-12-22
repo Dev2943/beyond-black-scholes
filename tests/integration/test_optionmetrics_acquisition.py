@@ -328,57 +328,140 @@ def test_secids_must_come_from_the_lookup(tmp_path: Path) -> None:
 
 
 # ------------------------------------------------------------------------------- licence
-def test_acquisition_requires_documented_authorization(lic: Path) -> None:
-    with pytest.raises(acq.AcquisitionError, match="pending"):
-        acq.require_licence(lic, Purpose.ACQUIRE_LOCAL)
+def test_personal_authorization_is_local_and_the_register_is_not_edited(
+    tmp_path: Path, lic: Path
+) -> None:
+    """Finding 4: the authorization used to be written into the tracked licence register.
+    It now goes to the git-ignored data/wrds/authorization.json; the register is unchanged."""
+    out = tmp_path / "wrds"
+    before = lic.read_bytes()
+    acq.require_licence(lic, Purpose.ACQUIRE_LOCAL)  # dataset terms permit local acquisition
+    with pytest.raises(acq.AcquisitionError, match="no local authorization"):
+        acq.require_acquisition(lic, out)
     with pytest.raises(acq.AcquisitionError, match="verbatim"):
-        acq.record_authorization(lic, "Test User", date(2026, 12, 22), "yes")
-    acq.record_authorization(lic, "Test User", date(2026, 12, 22), acq.AUTH_STATEMENT)
-    acq.require_licence(lic, Purpose.ACQUIRE_LOCAL)
-    acq.require_licence(lic, Purpose.RESEARCH)
-    with pytest.raises(acq.AcquisitionError, match="retain_until"):
-        acq.require_licence(lic, Purpose.ACQUIRE_LOCAL, need_retention=True)
-    with pytest.raises(acq.AcquisitionError, match="not permitted"):
-        acq.require_licence(lic, Purpose.PUBLISH_AGGREGATES)
-    reg = load_registry(lic)
-    assert reg["wrds_optionmetrics_ivydb"].permitted == {Purpose.ACQUIRE_LOCAL, Purpose.RESEARCH}
-    assert reg["synthetic_chains"].status == "available"  # other entries untouched
-    acq.record_authorization(lic, "Test User", date(2026, 12, 23), acq.AUTH_STATEMENT)
-    assert lic.read_text().count("authorized_by") == 1  # re-recording replaces, not appends
+        acq.record_authorization(out, "Test User", date(2026, 12, 22), "yes")
+    p = acq.record_authorization(out, "Test User", date(2026, 12, 22), acq.AUTH_STATEMENT)
+    assert p.parent == out
+    assert lic.read_bytes() == before  # the tracked register was not touched
+    acq.require_acquisition(lic, out)
+    with pytest.raises(acq.AcquisitionError, match="retention deadline"):
+        acq.require_acquisition(lic, out, need_retention=True)
+    acq.record_authorization(out, "Test User", date(2026, 12, 22), acq.AUTH_STATEMENT,
+                             retain_until=date(2027, 5, 31))  # fmt: skip
+    acq.require_acquisition(lic, out, need_retention=True)
+    with pytest.raises(acq.AcquisitionError, match="has passed"):
+        acq.require_authorization(out, today=date(2027, 6, 1))
+    p.write_text(p.read_text().replace(acq.AUTH_STATEMENT[:20], "Something else entirely"))
+    with pytest.raises(acq.AcquisitionError, match="another statement"):
+        acq.require_authorization(out)
 
 
-def test_the_repository_register_is_still_pending() -> None:
+def test_the_authorization_is_generic_and_precedes_any_specification(tmp_path: Path) -> None:
+    """Finding 3: the statement used to authorize "the subset described in estimate.json",
+    which does not exist when `authorize` runs. It now names no specification, and the
+    specification is approved separately after estimate and sample validation."""
+    assert "estimate.json" not in acq.AUTH_STATEMENT
+    assert "separate approval" in acq.AUTH_STATEMENT
+    out = tmp_path / "wrds"
+    acq.record_authorization(out, "Test User", date(2026, 12, 22), acq.AUTH_STATEMENT)
+    assert not (out / "estimate.json").exists()  # authorized with no specification in sight
+
+
+def test_the_repository_register_records_dataset_terms_only() -> None:
     lic = load_registry(ROOT / "data" / "licences.toml")["wrds_optionmetrics_ivydb"]
-    assert lic.status == "pending"
-    assert lic.permitted == frozenset()
-    assert lic.retain_until is None
+    assert lic.status == "available"
+    assert lic.permitted == {Purpose.ACQUIRE_LOCAL, Purpose.RESEARCH, Purpose.PUBLISH_AGGREGATES}
+    assert Purpose.REDISTRIBUTE not in lic.permitted  # raw rows stay private
+    assert Purpose.COMMIT_TO_GIT not in lic.permitted
+    assert lic.retain_until is None  # personal: kept in the local authorization
+    text = (ROOT / "data" / "licences.toml").read_text()
+    assert "authorized_by" not in text
 
 
 # --------------------------------------------------------------------- estimate / approve
+def _validated(tmp_path: Path) -> tuple[FakeWRDS, Path, dict[str, Any], acq.AcquisitionSpec]:
+    db = FakeWRDS(_db())
+    out, disc, spec = _setup(tmp_path, db)
+    acq.estimate(db, out, spec, disc)
+    acq.download(db, out, spec, disc, "sample")
+    res = acq.validate_sample(out, spec, disc, "percent", provenance=Provenance.SAMPLE,
+                              dataset_id="sample_fixtures")  # fmt: skip
+    assert res.status == "PASS", res.failures
+    acq.write_reports(out, res)
+    return db, out, disc, spec
+
+
 def test_full_acquisition_is_bound_to_the_reviewed_specification(tmp_path: Path) -> None:
     db = FakeWRDS(_db())
     out, disc, spec = _setup(tmp_path, db)
     with pytest.raises(acq.AcquisitionError, match="run `estimate` first"):
-        acq.approve(out, spec, spec.sha256(), "Test User")
+        acq.approve(out, spec, disc, spec.sha256(), "Test User")
     est = acq.estimate(db, out, spec, disc)
     assert set(est["rows_by_dataset"]) == set(acq.DATASETS)  # auxiliary tables included
     assert est["total_rows"] == sum(r["rows"] for r in est["parts"])
     assert est["secids_without_option_rows"] == []
     (out / "APPROVED_FULL").touch()  # the old empty marker
     with pytest.raises(acq.AcquisitionError, match="not an approval"):
-        acq.require_approval(out, spec)
+        acq.require_approval(out, spec, disc)
     (out / "APPROVED_FULL").unlink()
+    _, out, disc, spec = _validated(tmp_path / "v")
     with pytest.raises(acq.AcquisitionError, match="does not match"):
-        acq.approve(out, spec, "0" * 64, "Test User")
-    acq.approve(out, spec, spec.sha256(), "Test User")
-    acq.require_approval(out, spec)
+        acq.approve(out, spec, disc, "0" * 64, "Test User")
+    acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    acq.require_approval(out, spec, disc)
     other = acq.AcquisitionSpec.of({"SPY": SPY}, years=YEARS)
     with pytest.raises(acq.AcquisitionError, match="another specification"):
-        acq.require_approval(out, other)
+        acq.require_approval(out, other, disc)
     est_p = out / "estimate.json"
     est_p.write_text(est_p.read_text().replace('"total_rows"', '"total_rows" '))
     with pytest.raises(acq.AcquisitionError, match="changed after the approval"):
-        acq.require_approval(out, spec)
+        acq.require_approval(out, spec, disc)
+
+
+def test_approval_requires_a_passing_sample_validation(tmp_path: Path) -> None:
+    """Finding 1: approval used to need only the estimate. It now needs a PASS validation of a
+    sample drawn under the same specification and the current discovery manifest."""
+    db = FakeWRDS(_db())
+    out, disc, spec = _setup(tmp_path, db)
+    acq.estimate(db, out, spec, disc)
+    with pytest.raises(acq.AcquisitionError, match="no successful sample validation"):
+        acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    acq.download(db, out, spec, disc, "sample")
+    failed = acq.validate_sample(out, spec, disc, None)  # unit not confirmed: FAIL
+    acq.write_reports(out, failed)
+    assert not (out / acq.VALIDATION_RECORD).exists()
+    with pytest.raises(acq.AcquisitionError, match="no successful sample validation"):
+        acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    passed = acq.validate_sample(out, spec, disc, "percent", provenance=Provenance.SAMPLE,
+                                 dataset_id="sample_fixtures")  # fmt: skip
+    acq.write_reports(out, passed)
+    acq.approve(out, spec, disc, spec.sha256(), "Test User")
+
+
+def test_approval_follows_the_current_discovery_and_the_validated_sample(tmp_path: Path) -> None:
+    db, out, disc, spec = _validated(tmp_path)
+    acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    # a fresh discovery with a different table layout is another manifest
+    db.tables["secprd2023"] = db.tables["secprd"]
+    disc2 = acq.run_discovery(db, out, YEARS)
+    assert acq.discovery_sha(disc2) != acq.discovery_sha(disc)
+    with pytest.raises(acq.AcquisitionError, match="discovery changed after the approval"):
+        acq.require_approval(out, spec, disc2)
+    with pytest.raises(acq.AcquisitionError, match="another discovery"):
+        acq.approve(out, spec, disc2, spec.sha256(), "Test User")
+    # tampering with the validated sample invalidates the approval
+    _, out3, disc3, spec3 = _validated(tmp_path / "b")
+    acq.approve(out3, spec3, disc3, spec3.sha256(), "Test User")
+    man = out3 / "sample" / "manifest.json"
+    man.write_text(man.read_text() + " ")
+    with pytest.raises(acq.AcquisitionError, match="sample changed after it was validated"):
+        acq.require_approval(out3, spec3, disc3)
+    _, out4, disc4, spec4 = _validated(tmp_path / "c")
+    acq.approve(out4, spec4, disc4, spec4.sha256(), "Test User")
+    rec = out4 / acq.VALIDATION_RECORD
+    rec.write_text(rec.read_text().replace('"PASS"', '"PASS" '))
+    with pytest.raises(acq.AcquisitionError, match="validation changed after the approval"):
+        acq.require_approval(out4, spec4, disc4)
 
 
 # ---------------------------------------------------------------------- download / verify
@@ -474,6 +557,27 @@ def test_validation_fails_on_zero_rows_or_missing_files(tmp_path: Path) -> None:
     res3 = acq.validate_sample(empty, spec2, disc2, "percent")
     assert res3.status == "FAIL"
     assert res3.failures == ["sample: no manifest (nothing downloaded)"]
+
+
+def test_validation_fails_when_the_screen_rejects_every_quote(tmp_path: Path) -> None:
+    """Finding 2: a sample whose normalized quotes were ALL rejected by the quality screen
+    used to pass. Crossed markets (bid above offer) are rejected by the Phase 4 screen."""
+    tables = _db()
+    tables["opprcd2023"] = [
+        dict(r, best_bid=2.0, best_offer=1.0) if r["secid"] == XSP else r
+        for r in tables["opprcd2023"]
+    ]
+    db = FakeWRDS(tables)
+    out, disc, spec = _setup(tmp_path, db)
+    acq.download(db, out, spec, disc, "sample")
+    res = acq.validate_sample(out, spec, disc, "percent", provenance=Provenance.SAMPLE,
+                              dataset_id="sample_fixtures")  # fmt: skip
+    assert res.shareable["quotes_by_underlying"]["XSP"] == 5  # normalized ...
+    assert "XSP" not in res.shareable["quotes_accepted_by_screen_by_underlying"]  # ... rejected
+    assert res.status == "FAIL"
+    assert "XSP: every normalized quote was rejected by the quality screen" in res.failures
+    acq.write_reports(out, res)
+    assert not (out / acq.VALIDATION_RECORD).exists()
 
 
 def test_shareable_reports_refuse_identifiers() -> None:

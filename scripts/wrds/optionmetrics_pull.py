@@ -7,8 +7,9 @@ data/wrds/, which git ignores. The controls live in amopt.data.adapters.optionme
 
   discover   map optionm tables to datasets; check the mapped columns on EVERY table the
              research years need, and year coverage. Only a clean run writes discovery.json
-  authorize  record, in data/licences.toml, your authorization to download to this machine
-             (interactive; grants local acquisition and research only, never publication)
+  authorize  record your PERSONAL authorization for local research downloads in the
+             git-ignored data/wrds/authorization.json (interactive; generic: it does not
+             approve any specification). Add --retain-until YYYY-MM-DD before `full`
   secids     Security_Name candidates for SPY, SPX, XSP (QQQ, IWM with --later) ->
              data/wrds/secid_candidates.parquet; then write data/wrds/secids.json yourself
   estimate   row counts of every part of the full request (auxiliary tables included) and
@@ -17,7 +18,8 @@ data/wrds/, which git ignores. The controls live in amopt.data.adapters.optionme
   verify     check a download against its manifest (--mode sample|full)
   validate   normalize the sample; writes reports/local/ (keep private) and reports/shareable/
              (aggregate counts only); exits 1 unless everything required is present
-  approve    bind the full acquisition to the reviewed specification (retype its hash)
+  approve    bind the full acquisition to the reviewed specification (retype its hash), its
+             estimate, the current discovery manifest and a PASS sample validation
   full       download 2015-2025 part by part; resumable; refuses without a matching approval
 
 Credentials: the wrds package asks for your password (and Duo) itself and can store it in your
@@ -93,6 +95,7 @@ def main() -> None:
     ap.add_argument("--mode", choices=["sample", "full"], default="sample")
     ap.add_argument("--name", help="your name, for authorize and approve")
     ap.add_argument("--spec-sha256", help="the specification hash printed by estimate")
+    ap.add_argument("--retain-until", type=date.fromisoformat, help="authorize: deletion date")
     a = ap.parse_args()
     try:
         run(a)
@@ -103,10 +106,14 @@ def main() -> None:
 def run(a: argparse.Namespace) -> None:
     if a.step == "authorize":
         print(acq.AUTH_STATEMENT, "\n")
-        if input("Type AUTHORIZE to record this in data/licences.toml: ").strip() != "AUTHORIZE":
+        if input("Type AUTHORIZE to record this on this machine: ").strip() != "AUTHORIZE":
             sys.exit("not recorded")
-        acq.record_authorization(LICENCES, a.name or "", date.today(), acq.AUTH_STATEMENT)
-        print("recorded; retain_until and publication permissions are still pending")
+        p = acq.record_authorization(
+            OUT, a.name or "", date.today(), acq.AUTH_STATEMENT, retain_until=a.retain_until
+        )
+        print(f"recorded in {p} (git-ignored; not in the public licence register)")
+        if a.retain_until is None:
+            print("retention deadline not set: re-run with --retain-until before `full`")
         return
     if a.step == "verify":
         disc = acq.require_discovery(OUT, YEARS)
@@ -122,8 +129,9 @@ def run(a: argparse.Namespace) -> None:
         print(f"\n{res.status}. Local diagnostics (private): {loc}\nShareable summary: {sh}")
         sys.exit(0 if res.status == "PASS" else 1)
     if a.step == "approve":
+        disc = acq.require_discovery(OUT, YEARS)
         spec = _spec(a)
-        acq.approve(OUT, spec, a.spec_sha256 or "", a.name or "")
+        acq.approve(OUT, spec, disc, a.spec_sha256 or "", a.name or "")
         print(f"approved specification {spec.sha256()}")
         return
     db: Any = WRDS()
@@ -134,7 +142,7 @@ def run(a: argparse.Namespace) -> None:
             print(f"option_price years available: {m['option_price_years_available']}")
             print(f"gaps: {m['option_price_year_gaps'] or 'none'}")
         elif a.step == "secids":
-            acq.require_licence(LICENCES, Purpose.ACQUIRE_LOCAL)
+            acq.require_acquisition(LICENCES, OUT)
             disc = acq.require_discovery(OUT, YEARS)
             t = acq.lookup_secids(db, OUT, disc, PRIMARY + (LATER if a.later else []))
             print(t.to_pandas().to_string())
@@ -150,11 +158,11 @@ def run(a: argparse.Namespace) -> None:
                 print(f"secids with no option rows: {est['secids_without_option_rows']}")
             print(f"\nspecification hash (retype it to approve): {spec.sha256()}")
         elif a.step in ("sample", "full"):
-            acq.require_licence(LICENCES, Purpose.ACQUIRE_LOCAL, need_retention=a.step == "full")
+            acq.require_acquisition(LICENCES, OUT, need_retention=a.step == "full")
             disc = acq.require_discovery(OUT, YEARS)
             spec = _spec(a)
             if a.step == "full":
-                acq.require_approval(OUT, spec)
+                acq.require_approval(OUT, spec, disc)
             log: list[str] = []
             try:
                 acq.download(db, OUT, spec, disc, a.step, log=log)

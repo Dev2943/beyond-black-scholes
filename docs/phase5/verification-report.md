@@ -300,3 +300,21 @@ Remote CI is recorded in the next addendum.
 The counts and the interpreter assertion lines ("expected Python 3.1x; running 3.1x.y") were
 read from the job logs. Property tests run inside the default suite in CI. This addendum is a
 documentation-only commit on top of 7678569.
+
+## Second review (2026-12-22): four findings on PR #7
+
+You confirmed two things: the corrected discovery validated all 60 required tables for
+2015–2025, and the WRDS terms allow local academic research and publication of derived research
+results. ChatGPT reported four remaining findings. Each is fixed and has a regression test in
+`tests/integration/test_optionmetrics_acquisition.py`.
+
+| # | finding | fix | test |
+|---|---|---|---|
+| 1 | the full approval was bound to the estimate only | `approve` and `full` require the specification, its estimate, the **current** discovery manifest and a **PASS** validation record. The record stores the sample manifest's hash, and the sample must still verify. A failed validation deletes any earlier record | `test_approval_requires_a_passing_sample_validation`, `test_approval_follows_the_current_discovery_and_the_validated_sample`, `test_full_acquisition_is_bound_to_the_reviewed_specification` |
+| 2 | validation could pass when the screen rejected every quote | FAIL when a ticker has normalized quotes but none accepted by the quality screen; accepted counts are in the shareable summary | `test_validation_fails_when_the_screen_rejects_every_quote` |
+| 3 | the authorization statement named "the subset described in estimate.json" before that file existed | the statement is generic (local research downloads), and the specification is approved separately, after estimate and validation | `test_the_authorization_is_generic_and_precedes_any_specification` |
+| 4 | the personal authorization edited the tracked public register | it is written to the git-ignored `data/wrds/authorization.json` (name, date, statement hash, retention deadline). The register records only the dataset terms you confirmed: `acquire_local`, `research`, `publish_aggregates`; never `redistribute` or `commit_to_git` | `test_personal_authorization_is_local_and_the_register_is_not_edited`, `test_the_repository_register_records_dataset_terms_only` |
+
+The retention deadline is still pending, and the full download refuses until it is set.
+The remote CI for this commit is recorded in the PR.
+
