@@ -66,8 +66,20 @@ MAX_GRID_NODES: Final = 2_000_000
 MAX_TIME_STEPS: Final = 1_000_000
 #: Largest nodes x time levels per solve (CPU budget guard; the memory is O(nodes)).
 MAX_WORK: Final = 20_000_000_000
-#: A returned price below -NEG_TOL_REL * max(S, K) is "materially negative" -> NUMERICAL_FAILURE.
+#: Rounding bound for grid values, prices and premiums: NEG_TOL_REL * max(S, K). Grid values are
+#: O(max(S, K)) and every one comes out of O(M) solves with O(eps) relative error each, so values
+#: in [-bound, 0) are rounding artifacts and values below -bound are material (a scheme or
+#: interpolation defect). Neither is clipped; both are classified (audit 1D-3, finding 2).
 NEG_TOL_REL: Final = 1024 * float(np.finfo(np.float64).eps)
+
+
+def classify_sign(x: float, bound: float) -> str:
+    """'nonnegative', 'negative_rounding' (-bound <= x < 0) or 'negative_material'."""
+    if x >= 0.0:
+        return "nonnegative"
+    return "negative_rounding" if x >= -bound else "negative_material"
+
+
 #: Largest |x| = |ln S| on the grid, so every node spot is finite and normal.
 MAX_LOG_SPOT: Final = 700.0
 
@@ -171,8 +183,17 @@ def build_grid(
         return None, "log step is not positive and finite"
     dist = abs(xk - x0)
     on_node = True
+    # Resolution and cell-count limits are checked on the target step *before* the strike
+    # alignment divides by it (audit 1D-3, finding 1: dist / 1e-320 = inf, and round(inf)
+    # raised OverflowError).
+    if not h_t >= 8.0 * EPS * max(1.0, abs(lo), abs(hi)):
+        return None, (f"log step {h_t:.3g} below the float64 resolution "
+                      f"{8.0 * EPS * max(1.0, abs(lo), abs(hi)):.3g} of the grid")  # fmt: skip
     if cfg.align_strike and dist >= 0.5 * h_t:
-        m_cells = round(dist / h_t)
+        ratio = dist / h_t
+        if not (math.isfinite(ratio) and ratio <= MAX_GRID_NODES):
+            return None, f"strike alignment needs {ratio:.3g} cells, above {MAX_GRID_NODES}"
+        m_cells = round(ratio)
         if not m_cells <= MAX_GRID_NODES:
             return None, f"strike alignment needs {m_cells:.3g} cells, above {MAX_GRID_NODES}"
         h = dist / max(1, m_cells)
@@ -290,6 +311,10 @@ class SolveStats:
     lcp_scaled_residual_max: float = 0.0
     #: Steps where the stopping rule fired but the acceptance test failed.
     acceptance_failures: int = 0
+    #: Dividend-jump interpolation undershoot, classified against the rounding bound.
+    jump_min_value: float = math.inf
+    jump_negative_nodes_rounding: int = 0
+    jump_negative_nodes_material: int = 0
 
 
 @dataclass(slots=True)
@@ -607,6 +632,10 @@ def solve(
             tau = tau_d
             later = tuple(d for d in dividends if d[0] < tau_d)
             V = _apply_dividend(V, x, s, amount, tau_d, K, r, q, sigma, is_call, american, later)
+            bound = NEG_TOL_REL * max(math.exp(grid.x0), K)
+            stats.jump_min_value = min(stats.jump_min_value, float(np.min(V)))
+            stats.jump_negative_nodes_rounding += int(np.sum((V < 0.0) & (-bound <= V)))
+            stats.jump_negative_nodes_material += int(np.sum(-bound > V))
             if american:
                 stats.dividend_exercise_nodes.append(_exercised_at_jump(V, x, K, is_call))
         if not np.all(np.isfinite(xi)):
@@ -702,17 +731,41 @@ class FDEngine:
         # Output guard (audit 1D-2, findings 2-3): a non-finite or materially negative price is
         # never returned as OK, and it is not clipped either.
         neg_tol = NEG_TOL_REL * max(S, K)
+        warnings: list[str] = []
+        diag["rounding_bound"] = neg_tol
         diag["min_grid_value"] = float(np.min(sol.values))
-        diag["negative_grid_nodes"] = int(np.sum(sol.values < -neg_tol))
+        diag["negative_grid_nodes_rounding"] = int(
+            np.sum((sol.values < 0.0) & (sol.values >= -neg_tol)))  # fmt: skip
+        diag["negative_grid_nodes"] = int(np.sum(sol.values < -neg_tol))  # material
+        if divs:
+            st_ = sol.stats
+            diag["dividend_jump_min_value"] = st_.jump_min_value
+            diag["dividend_jump_negative_nodes_rounding"] = st_.jump_negative_nodes_rounding
+            diag["dividend_jump_negative_nodes_material"] = st_.jump_negative_nodes_material
+            if st_.jump_negative_nodes_material:
+                warnings.append(
+                    f"dividend-jump interpolation undershoot: {st_.jump_negative_nodes_material} "
+                    f"grid values below -{neg_tol:.2g} (min {st_.jump_min_value:.3g}); not clipped"
+                )
+        if diag["negative_grid_nodes"]:
+            warnings.append(f"{diag['negative_grid_nodes']} final grid values materially negative")
+        diag["warnings"] = warnings
         if not math.isfinite(value):
             return result(math.nan, PricingStatus.NUMERICAL_FAILURE,
                           reason="non-finite price", **diag)  # fmt: skip
-        if value < -neg_tol:
+        sign = classify_sign(value, neg_tol)
+        diag["price_sign_class"] = sign
+        if sign == "negative_material":
             mono = (
                 "" if diag.get("cn_explicit_monotone", True) else " (CN explicit part not monotone)"
             )
             return result(value, PricingStatus.NUMERICAL_FAILURE,
                           reason=f"negative price {value:.3g}{mono}", **diag)  # fmt: skip
+        if sign == "negative_rounding":
+            return result(value, PricingStatus.ROUNDING_NEGATIVE,
+                          reason=(f"price {value:.3g} is negative within its rounding bound "
+                                  f"{neg_tol:.2g}: true value is below resolution"),
+                          **diag)  # fmt: skip
         if not divs:
             diag["bsm_european"] = float(ref.price)
         if american:
@@ -734,7 +787,17 @@ class FDEngine:
                 if eu is not None:
                     e = float(eu.values[grid.spot_index])
                     diag["fd_european"] = e
-                    diag["early_exercise_premium"] = value - e
+                    eep = value - e
+                    diag["early_exercise_premium"] = eep
+                    # American >= European on the same grid (comparison principle for the
+                    # M-matrix LCP): a rounding-level negative premium is recorded as such; a
+                    # material one is a defect, so the price is not accepted.
+                    eep_class = classify_sign(eep, neg_tol)
+                    diag["early_exercise_premium_class"] = eep_class
+                    if eep_class == "negative_material":
+                        return result(value, PricingStatus.NUMERICAL_FAILURE,
+                                      reason=f"American below European by {-eep:.3g}",
+                                      **diag)  # fmt: skip
             if cfg.boundary and sol.boundary_raw is not None:
                 diag["boundary"] = _to_boundary(sol.boundary_raw, call, r, q)
         if st is not PricingStatus.OK:

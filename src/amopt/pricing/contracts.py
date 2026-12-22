@@ -55,6 +55,9 @@ class PricingStatus(StrEnum):
     INVALID_GRID = "INVALID_GRID"
     #: An iterative solver stopped at its iteration cap without meeting its stopping rule.
     NOT_CONVERGED = "NOT_CONVERGED"
+    #: The computed price is negative but within its rounding bound (the true value is >= 0
+    #: and below the engine's resolution). Not a valid price; reported unclipped.
+    ROUNDING_NEGATIVE = "ROUNDING_NEGATIVE"
 
 
 def _finite(name: str, value: float) -> float:

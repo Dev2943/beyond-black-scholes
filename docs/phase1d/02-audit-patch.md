@@ -144,3 +144,36 @@ See literature.md (updated).
   This is used only in Phase 2C, after approval.
 - **Leisen-Reimer 1996 journal version:** still **not obtained**. Its check remains pending
   (L-LR-2).
+
+## Second review (a152fc9): remaining fixes
+
+**1. Strike-alignment overflow.** Reproduced: S = 101, K = 100, log_step = 1e-320 raised
+`OverflowError` in `round(dist / h)` before the spacing check ran. The resolution check now
+runs on the target step and the cell ratio is checked for finiteness before rounding, so the
+case returns `INVALID_GRID`. A log step of 1e-12 (1e10 alignment cells) is also rejected.
+
+**2. Negative values: rounding artifacts vs material instability.**
+- **Rounding bound** for grid values, prices and premiums: 1024 ε max(S, K). Grid values are
+  O(max(S, K)) and come out of O(M) solves with O(ε) relative error each.
+- **Prices:**
+  - x ≥ 0: OK.
+  - −bound ≤ x < 0: new status **`ROUNDING_NEGATIVE`**. This is not a valid price; the
+    unclipped value is reported, and the true value is ≥ 0 and below resolution.
+  - x < −bound: `NUMERICAL_FAILURE`.
+- **Early-exercise premium** (American − European on the same grid, ≥ 0 by the M-matrix
+  comparison principle): classified in `early_exercise_premium_class`. A rounding-level
+  negative premium (e.g. −8.45e-19) is recorded as `negative_rounding`. A material negative
+  premium makes the whole result `NUMERICAL_FAILURE`.
+- **Grid nodes:** `negative_grid_nodes_rounding` and `negative_grid_nodes` (material) are
+  counted separately, with `min_grid_value`.
+- **Dividend-jump interpolation:** `dividend_jump_min_value` and
+  `dividend_jump_negative_nodes_{rounding,material}`, plus a `warnings` entry when material.
+- **Measured** in a 576-case sweep (S 30–150, D 2–60, ex-dates 0.05–0.95, σ 0.1/0.4,
+  N 150/600, calls and puts, European and American):
+  - no final price or premium was negative;
+  - 2 final grids had rounding-level negatives (−1.6e-51, −1.7e-59);
+  - in 128 cases the cubic spline undershot to as low as **−5.1e-5** right after the jump, in
+    deep-OTM regions where V ≈ 0. That is **material interpolation instability**, not
+    rounding: the spline overshoots near a corner of the post-jump data. It is recorded, not
+    clipped. Which interpolation to use is decided in Phase 2 by measurement (cubic vs
+    shape-preserving vs linear).

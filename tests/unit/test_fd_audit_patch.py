@@ -301,3 +301,92 @@ def test_reference_quadrature_is_accurate(call: bool, r: float, td: float, D: fl
         val, _ = integrate.quad(f, -12, 12, points=[zk], epsabs=1e-14, epsrel=1e-14, limit=1000)
     ref = math.exp(-r * td) * val / math.sqrt(2 * math.pi)
     assert european_model_a(S, K, T, r, q, sig, [(td, D)], call) == pytest.approx(ref, abs=1e-12)
+
+
+# ------------------------------------------------------------------ review 2 (a152fc9)
+def test_strike_alignment_overflow_is_invalid_grid() -> None:
+    """S = 101 (strike off the spot node) with log_step = 1e-320: round(inf) used to raise."""
+    res = _price("call", "european", 101.0, 100.0, 1.0, 0.05, 0.0, 0.20, (), log_step=1e-320)
+    assert res.status is PricingStatus.INVALID_GRID
+    assert "resolution" in res.diagnostics["reason"]
+    res = _price("call", "european", 101.0, 100.0, 1.0, 0.05, 0.0, 0.20, (), log_step=1e-12)
+    assert res.status is PricingStatus.INVALID_GRID  # 1e10 cells requested by the alignment
+
+
+def _shift_values(monkeypatch: pytest.MonkeyPatch, delta: float, only_american: bool) -> None:
+    import amopt.pricing.fd.bsm_pde as m
+
+    real = m.solve
+
+    def fake(*a: Any, **k: Any) -> Any:
+        sol, why, st, d = real(*a, **k)
+        american = a[7]
+        if sol is not None and (american or not only_american):
+            sol.values = sol.values + delta
+        return sol, why, st, d
+
+    monkeypatch.setattr(m, "solve", fake)
+
+
+def test_rounding_negative_price_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deep-OTM value pushed to -1e-19 (rounding level, the reviewer's magnitude): status
+    ROUNDING_NEGATIVE, value unclipped."""
+    import amopt.pricing.fd.bsm_pde as m
+
+    real = m.solve
+
+    def fake(*a: Any, **k: Any) -> Any:
+        sol, why, st, d = real(*a, **k)
+        if sol is not None:
+            sol.values = sol.values.copy()
+            sol.values[a[0].spot_index] = -8.45e-19
+        return sol, why, st, d
+
+    monkeypatch.setattr(m, "solve", fake)
+    res = _price("call", "european", 30.0, 100.0, 0.25, 0.03, 0.0, 0.1, (),
+                 space_steps=200, time_steps=200)  # fmt: skip
+    assert res.status is PricingStatus.ROUNDING_NEGATIVE
+    assert res.value == -8.45e-19
+    assert res.diagnostics["price_sign_class"] == "negative_rounding"
+
+
+def test_negative_premium_is_classified(monkeypatch: pytest.MonkeyPatch) -> None:
+    # rounding-level: the American solve lowered by 1e-14 below a zero-premium case
+    _shift_values(monkeypatch, -1e-14, only_american=True)
+    res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
+                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+    assert res.status is PricingStatus.OK
+    assert res.diagnostics["early_exercise_premium"] < 0.0
+    assert res.diagnostics["early_exercise_premium_class"] == "negative_rounding"
+
+
+def test_material_negative_premium_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    _shift_values(monkeypatch, -1e-6, only_american=True)
+    res = _price("call", "american", 100.0, 100.0, 1.0, 0.05, 0.0, 0.25, (),
+                 space_steps=300, time_steps=300, european_twin=True)  # fmt: skip
+    assert res.status is PricingStatus.NUMERICAL_FAILURE
+    assert "American below European" in res.diagnostics["reason"]
+
+
+def test_dividend_jump_undershoot_is_recorded_not_clipped() -> None:
+    """Measured (576-case sweep): the cubic jump undershoots to -5.1e-5 here (deep OTM put
+    region after a large ex-date close to expiry). Recorded as material; the price itself is
+    unaffected and positive."""
+    res = _price("put", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
+                 space_steps=150, time_steps=150)  # fmt: skip
+    d = res.diagnostics
+    assert res.status is PricingStatus.OK
+    assert d["dividend_jump_negative_nodes_material"] > 0
+    assert d["dividend_jump_min_value"] < -d["rounding_bound"]
+    assert any("undershoot" in w for w in d["warnings"])
+
+
+def test_rounding_negative_grid_nodes_are_counted_separately() -> None:
+    """Measured: final grid minimum -1.6e-51 (rounding) for this deep-OTM call."""
+    res = _price("call", "european", 30.0, 100.0, 1.0, 0.03, 0.0, 0.1, ((0.95, 20.0),),
+                 space_steps=150, time_steps=150)  # fmt: skip
+    d = res.diagnostics
+    assert d["negative_grid_nodes"] == 0  # material
+    assert d["negative_grid_nodes_rounding"] >= 1
+    assert -d["rounding_bound"] <= d["min_grid_value"] < 0.0
+    assert res.status is PricingStatus.OK
