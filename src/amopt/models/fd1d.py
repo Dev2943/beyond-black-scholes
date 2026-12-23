@@ -124,10 +124,13 @@ def price_fd1d(
     sigma_ref: float | None = None,
     dividends: Sequence[tuple[float, float]] = (),
     cfg: FD1DConfig | None = None,
+    grid_out: list[tuple[F64, F64]] | None = None,
 ) -> FD1DResult:
     """Price one vanilla. ``sigma`` is a constant or a local volatility s(S, t) with t the
     calendar time from today (vectorised in S); ``sigma_ref`` sizes the grid when it is a
-    function (default 0.5). ``dividends`` are (ex-date in years, cash amount) pairs."""
+    function (default 0.5). ``dividends`` are (ex-date in years, cash amount) pairs. With
+    ``grid_out`` (a list), an OK solve also appends (S grid, values at time 0 on it): one solve
+    prices every spot on the grid (used for scenario repricing tables)."""
     cfg = cfg or FD1DConfig()
     scal = {"S0": S0, "K": K, "T": T, "r": r, "q": q, "lam": lam, "mu_j": mu_j, "delta": delta}
     if not all(math.isfinite(v) for v in scal.values()):
@@ -345,6 +348,8 @@ def price_fd1d(
     if not (lo_v - slack <= val <= hi_v + slack):
         return _fail(f"value {val:.8g} violates the no-arbitrage bounds [{lo_v:.8g}, {hi_v:.8g}]",
                      cfg, max_it, diag, val)  # fmt: skip
+    if grid_out is not None:
+        grid_out.append((Sx.copy(), V.copy()))
     return FD1DResult(val, True, "ok", cfg.nx, cfg.nt, max_it, diag)
 
 
