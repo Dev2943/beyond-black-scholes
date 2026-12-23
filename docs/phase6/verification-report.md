@@ -91,11 +91,17 @@ the stated method errors before the studies.
 
 ## Gates
 
-| gate | result |
-|---|---|
-| ruff, ruff format, mypy --strict | see the CI addendum |
-| layering | `models` may import pricing, volsurface and calibration; it is imported by forecasting, validation and integration (test updated) |
-| default, reference, property, benchmark suites | see the CI addendum |
+| gate | local (Python 3.12.3) | CI on 72fcfe7 (3.12.3 and 3.13.14, both runs) |
+|---|---|---|
+| ruff check, ruff format --check | clean | clean |
+| mypy --strict (src and tests) | no issues, 145 files | no issues, 145 files |
+| layering | passes: `models` may import pricing, volsurface and calibration, and may be imported by forecasting, validation and integration | passes |
+| default suite | 1084 passed | 1084 passed |
+| `-m reference` | 105 passed | 105 passed |
+| `-m property` | 36 passed | (included in default) |
+| `-m benchmark` | 27 passed | 27 passed |
+
+CI runs: push [51202300909](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51202300909) and pull request [51202346215](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51202346215), PR [#8](https://github.com/Dev2943/beyond-black-scholes/pull/8). The interpreter versions and test counts were read from the job logs.
 
 ## Not done, and why
 
