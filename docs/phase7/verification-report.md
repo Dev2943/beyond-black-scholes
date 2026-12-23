@@ -2,6 +2,14 @@
 
 **Verdict: CONDITIONAL PASS** (conditions in §9).
 
+> **Update after the external review of PR #10 (§11).** The evaluation was corrected to
+> protocol v2: fixed universe; per-target statuses; matched genuine targets; fallbacks
+> separated; a fair probabilistic persistence benchmark; full-state leakage checks; a Holm
+> family that keeps untestable members. A prospectively registered replication (seed 13)
+> passed every leakage check. §5–§6 are protocol-v1 results. They are kept unchanged, but
+> their baselines were scored on samples chosen by the other methods' failures (R-7-22).
+> §11 supersedes their reading.
+
 Phase 7 delivers the forecasting framework under P, for European and American options:
 - one repricing engine shared by every method;
 - ten methods;
@@ -259,6 +267,10 @@ separate from listed prices.
    recovery on simulated data, not against the papers.
 9. **No dual bound or 2D Heston FD** (Phase 6 postponements). Phase 7 does not depend on them.
 
+10. **Protocol-v1 baselines** (§5–§6) were scored on targets selected by other methods'
+    availability. Protocol v2 (§11) corrects this for the new evidence only.
+11. **Interval calibration:** intervals are too narrow in the `sticky_strike` world (R2).
+
 ## 9. Why CONDITIONAL
 
 - everything is synthetic;
@@ -285,3 +297,26 @@ outside Phase 7 and waits for the owner's approval of the next phase.
   | pull_request | 51256823979 |
 
 - The local gate gave the same counts before pushing.
+
+## 11. Corrections after the external review of PR #10, and EXP-7-SYN-R2 (protocol v2)
+
+The findings, their reproduction on a80eecf, the fixes, the 15 adversarial and regression
+tests, and the full R2 results are in `review-pr10.md`; the tables are in `r2-studies.md`.
+In brief:
+
+- **Validity:** every L1/L2/L6 check passed for every configured method at every origin and
+  horizon in both worlds; nothing was untestable, nothing failed to fit.
+- **Robust across seeds 7, 11 and 13 and both protocols:** frozen IV beats persistence. Under
+  v2 the comparison is with a fair probabilistic persistence benchmark fitted on training
+  data only.
+- **`sv` world:** no surface rule beats frozen IV on matched genuine targets at h = 1 or 5.
+  Sticky-strike, sticky-moneyness, historical joint, PCA and VAR are significantly worse.
+- **`sticky_strike` world:** historical joint simulation beats frozen IV at h = 1 and 5;
+  sticky-strike does at h = 1 and h = 20.
+- **Calibration:** intervals are too narrow in the `sticky_strike` world for every method.
+- **Strongest validated Phase 7 benchmark** by the pre-registered rule: **garch** (the lowest
+  mean CRPS on its own genuine sample over both worlds at h = 1 and 5). It is carried into
+  Phase 8. On matched targets it is not significantly better than frozen IV anywhere.
+- **Records:** R2's first execution crashed while writing outputs (a `git stash -u` during
+  the run removed its output directory). It was rerun unchanged and reproduced the same
+  counts; the crashed log is kept.
