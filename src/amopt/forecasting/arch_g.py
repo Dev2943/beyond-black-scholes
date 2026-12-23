@@ -46,12 +46,13 @@ from numpy.typing import NDArray
 from scipy.interpolate import RegularGridInterpolator
 
 from amopt.calibration.objectives import CalPoint
-from amopt.forecasting.engine import DayObs, History
+from amopt.forecasting.engine import DayObs, History, years
 from amopt.forecasting.lsc import lsc_logvol
 from amopt.forecasting.methods import (
     ABSTAIN,
     GENUINE,
     MISSING_INPUT,
+    NUMERICAL,
     Draws,
     Method,
     Panel,
@@ -289,54 +290,76 @@ class GMix(_LscBase):
 
 # ------------------------------------------------------------------------- G-Heston
 _HESTON_CACHE: dict[str, tuple[Heston, RegularGridInterpolator, dict[str, Any]]] = {}
-V_NODES = np.exp(np.linspace(math.log(0.002), math.log(0.5), 18))
-T_DAYS = np.array([1, 2, 3, 5, 7, 10, 15, 21, 30, 42, 55, 70, 90])
-Z_NODES = np.linspace(-3.0, 3.0, 19)
+#: table domain: variance, time to expiry in YEARS, forward moneyness z = ln(K/F)/sqrt(tau)
+# The variance domain covers the filtered state and its scenarios (PR #11 review E): at
+# 19c8aeb the floor 0.002 censored filtered days and scenario variances fell below it, hidden
+# by extrapolation. Log spacing ~0.30 as before; draws outside still return NaN (NUMERICAL).
+V_NODES = np.exp(np.linspace(math.log(1e-5), math.log(1.0), 39))
+T_YEARS = np.array([1, 2, 3, 5, 7, 10, 15, 21, 30, 42, 55, 70, 90, 120]) / 252.0
+Z_NODES = np.linspace(-6.0, 6.0, 37)
 CAL_DAYS = 5
+TABLE_VERSION = "v3: forward moneyness, r = q = 0, no fill, NaN outside the domain, v in [1e-5, 1]"
 
 
-def heston_iv_table(m: Heston, r: float, q: float, dt: float) -> RegularGridInterpolator:
-    """Heston (Q) implied volatility over (log v, tau, z = ln(K/S)/sqrt(tau)) by COS and
-    Black-Scholes inversion, S = 100. Unidentified far-wing points take their neighbour's."""
-    out = np.empty((V_NODES.size, T_DAYS.size, Z_NODES.size))
+def heston_iv_table(m: Heston) -> RegularGridInterpolator:
+    """Heston (Q) implied volatility over (log v, tau in years, z = ln(K/F)/sqrt(tau)).
+
+    Under Heston the Black-Scholes implied volatility of a strike at a given forward
+    moneyness does not depend on the rate or the yield (both only scale the forward and the
+    discount factor), so the table is built with r = q = 0, F = 100, and applied with each
+    day's own forward. Prices by COS (Phase 6), inverted by the validated IV solver. A node
+    whose price or volatility is not identified stays NaN (never filled); lookups outside
+    the domain return NaN (never extrapolated): the caller reports a numerical status."""
+    out = np.empty((V_NODES.size, T_YEARS.size, Z_NODES.size))
     for i, v in enumerate(V_NODES):
         hm = Heston(float(v), m.kappa, m.theta, m.xi, m.rho)
 
         def cf(u: NDArray[np.complex128], T: float, hm: Heston = hm) -> NDArray[np.complex128]:
-            return hm.cf(u, T, r, q)
+            return hm.cf(u, T, 0.0, 0.0)
 
-        for j, td in enumerate(T_DAYS):
-            T = float(td) * dt
+        for j, T in enumerate(T_YEARS):
             for k, z in enumerate(Z_NODES):
-                K = 100.0 * math.exp(z * math.sqrt(T))
+                K = 100.0 * math.exp(z * math.sqrt(float(T)))
                 call = K >= 100.0
-                p = cos_price(cf, 100.0, K, T, r, q, is_call=call, N=256, tol=1e-6)
-                res = implied_vol(p.value, 100.0, K, T, r, q, is_call=call) if p.ok else None
+                p = cos_price(cf, 100.0, K, float(T), 0.0, 0.0, is_call=call, N=256, tol=1e-6)
+                res = (
+                    implied_vol(p.value, 100.0, K, float(T), 0.0, 0.0, is_call=call)
+                    if p.ok
+                    else None
+                )
                 out[i, j, k] = res.iv if res is not None and res.ok else math.nan
-    for i in range(V_NODES.size):
-        for j in range(T_DAYS.size):
-            row = out[i, j]
-            good = np.isfinite(row)
-            if good.sum() >= 2:
-                out[i, j] = np.interp(Z_NODES, Z_NODES[good], row[good])
     return RegularGridInterpolator(
-        (np.log(V_NODES), T_DAYS * dt, Z_NODES), out, bounds_error=False, fill_value=None
+        (np.log(V_NODES), T_YEARS, Z_NODES), out, bounds_error=False, fill_value=math.nan
     )
 
 
-def _european_quotes(h: History, o: DayObs, u: str) -> tuple[list[Any], float]:
-    pts = []
+def _fwd_z(h: History, day: int, u: str, K: F64, S: F64 | float, T: F64) -> F64:
+    """Forward moneyness with the zero rate OBSERVED on ``day`` (at or before the cutoff)."""
+    T = np.asarray(T, float)
+    r = np.array([h.rate(day, float(x)) for x in np.ravel(T)]).reshape(T.shape)
+    F = np.asarray(S, float) * np.exp((r - h.data.yield_of(u)) * T)
+    return np.asarray(np.log(K / F) / np.sqrt(T))
+
+
+def _european_quotes(h: History, o: DayObs, u: str) -> tuple[list[Any], float, float, float]:
+    """The day's European quotes for calibration, with that day's zero rate at the median
+    quoted maturity (the calibrator takes one rate per day)."""
+    idx = [i for i, cid in enumerate(o.cids)
+           if (c := h.contract(int(cid))).underlying == u and not c.american
+           and math.isfinite(o.iv[i]) and o.calib_ok(i)]  # fmt: skip
+    if not idx:
+        return [], o.spot[u], math.nan, math.nan
     S = o.spot[u]
-    r, q = h.data.rate, h.data.yield_of(u)
-    for i, cid in enumerate(o.cids):
-        c = h.contract(int(cid))
-        if c.underlying != u or c.american or not math.isfinite(o.iv[i]):
-            continue
+    q = h.data.yield_of(u)
+    r = h.rate(o.day, float(np.median(np.asarray(o.tau)[idx])))
+    pts = []
+    for i in idx:
+        c = h.contract(int(o.cids[i]))
         T = float(o.tau[i])
         F = S * math.exp((r - q) * T)
         k = math.log(c.strike / F)
         pts.append(CalPoint(T, k, float(o.iv[i]), math.nan, math.nan, F, math.exp(-r * T), k >= 0))
-    return make_quotes(pts, S, r, q), S
+    return make_quotes(pts, S, r, q), S, r, q
 
 
 @dataclass
@@ -349,83 +372,85 @@ class GHeston(Method):
     _logv: F64 | None = None
 
     def _calibrate(
-        self,
-        h: History,
-        obs: Mapping[int, DayObs] | Callable[[int], DayObs],
-        first: int,
-        last: int,
+        self, h: History, obs: Mapping[int, DayObs], first: int, last: int
     ) -> tuple[Heston, RegularGridInterpolator, dict[str, Any]]:
-        get = obs if callable(obs) else obs.__getitem__
         days = np.linspace(first, last, CAL_DAYS).round().astype(int)
-        hk = hashlib.sha256(repr((h.data.rate, h.data.yield_of(self.u), self.u)).encode())
-        for d in days:  # keyed by the CONTENT of the calibration days (identical in L1/L2/L6)
-            o = get(int(d))
+        cal = [(int(d), *_european_quotes(h, obs[int(d)], self.u)) for d in days]
+        # keyed by EVERY pricing input of the calibration (quotes, times, spots, rates, yields)
+        hk = hashlib.sha256(repr((self.u, TABLE_VERSION, CAL_DAYS)).encode())
+        for d, _quotes, S, r, q in cal:
+            o = obs[d]
+            hk.update(repr((d, S, r, q)).encode())
             hk.update(np.asarray(o.cids).tobytes() + np.nan_to_num(np.asarray(o.iv)).tobytes())
+            hk.update(np.nan_to_num(np.asarray(o.tau)).tobytes())
         key = hk.hexdigest()
         if key in _HESTON_CACHE:
             return _HESTON_CACHE[key]
         fits = []
-        for d in days:
-            quotes, S = _european_quotes(h, get(int(d)), self.u)
+        for _d, quotes, S, r, q in cal:
             if len(quotes) < 8:
                 continue
-            v0 = float(np.median([q.point.iv_mid for q in quotes])) ** 2
-            f = calibrate(
-                "heston",
-                quotes,
-                S,
-                h.data.rate,
-                h.data.yield_of(self.u),
-                starts=[[v0, 2.0, v0, 0.5, -0.5], [v0, 5.0, v0, 1.0, -0.8]],
-                max_nfev=200,
-            )
+            v0 = float(np.median([qq.point.iv_mid for qq in quotes])) ** 2
+            f = calibrate("heston", quotes, S, r, q,
+                          starts=[[v0, 2.0, v0, 0.5, -0.5], [v0, 5.0, v0, 1.0, -0.8]],
+                          max_nfev=200)  # fmt: skip
             if f.success:
                 fits.append(f.params)
         if len(fits) < 3:
             raise ValueError(f"{self.name}: fewer than 3 successful Heston calibrations")
         med = {k: float(np.median([f[k] for f in fits])) for k in ("kappa", "theta", "xi", "rho")}
         m = Heston(med["theta"], med["kappa"], med["theta"], med["xi"], med["rho"])
-        tab = heston_iv_table(m, h.data.rate, h.data.yield_of(self.u), h.data.dt)
-        info = {"params": med, "calibrated_days": [int(d) for d in days], "successful": len(fits)}
+        tab = heston_iv_table(m)
+        info = {"params": med, "calibrated_days": [int(d) for d in days], "successful": len(fits),
+                "table": TABLE_VERSION,
+                "table_nan_share": float(np.mean(~np.isfinite(tab.values)))}  # fmt: skip
         _HESTON_CACHE[key] = (m, tab, info)
         return _HESTON_CACHE[key]
 
     def _filter_v(self, h: History, o: DayObs) -> float:
-        """Least-squares variance state of the day against the table (cached per day)."""
+        """Least-squares variance state of the day against the table (cached per day). A
+        candidate counts only if the table is finite at EVERY quote (no nansum over a
+        candidate-dependent subset); NaN if no candidate is (a numerical failure)."""
         key = f"hv:{self.u}:{id(self._tab)}"
         if key not in o.grids:
             assert self._tab is not None
             idx = [
                 i
                 for i, c in enumerate(o.cids)
-                if h.contract(int(c)).underlying == self.u and math.isfinite(o.iv[i])
+                if h.contract(int(c)).underlying == self.u
+                and not h.contract(int(c)).american
+                and math.isfinite(o.iv[i])
+                and o.calib_ok(i)
             ]
             val = math.nan
             if len(idx) >= 6:
                 K = np.array([h.contract(int(o.cids[i])).strike for i in idx])
                 T = np.asarray(o.tau)[idx]
-                z = np.log(K / o.spot[self.u]) / np.sqrt(T)
+                z = _fwd_z(h, o.day, self.u, K, o.spot[self.u], T)
                 iv = np.asarray(o.iv)[idx]
                 lv = np.linspace(math.log(V_NODES[0]), math.log(V_NODES[-1]), 160)
                 pts = np.stack(np.broadcast_arrays(lv[:, None], T[None, :], z[None, :]), -1)
-                err = np.nansum((self._tab(pts.reshape(-1, 3)).reshape(lv.size, -1) - iv) ** 2, 1)
+                tv = self._tab(pts.reshape(-1, 3)).reshape(lv.size, -1)
+                ok = np.all(np.isfinite(tv), axis=1)
+                err = np.where(
+                    ok, np.sum((np.where(np.isfinite(tv), tv, 0.0) - iv) ** 2, 1), np.inf
+                )
                 j = int(np.argmin(err))
-                if 0 < j < lv.size - 1:  # parabolic refinement
-                    a, b, c = err[j - 1], err[j], err[j + 1]
-                    den = a - 2 * b + c
-                    off = 0.5 * (a - c) / den if den > 0 else 0.0
-                    val = float(lv[j] + off * (lv[1] - lv[0]))
+                if np.isfinite(err[j]):
+                    val = float(lv[j])
+                    if 0 < j < lv.size - 1 and np.isfinite(err[j - 1]) and np.isfinite(err[j + 1]):
+                        a, b, c = err[j - 1], err[j], err[j + 1]
+                        den = a - 2 * b + c
+                        off = 0.5 * (a - c) / den if den > 0 else 0.0
+                        val = float(lv[j] + off * (lv[1] - lv[0]))
             o.grids[key] = np.array([val])
         return float(o.grids[key][0])
 
     def fit_with_obs(self, h: History, panel: Panel, H: int, obs: Mapping[int, DayObs]) -> None:
         self.H, self._panel = H, panel
         # the European underlying (IDX in the synthetic markets, SPX on real data)
-        eu = [
-            u
-            for u in h.data.underlyings
-            if any(c.underlying == u and not c.american for c in h.data.contracts)
-        ]
+        eu = [u for u in h.data.underlyings
+              if any(c.underlying == u and not c.american for c in h.data.contracts)]  # fmt: skip
         if not eu:
             raise ValueError(f"{self.name}: no European underlying to calibrate Heston on")
         self.u = eu[0]
@@ -433,14 +458,16 @@ class GHeston(Method):
         self.diagnostics = {"heston": info}
         lv = np.array([self._filter_v(h, obs[d]) for d in range(panel.cutoff + 1)])
         self._logv = lv
-        r = panel.ret[self.u]
-        days = np.asarray(
-            [
-                d
-                for d in range(23, panel.cutoff + 1)
-                if math.isfinite(lv[d]) and math.isfinite(lv[d - 1])
-            ]
+        self.diagnostics["filter_failures"] = int(np.sum(~np.isfinite(lv[22:])))
+        edge = (math.log(V_NODES[0]), math.log(V_NODES[-1]))
+        self.diagnostics["filter_at_domain_edge"] = int(
+            np.sum(
+                np.isfinite(lv[22:]) & ((lv[22:] <= edge[0] + 1e-9) | (lv[22:] >= edge[1] - 1e-9))
+            )
         )
+        r = panel.ret[self.u]
+        days = np.asarray([d for d in range(23, panel.cutoff + 1)
+                           if math.isfinite(lv[d]) and math.isfinite(lv[d - 1])])  # fmt: skip
         if days.size < 120:
             raise ValueError(f"{self.name}: fewer than 120 filtered training days")
         Z = np.column_stack([r, lv])
@@ -483,22 +510,24 @@ class GHeston(Method):
             lr[self.u] = cum
             lv1 = Z[:, 1]
         S2 = self._spots(h, t, lr)
-        dt = h.data.dt
         for k, (c, own) in enumerate(specs):
             if c.underlying != self.u or c.american:
                 st[k] = ABSTAIN  # no validated American (or other-underlying) Heston pricer
                 continue
             if not math.isfinite(lv0):
-                st[k] = MISSING_INPUT
+                st[k] = NUMERICAL  # the day's variance filter failed (no finite candidate)
                 continue
-            t0 = tau2[k] + self.H * dt
-            z0 = math.log(c.strike / o.spot[self.u]) / math.sqrt(t0)
-            T1 = max(float(tau2[k]), dt)
-            z1 = np.log(c.strike / S2[self.u]) / math.sqrt(T1)
+            T1 = max(float(tau2[k]), 1e-6)
+            t0 = years(h.data, t, contract=c)
+            z0 = float(
+                _fwd_z(h, t, self.u, np.array([c.strike]), o.spot[self.u], np.array([t0]))[0]
+            )
+            # the scenario forward uses the ORIGIN's curve (frozen; information at t)
+            z1 = _fwd_z(h, t, self.u, np.full(n, c.strike), S2[self.u], np.full(n, T1))
             s1 = self._tab(np.column_stack([lv1, np.full(n, T1), z1]))
             if math.isfinite(own) and own > 0:
                 s0 = float(self._tab(np.array([[lv0, t0, z0]]))[0])
-                iv[k] = own * s1 / s0
+                iv[k] = own * s1 / s0  # NaN outside the table's domain: NUMERICAL downstream
             else:
                 iv[k] = s1
         return Draws(S2, iv, 0, st)

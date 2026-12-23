@@ -124,6 +124,43 @@ def main() -> None:
             ),
             "",
         ]
+        for style in ("european", "american"):  # S7 (replications after the PR #11 review)
+            fam = inf.get(f"{H}:{style}")
+            if not fam:
+                continue
+            L += [
+                f"Secondary S7, **{style}** targets only (the same comparisons; Holm within "
+                "this style's family):",
+                "",
+                *table(
+                    [
+                        "DGP",
+                        "candidate",
+                        "benchmark",
+                        "targets",
+                        "eff. dates",
+                        "mean diff",
+                        "p",
+                        "p (Holm)",
+                        "reject",
+                    ],
+                    [
+                        [
+                            t["dgp"],
+                            t["candidate"],
+                            t["benchmark"],
+                            t.get("n_targets"),
+                            t.get("n_eff_dates"),
+                            t.get("mean_diff"),
+                            t.get("p"),
+                            t.get("p_holm"),
+                            t.get("reject_holm"),
+                        ]
+                        for t in fam
+                    ],
+                ),
+                "",
+            ]
         for d in DGPS:
             b = res[d]["by_horizon"][H]
             s = b["summary"]

@@ -2,6 +2,7 @@
 (SYNTHETIC ONLY; nothing here is market data).
 
     UV_SYSTEM_CERTS=1 uv run --no-sync python -I scripts/phase8/experiments.py
+    UV_SYSTEM_CERTS=1 uv run --no-sync python -I scripts/phase8/experiments.py --replication R1
 
 Checks configs/phase8/EXP-8-SYN-H{1,5,20}.toml against artifacts/phase8/registry.jsonl
 (registered before the seed-17 markets existed), generates the two synthetic markets (one
@@ -75,9 +76,16 @@ def _fingerprint(mk: Any) -> str:
 
 
 SMOKE = "--smoke" in sys.argv  # a tiny run of the same code into /tmp (not the experiment)
+#: ``--replication R1``: the registered replication after the PR #11 corrective review
+#: (configs/phase8/EXP-8-SYN-R1-H*.toml, seed 23, docs/phase8/data/r1); EXP-8-SYN is preserved
+REPL = sys.argv[sys.argv.index("--replication") + 1] if "--replication" in sys.argv else ""
+if REPL not in ("", "R1"):
+    raise SystemExit(f"unknown replication {REPL!r}")
 # a smoke run must never touch the registered markets: it uses its own seed
-SEED = 99 if SMOKE else 17
-PATTERN = "EXP-8-SYN-H*.toml"
+SEED = 99 if SMOKE else (23 if REPL == "R1" else 17)
+PATTERN = f"EXP-8-SYN-{REPL}-H*.toml" if REPL else "EXP-8-SYN-H[0-9]*.toml"
+if REPL:
+    OUT = OUT / REPL.lower()
 
 
 def run_dgp(dgp: str) -> dict[str, Any]:
@@ -111,12 +119,20 @@ def run_dgp(dgp: str) -> dict[str, Any]:
         tests = fe.dm_family(res, PAIRS, H, origin_step=step)
         point = fe.dm_family(res, POINT_PAIRS, H, loss="ae", origin_step=step)
         unc = fe.dm_family(res, UNCERTAINTY_PAIRS, H, origin_step=step)
+        # S7 (R1 only): the primary comparisons separately per exercise style
+        by_style = None
+        if REPL:
+            by_style = {
+                st: fe.dm_family(res, PAIRS, H, origin_step=step, style=st)
+                for st in ("european", "american")
+            }
         leak = fe.leakage_checks(mk, tables, obs, cfg, [300] if SMOKE else [600, 900])
         out["by_horizon"][str(H)] = {
             "summary": summ,
             "tests": tests,
             "secondary_point_tests": point,
             "secondary_model_uncertainty_tests": unc,
+            **({"secondary_tests_by_style": by_style} if by_style is not None else {}),
             "leakage": leak,
             "fit_failures": res["fit_failures"],
             "numerical": res["numerical"],
@@ -163,6 +179,16 @@ def main() -> None:
                 tests.append(dict(t, dgp=r["dgp"]))
         fe.holm_adjust(tests)
         family[str(H)] = tests
+        if REPL:  # S7: Holm within each style's family (both DGPs)
+            for st in ("european", "american"):
+                sty = []
+                for r in results:
+                    sty += [
+                        dict(t, dgp=r["dgp"])
+                        for t in r["by_horizon"][str(H)]["secondary_tests_by_style"][st]
+                    ]
+                fe.holm_adjust(sty)
+                family[f"{H}:{st}"] = sty
     meta = {
         "SYNTHETIC": "every number comes from simulated markets; none is market data",
         "registrations": {p.experiment_id: p.sha256 for p in regs},

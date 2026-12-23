@@ -170,7 +170,10 @@ class _Tiny:
     def dividends(self, u: str) -> list[DividendInfo]:
         return [DividendInfo("ETF", 6, 0.11, 3), DividendInfo("ETF", 2, 0.10, 0)]
 
-    def ex_calendar(self, u: str) -> list[int]:
+    def scheduled_ex_dates(self, u: str, as_of: int) -> list[int] | None:
+        return [2, 6, 9]  # a published schedule, known from day 0
+
+    def realized_ex_dates(self, u: str) -> list[int]:
         return [2, 6, 9]
 
     def realized_variance(self, u: str) -> None:

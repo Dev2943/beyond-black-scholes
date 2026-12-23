@@ -129,7 +129,9 @@ def cache_lsc(h: History, o: DayObs, u: str) -> F64:
     """The day's LSC state of ``u`` (NaN if not identified), from that day's quotes only."""
     key = f"lsc:{u}"
     if key not in o.grids:
-        idx = [i for i, c in enumerate(o.cids) if h.contract(int(c)).underlying == u]
+        idx = [
+            i for i, c in enumerate(o.cids) if h.contract(int(c)).underlying == u and o.calib_ok(i)
+        ]
         K = np.array([h.contract(int(o.cids[i])).strike for i in idx])
         tau = np.asarray(o.tau)[idx]
         m = np.log(K / o.spot[u]) / np.sqrt(np.maximum(tau, 1e-12))
@@ -224,11 +226,8 @@ class Method:
         out = {}
         for u, lr in logret.items():
             S0 = float(h.spot(u)[t])
-            divs = sum(
-                a
-                for tau, a in dividend_schedule(h, u, t, t, t + self.H + 1)
-                if tau <= self.H * h.data.dt + 1e-12
-            )
+            # expected ex-dates in (t, t + H], known or estimated on t (never realized ones)
+            divs = sum(a for _, a in dividend_schedule(h, u, t, t, t + self.H + 1))
             out[u] = np.maximum(S0 * np.exp(lr) - divs, 1e-8)
         return out
 

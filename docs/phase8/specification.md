@@ -69,18 +69,36 @@ volatility, σ' = exp(L(x', m', τ')).
 Prices then come from the Phase 7 engine:
 - **European:** Black-Scholes with the index yield.
 - **American:** the dividend-aware FD1D tables, which include early exercise and the cash
-  dividends known at the origin (declared amounts exactly; undeclared scheduled ex-dates at
-  the last declared amount).
+  dividends known at the origin: declared amounts exactly; ex-dates of a published schedule
+  or, without one, forecast from the ex-dates known at the origin, at the last declared
+  amount. Realized future ex-dates are never used (PR #11 review B).
+
+**Rates (corrected after the PR #11 review, finding A).** Every pricing input is known at the
+origin. Observation uses each day's zero curve at each contract's maturity. Scenario
+repricing uses **the origin's curve, frozen**, at the target's remaining maturity at t + h;
+the forecast never reads a rate observed after t. `engine.reprice` takes the rate, yield,
+maturity and table as explicit arguments.
 
 **g_heston abstains on American contracts.** No American pricer under 2D Heston dynamics has
 been validated (Phase 6 postponed 2D ADI), and imposing the European Heston smile on
 American quotes would be the de-Americanization hypothesis H-ARCH-1, not a validated engine.
 Abstentions are counted in its availability; they are not hidden.
 
-**Interface change.** Real data needs a day-dependent rate. A market may provide
-`rate_on(day)`, used by observation, repricing and the American tables
-(`engine.rate_at`). Markets without it, which includes every synthetic market, keep their
-constant rate, so Phase 7 results are unchanged.
+**Interface change.** Real data needs a day-dependent rate curve. A market may provide
+`rate_on(day, tau)` (the curve observed on `day`, read through `History.rate`, which refuses
+any day after the cutoff) and `years(...)` (settlement-aware calendar time). Markets
+without them, which includes every synthetic market, keep their constant rate and
+trading-day time. The dividend interface separates `scheduled_ex_dates(u, as_of)` (a
+published schedule; None on real data) from `realized_ex_dates(u)` (reporting only).
+The corrected code reproduces every Phase 7 and non-Heston Phase 8 forecast bit for bit on
+synthetic markets (`review-pr11.md`).
+
+**G-Heston table (corrected, finding E).** Implied volatility over (log v, T in years,
+z = ln(K/F)/√T), built at r = q = 0 (under Heston the implied volatility at a forward
+moneyness does not depend on r or q) and applied with each day's own forward. v ∈ [1e-5, 1]
+(39 log-spaced nodes), T from 1 to 120 trading days, z ∈ [−6, 6]. Unidentified nodes stay NaN;
+lookups outside the domain are NaN; a target with any non-finite scenario is NUMERICAL. The
+variance filter counts a candidate only if the table is finite at every quote.
 
 ## 4. Forecast distributions and uncertainty
 
@@ -96,7 +114,8 @@ observed contract.
 ## 5. Evaluation (protocol v2; `configs/phase8/EXP-8-SYN-H*.toml`)
 
 1. **Synthetic markets.** The two Phase 7 P-worlds (`sv`, `sticky_strike`) with a fresh seed
-   (17): 1,250 days, the last 250 sealed. American ETF with announced cash dividends;
+   (17; replication R1 after the PR #11 review: seed 23, `EXP-8-SYN-R1-H*.toml`): 1,250 days,
+   the last 250 sealed. American ETF with announced cash dividends;
    European index.
 2. **Methods.**
    - The benchmarks: persistence (point), persistence_dist, frozen_iv, sticky_strike,

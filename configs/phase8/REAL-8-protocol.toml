@@ -1,7 +1,11 @@
 # Phase 8 real-data protocol (OptionMetrics, local only). Fixed BEFORE any real-market result is
 # seen (docs/phase8/real-data.md). Changing anything here after a real run requires a new
 # registration; the final holdout (2024-2025) is never opened by Phase 8 code.
-protocol_id = "REAL-8-protocol-v1"
+protocol_id = "REAL-8-protocol-v2"  # v1 (never used on real data) corrected after the PR #11 review
+
+[data]
+acknowledge_vendor_revisions = true   # IvyDB history may contain vendor revisions; results are
+                                      # conditional on the downloaded vintage (manifest UTC times)
 
 [universe]
 min_days = 5                    # calendar days to expiry at the origin, inclusive
@@ -9,11 +13,18 @@ max_days = 70
 expiries_per_underlying = 3     # the nearest eligible expiries
 strikes_per_expiry = 9          # out-of-the-money strikes nearest the money (calls >= spot, puts < spot)
 max_rel_spread = 0.5            # (ask - bid) / mid at the origin
+calib_max_abs_m = 3.0           # calibration rows: two-sided, spread and maturity rules, |ln(K/S)/sqrt(T)| <= 3
+retain_sessions = 20            # target retrieval: every quote of a contract origin-eligible in the last 20 sessions
 
 [universe.underlyings.SPX]
 roots = ["SPX", "SPXW"]         # European, cash-settled (AM and PM settlement both kept, labelled)
 american = false
-yield_source = "mean OptionMetrics index dividend yield of SPX over [start, yield_window_end]"
+yield_source = "mean IvyDB Index_Dividend yield of SPX over [start, yield_window_end]: continuously compounded (Reference Manual); unit checked from the values"
+
+[universe.underlyings.XSP]
+roots = ["XSP"]                 # supported by the architecture; excluded from the first experiment
+american = false
+include = false
 
 [universe.underlyings.SPY]
 roots = ["SPY"]                 # American, physically settled; cash dividends from Distribution
@@ -38,6 +49,7 @@ model = "half-spread: every loss is divided by the target's half-spread; the sha
 [point_in_time]
 quotes = "the vendor's end-of-day snapshot of the trade date; available after the close"
 spot = "that day's close (Security_Price)"
-rate = "that day's zero curve at the point nearest 30 days, ln(1 + percent / 100)"
-dividends = "regular cash distributions known from their declaration date; amounts not yet declared follow the Phase 7 rule (the last declared amount on scheduled ex-dates)"
+rate = "the zero curve OBSERVED at the origin, continuously compounded (IvyDB Zero_Curve, Actual/365, percent / 100), linearly interpolated to each contract's maturity; frozen for scenario repricing (no future rate is read)"
+times = "observation: the IvyDB snapshot (15:59 ET); publication: published_ts (next session's open, Phase 5); forecast origin: the next session's open; pricing time: Actual/365 from the snapshot to the AM (open) or PM (close) settlement"
+dividends = "regular cash distributions known from the first session after their declaration date (missing declaration date: from the ex-date's session, conservative, counted); no published ex-dividend schedule: future ex-dates are declared ones or forecasts from history (median spacing of the last five known ex-dates), undeclared amounts at the last declared amount"
 realized_variance = "none (no intraday data): HAR-RV is not run"

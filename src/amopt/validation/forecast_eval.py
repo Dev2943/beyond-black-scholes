@@ -70,8 +70,9 @@ from amopt.forecasting.engine import (
     TableCache,
     dividend_schedule,
     observe,
+    rate_at,
     reprice,
-    table_rate,
+    years,
 )
 from amopt.forecasting.measures import require_p
 from amopt.forecasting.methods import (
@@ -149,7 +150,10 @@ def universe(mk: SyntheticMarket, obs: Mapping[int, DayObs], t: int, H: int) -> 
     return [
         i
         for i, cid in enumerate(o.cids)
-        if mk.contracts[int(cid)].expiry > t + H and o.bid[i] > 0 and o.ask[i] > o.bid[i]
+        if mk.contracts[int(cid)].expiry > t + H
+        and o.bid[i] > 0
+        and o.ask[i] > o.bid[i]
+        and o.origin_ok(i)  # the registered origin-eligibility rule (all, for synthetic markets)
     ]
 
 
@@ -185,7 +189,7 @@ class PersistenceDist:
                 if j is None or not (o2.bid[j] > 0 and o2.ask[j] > o2.bid[j]):
                     continue
                 half = max(0.5 * (o.ask[i] - o.bid[i]), 0.005)
-                S, T = o.spot[c.underlying], (c.expiry - s) * mk.dt
+                S, T = o.spot[c.underlying], years(mk, s, contract=c)
                 k = self.key("american" if c.american else "european",
                              math.log(c.strike / S) / math.sqrt(T), c.expiry - s)  # fmt: skip
                 by[k].append((o2.mid[j] - o.mid[i]) / half)
@@ -240,7 +244,10 @@ def _forecast_origin(
         (mk.contracts[int(o.cids[i])], float(o.iv[i]), i) for i in idx
     ]
     specs = [(c, iv) for c, iv, _ in tgt]
-    tau2 = np.array([(c.expiry - t - H) * mk.dt for c, _, _ in tgt])
+    tau2 = np.array([years(mk, t + H, contract=c) for c, _, _ in tgt])
+    # the scenario rate of each target: the ORIGIN's curve at the target's remaining maturity
+    # (frozen; no observed rate after t is read; History raises on any later day)
+    r_fc = np.array([h.rate(t, max(float(x), 1e-6)) for x in tau2])
     names = list(methods) if methods is not None else ["persistence", *fitted]
     out: dict[str, F64] = {}
     status: dict[str, NDArray[np.int8]] = {}
@@ -248,8 +255,9 @@ def _forecast_origin(
     meta: list[dict[str, Any]] = []
     for c, _iv, i in tgt:
         S = o.spot[c.underlying]
-        T = (c.expiry - t) * mk.dt
-        exdiv = c.american and any(t < e <= t + H for e in mk.ex_calendar(c.underlying))
+        T = years(mk, t, contract=c)
+        # an ex-post reporting stratum (realized ex-dates); never an input of any method
+        exdiv = c.american and any(t < e <= t + H for e in mk.realized_ex_dates(c.underlying))
         meta.append(
             {
                 "cid": c.cid,
@@ -304,8 +312,16 @@ def _forecast_origin(
             if c.american:
                 sch = dividend_schedule(h, c.underlying, t, t + H, c.expiry)
                 tb = tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch,
-                                table_rate(mk, t + H))  # fmt: skip
-            P[k], cl = reprice(c, t + H, dr.spot[c.underlying], dr.iv[k], mk, tb)
+                                float(r_fc[k]), float(tau2[k]))  # fmt: skip
+            P[k], cl = reprice(
+                c,
+                dr.spot[c.underlying],
+                dr.iv[k],
+                tau=float(tau2[k]),
+                rate=float(r_fc[k]),
+                q=mk.yield_of(c.underlying),
+                table=tb,
+            )
             fails[f"{name}:table_clamped"] += cl
             if not np.all(np.isfinite(P[k])):
                 st[k] = NUMERICAL
@@ -314,10 +330,11 @@ def _forecast_origin(
     # the American repricing tables of this origin are shared by every method: build them
     # first, so that each method's forecast time is its own (reported as tables:build_ms)
     t_b = time.perf_counter()
-    for c, _, _ in tgt:
+    for k, (c, _, _) in enumerate(tgt):
         if c.american:
             sch = dividend_schedule(h, c.underlying, t, t + H, c.expiry)
-            tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch, table_rate(mk, t + H))
+            tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch, float(r_fc[k]),
+                       float(tau2[k]))  # fmt: skip
     fails["tables:build_ms"] += round(1000 * (time.perf_counter() - t_b))
     for name in names:
         t_m = time.perf_counter()
@@ -622,8 +639,10 @@ def dm_family(
     loss: str = "crps",
     origin_step: int = 1,
     include_fallback: bool = False,
+    style: str | None = None,
 ) -> list[dict[str, Any]]:
     """DM tests of candidate minus benchmark on date-level losses over MATCHED targets: both
+    methods genuine (``style``: only "european" or only "american" targets, separately).
     methods genuine (or, with ``include_fallback``, genuine or fallback; a secondary view).
     A pair that cannot be tested is returned with p = NaN and a reason; it stays in the
     family (see :func:`holm_adjust`).
@@ -639,10 +658,11 @@ def dm_family(
             r
             for r in res["rows"]
             if r["status"].get(cand) in ok and r["status"].get(bench) in ok and loss in r[cand]
-            and loss in r[bench]
+            and loss in r[bench] and (style is None or r["style"] == style)
         ]  # fmt: skip
         base = {"candidate": cand, "benchmark": bench, "loss": loss, "n_targets": len(rs),
-                "include_fallback": include_fallback, "origin_step": origin_step}  # fmt: skip
+                "include_fallback": include_fallback, "origin_step": origin_step,
+                "style": style or "all"}  # fmt: skip
         if len(rs) < 30:
             out.append(base | {"n_dates": 0, "p": math.nan, "note": "too few matched targets"})
             continue
@@ -708,7 +728,8 @@ def eep_study(
             if not (o.bid[i] > 0 and math.isfinite(o.iv[i])):
                 continue
             S = o.spot[c.underlying]
-            T = (c.expiry - d) * mk.dt
+            T = years(mk, d, contract=c)
+            r_d = rate_at(mk, d, T)
             sch = dividend_schedule(h, c.underlying, d, d, c.expiry)
             kw: dict[str, Any] = {
                 "call": c.call,
@@ -716,10 +737,8 @@ def eep_study(
                 "dividends": sch,
                 "cfg": cfg,
             }
-            am = price_fd1d(S, c.strike, T, mk.rate, mk.yield_of(c.underlying), american=True, **kw)
-            eu = price_fd1d(
-                S, c.strike, T, mk.rate, mk.yield_of(c.underlying), american=False, **kw
-            )
+            am = price_fd1d(S, c.strike, T, r_d, mk.yield_of(c.underlying), american=True, **kw)
+            eu = price_fd1d(S, c.strike, T, r_d, mk.yield_of(c.underlying), american=False, **kw)
             if not (am.ok and eu.ok):
                 fails += 1
                 continue

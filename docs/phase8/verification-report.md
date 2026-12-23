@@ -159,3 +159,33 @@ holdout.
   (`-m reference`), 27 (`-m benchmark`).
 - **CI on 6f2f541:** push 51322459151, pull request 51322506556. Both succeeded on Python
   3.12.3 and 3.13.14 with the same counts, read from the job logs.
+
+## 10. PR #11 corrective review (2026-12-23)
+
+Findings A–F were each reproduced on 19c8aeb before fixing (`review-pr11/reproduction-on-19c8aeb.txt`).
+Fixes, regression tests and their effect are in `review-pr11.md`.
+
+| | finding | fixed by | regression tests |
+|---|---|---|---|
+| A | future rates in repricing | the frozen origin curve; `History.rate` refuses later days; explicit `reprice` inputs | `test_a_*` (day-varying rate deleted and perturbed) |
+| B | realized future ex-dates | declared / scheduled / forecast / realized dividend dates separated | `test_b_*` (amounts, declaration dates, ex-dates) |
+| C | target retrieval | origin, calibration and retention masks; retrieval by contract identity | `test_c_*` |
+| D | conventions and time | root, settlement, identity; XNYS session axis; Actual/365 to the AM or PM settlement; observation, publication and origin times; vendor revisions acknowledged | `test_d_*`, `test_phase8.py` |
+| E | rate convention, Heston numerics | percent continuous zero rate at maturity; rate-free forward-moneyness table, no filling or extrapolation, all-finite filter, NUMERICAL statuses, a wider variance domain | `test_e_*`, `test_phase8.py` (one assertion changed openly; review §E) |
+| F | real-data governance | `real_research.run_registered` (registered runtime and fingerprints, leakage and per-style inference, no overwrite, VALID only if every check passes); a full dry run of the script on the fake WRDS fixtures | `test_f_*` |
+
+**Effect on earlier synthetic results.** Every non-Heston forecast, status and observation is
+bit-identical to a clean 19c8aeb checkout on a synthetic market. Phase 7 and the
+non-Heston Phase 8 results stand. g_heston's EXP-8 numbers are superseded.
+
+**Replication EXP-8-SYN-R1** (seed 23; registered 16:36:01 UTC before its markets existed;
+`studies-r1.md`):
+- every leakage check passed;
+- no G method meets the selection rule (EXP-8's conclusion holds);
+- the corrected g_heston is NUMERICAL on most targets (R-8-24).
+
+**Real data:** still nothing has run on real data. The entry point, the protocol (v2) and
+the governance are ready (`real-data.md`).
+
+**Local gate after the corrections:** ruff, format and mypy --strict clean (172 files); 1202
+passed (default), 107 (`-m reference`), 27 (`-m benchmark`). CI: see §11.

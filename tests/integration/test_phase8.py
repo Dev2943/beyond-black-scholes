@@ -13,10 +13,10 @@ import pyarrow.parquet as pq
 import pytest
 
 from amopt.forecasting import real_data as rd
-from amopt.forecasting.arch_g import G_METHODS
+from amopt.forecasting.arch_g import G_METHODS, _fwd_z
 from amopt.forecasting.engine import History, TableCache, observe
 from amopt.forecasting.lsc import lsc_fit, lsc_logvol
-from amopt.forecasting.methods import ABSTAIN, GENUINE
+from amopt.forecasting.methods import ABSTAIN, GENUINE, NUMERICAL
 from amopt.validation import forecast_eval as fe
 from amopt.validation.synthetic_market import generate
 
@@ -56,6 +56,17 @@ def test_every_g_method_forecasts_genuinely_and_finitely(market: Any) -> None:
     assert diag["g_heston"]["heston"]["successful"] >= 3
     meta, P, _, st = fe._forecast_origin(mk, obs, tables, fitted, T0, H, 60, 1, names)
     for m in G_METHODS:
+        if m == "g_heston":
+            # PR #11 review E: the table no longer extrapolates, so a target with a scenario
+            # outside the table's domain is NUMERICAL (explicitly), never silently extrapolated.
+            # At 19c8aeb this assertion was {GENUINE} only because the table extrapolated.
+            s = np.asarray(st[m])
+            assert set(s.tolist()) <= {GENUINE, NUMERICAL}, m
+            assert np.mean(s == GENUINE) >= 0.9, m
+            bad = ~np.all(np.isfinite(P[m]), axis=1)
+            assert np.array_equal(bad, s == NUMERICAL), m
+            assert np.all(P[m][s == GENUINE] >= 0), m
+            continue
         assert set(st[m]) == {GENUINE}, m
         assert np.all(np.isfinite(P[m])), m
         assert np.all(P[m] >= 0), m
@@ -85,7 +96,8 @@ def test_the_heston_filter_recovers_a_known_variance(market: Any) -> None:
     o = obs[T0]
     h = History(mk, T0)
     K = np.array([mk.contracts[int(c)].strike for c in o.cids])
-    z = np.log(K / o.spot["IDX"]) / np.sqrt(o.tau)
+    # the table is indexed by FORWARD moneyness (PR #11 review E): build the quotes the same way
+    z = _fwd_z(h, T0, "IDX", K, o.spot["IDX"], np.asarray(o.tau))
     for v in (0.01, 0.04, 0.12):
         iv = g._tab(np.column_stack([np.full(z.size, math.log(v)), o.tau, z]))
         o2 = replace(o, iv=iv, grids={})
@@ -159,11 +171,12 @@ def test_the_real_data_path_streams_seals_the_holdout_and_serves_the_engine(
     assert days
     assert max(days) <= p.validation_end
     mk = rd.RealMarket.from_panel(
-        panel, p, dividends={"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 13))]},
-        rates={d: 0.045 for d in days},
+        panel, p, spots=spots, dividends={"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 13))]},
+        curves={d: [(10, 4.4), (60, 4.6)] for d in days},
     )  # fmt: skip
     assert mk.realized_variance("SPY") is None  # HAR-RV must refuse: no intraday data
-    assert mk.underlyings == ("SPX", "SPY")
+    assert set(mk.underlyings) == {"SPX", "SPY"}
+    assert mk.rate_on(mk.days.index(date(2023, 3, 15)), 35 / 365) == pytest.approx(0.045)
     i = mk.days.index(date(2023, 3, 15))
     o = observe(History(mk, i), i, TableCache(rate=0.0))
     assert len(o.cids) > 0

@@ -92,6 +92,15 @@ class SyntheticMarket:
     def ex_calendar(self, u: str) -> Sequence[int]:
         return self._excal.get(u, [])
 
+    def scheduled_ex_dates(self, u: str, as_of: int) -> Sequence[int] | None:
+        """The quarterly ex-dividend SCHEDULE is public from day 0 by construction of the
+        synthetic markets (a documented design assumption, not an observation); amounts become
+        known only when declared."""
+        return self._excal.get(u, [])
+
+    def realized_ex_dates(self, u: str) -> Sequence[int]:
+        return self._excal.get(u, [])
+
     def realized_variance(self, u: str) -> tuple[F64, str] | None:
         return (self._rv[u], "intraday") if u in self._rv else None
 
