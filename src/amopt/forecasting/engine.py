@@ -23,7 +23,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -108,6 +108,14 @@ class MarketData(Protocol):
     def realized_variance(self, u: str) -> tuple[F64, str] | None: ...
 
 
+def rate_at(data: Any, day: int) -> float:
+    """The continuously compounded rate for valuations on ``day``: the market's
+    ``rate_on(day)`` if it has one (real data: the zero curve known that day), else its constant
+    ``rate`` (the synthetic markets). The only Phase 8 change to the Phase 7 interface."""
+    f = getattr(data, "rate_on", None)
+    return float(f(day)) if f is not None else float(data.rate)
+
+
 class LookaheadError(RuntimeError):
     """A method asked for data after its cutoff."""
 
@@ -169,7 +177,7 @@ class TableCache:
     """American tables keyed by (contract, valuation day, dividend schedule)."""
 
     rate: float
-    tables: dict[tuple[int, int, tuple[tuple[float, float], ...]], AmericanTable] = field(
+    tables: dict[tuple[int, int, tuple[tuple[float, float], ...], float], AmericanTable] = field(
         default_factory=dict
     )
     built: int = 0
@@ -182,14 +190,14 @@ class TableCache:
         dt: float,
         q: float,
         schedule: tuple[tuple[float, float], ...],
+        rate: float | None = None,
     ) -> AmericanTable | None:
-        key = (c.cid, day, schedule)
+        r = self.rate if rate is None else rate
+        key = (c.cid, day, schedule, r)
         if key not in self.tables:
             T = (c.expiry - day) * dt
             try:
-                self.tables[key] = build_table(
-                    c.strike, T, self.rate, q, call=c.call, dividends=schedule
-                )
+                self.tables[key] = build_table(c.strike, T, r, q, call=c.call, dividends=schedule)
                 self.built += 1
             except (TableError, ValueError) as e:
                 self.failures[type(e).__name__] += 1
@@ -243,10 +251,10 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
         S, q = spot[c.underlying], data.yield_of(c.underlying)
         if c.american:
             sched = dividend_schedule(h, c.underlying, day, day, c.expiry)
-            tb = tables.get(c, day, data.dt, q, sched)
+            tb = tables.get(c, day, data.dt, q, sched, table_rate(data, day))
             v = tb.implied_vol(float(mid[i]), S) if tb is not None else math.nan
         else:
-            res = implied_vol(float(mid[i]), S, c.strike, T, data.rate, q, is_call=c.call)
+            res = implied_vol(float(mid[i]), S, c.strike, T, rate_at(data, day), q, is_call=c.call)
             v = res.iv if res.ok else math.nan
         if math.isfinite(v):
             iv[i] = v
@@ -267,6 +275,12 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
     return DayObs(day, spot, qb.cids, qb.bid, qb.ask, mid, iv, tau, surf, fails)
 
 
+def table_rate(data: Any, day: int) -> float | None:
+    """The rate to pass to TableCache.get: None (the cache's constant) unless the market
+    has a day-dependent rate."""
+    return rate_at(data, day) if hasattr(data, "rate_on") else None
+
+
 def reprice(
     c: ContractSpec, day: int, S: F64, sig: F64, data: MarketData, table: AmericanTable | None
 ) -> tuple[F64, int]:
@@ -282,7 +296,7 @@ def reprice(
         S,
         np.full(S.shape, c.strike),
         np.full(S.shape, T),
-        data.rate,
+        rate_at(data, day),
         q,
         sig,
         np.full(S.shape, c.call),

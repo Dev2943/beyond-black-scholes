@@ -1,0 +1,43 @@
+# Phase 8 real-data protocol (OptionMetrics, local only). Fixed BEFORE any real-market result is
+# seen (docs/phase8/real-data.md). Changing anything here after a real run requires a new
+# registration; the final holdout (2024-2025) is never opened by Phase 8 code.
+protocol_id = "REAL-8-protocol-v1"
+
+[universe]
+min_days = 5                    # calendar days to expiry at the origin, inclusive
+max_days = 70
+expiries_per_underlying = 3     # the nearest eligible expiries
+strikes_per_expiry = 9          # out-of-the-money strikes nearest the money (calls >= spot, puts < spot)
+max_rel_spread = 0.5            # (ask - bid) / mid at the origin
+
+[universe.underlyings.SPX]
+roots = ["SPX", "SPXW"]         # European, cash-settled (AM and PM settlement both kept, labelled)
+american = false
+yield_source = "mean OptionMetrics index dividend yield of SPX over [start, yield_window_end]"
+
+[universe.underlyings.SPY]
+roots = ["SPY"]                 # American, physically settled; cash dividends from Distribution
+american = true
+
+[splits]
+start = 2015-01-02
+yield_window_end = 2017-12-29   # before the first evaluation origin (initial window 756 days)
+initial_window = 756            # trading days (about 3 years)
+test_size = 63                  # trading days per walk-forward test block (about a quarter)
+validation_end = 2023-12-29
+holdout_start = 2024-01-01      # 2024-2025: sealed final holdout, never opened in Phase 8
+
+[targets]
+price = "mid of the two-sided quote at the target date's end-of-day snapshot"
+horizons = [1, 5]               # primary; 20 provisional (every 5th origin)
+eligibility_at_target = "two-sided quote (bid > 0, ask > bid)"
+
+[costs]
+model = "half-spread: every loss is divided by the target's half-spread; the share of point forecasts inside [bid, ask] is reported"
+
+[point_in_time]
+quotes = "the vendor's end-of-day snapshot of the trade date; available after the close"
+spot = "that day's close (Security_Price)"
+rate = "that day's zero curve at the point nearest 30 days, ln(1 + percent / 100)"
+dividends = "regular cash distributions known from their declaration date; amounts not yet declared follow the Phase 7 rule (the last declared amount on scheduled ex-dates)"
+realized_variance = "none (no intraday data): HAR-RV is not run"

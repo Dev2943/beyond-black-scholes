@@ -40,6 +40,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from amopt.forecasting.engine import DayObs, History, dividend_schedule
+from amopt.forecasting.lsc import lsc_fit
 from amopt.forecasting.surface import Surface, grid_values
 from amopt.forecasting.timeseries import (
     AR1,
@@ -101,6 +102,7 @@ class Panel:
     ret: dict[str, F64]  # dividend-adjusted daily log returns, ret[u][d] = return into day d
     grid: dict[str, F64]  # (days, nodes) log IV on the (m, tau) grid; NaN rows: no surface
     rv: dict[str, tuple[F64, str] | None]
+    lsc: dict[str, F64] = field(default_factory=dict)  # (days, 4) LSC state; NaN: none
 
 
 def _grid(s: Surface | None, dt: float) -> F64:
@@ -113,13 +115,27 @@ def build_panel(h: History, obs: Mapping[int, DayObs], cutoff: int) -> Panel:
     if cutoff > h.cutoff:
         raise ValueError("panel cutoff after the history cutoff")
     data = h.data
-    ret, grid, rv = {}, {}, {}
+    ret, grid, rv, lsc = {}, {}, {}, {}
     for u in data.underlyings:
         ret[u] = adjusted_returns(h, u, cutoff)
         grid[u] = np.vstack([_cache_grid(obs[d], u, data.dt) for d in range(cutoff + 1)])
         rvv = h.realized_variance(u)
         rv[u] = None if rvv is None else (rvv[0][: cutoff + 1], rvv[1])
-    return Panel(cutoff, ret, grid, rv)
+        lsc[u] = np.vstack([cache_lsc(h, obs[d], u) for d in range(cutoff + 1)])
+    return Panel(cutoff, ret, grid, rv, lsc)
+
+
+def cache_lsc(h: History, o: DayObs, u: str) -> F64:
+    """The day's LSC state of ``u`` (NaN if not identified), from that day's quotes only."""
+    key = f"lsc:{u}"
+    if key not in o.grids:
+        idx = [i for i, c in enumerate(o.cids) if h.contract(int(c)).underlying == u]
+        K = np.array([h.contract(int(o.cids[i])).strike for i in idx])
+        tau = np.asarray(o.tau)[idx]
+        m = np.log(K / o.spot[u]) / np.sqrt(np.maximum(tau, 1e-12))
+        x = lsc_fit(m, tau, np.asarray(o.iv)[idx], h.data.dt)
+        o.grids[key] = x if x is not None else np.full(4, math.nan)
+    return o.grids[key]
 
 
 def _cache_grid(o: DayObs, u: str, dt: float) -> F64:
@@ -542,7 +558,7 @@ def make_methods(
         "var": FactorMethod,
         "har_rv": HarMethod,
     }
-    out = {n: cls[n](n) for n in names if n not in ("persistence", "persistence_dist")}
+    out = {n: cls[n](n) for n in names if n in cls}
     for m in out.values():
         m.window_policy = window_policy
     return out
