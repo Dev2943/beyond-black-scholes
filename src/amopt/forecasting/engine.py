@@ -23,7 +23,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
@@ -44,7 +44,9 @@ __all__ = [
     "bs_price",
     "dividend_schedule",
     "observe",
+    "rate_at",
     "reprice",
+    "years",
 ]
 
 F64 = NDArray[np.float64]
@@ -59,6 +61,9 @@ class ContractSpec:
     strike: float
     expiry: int  # day index of expiry
     listed: int  # first day quoted
+    root: str = ""  # e.g. SPX, SPXW, XSP, SPY (real data); "" for the synthetic markets
+    settlement: str = ""  # "AM" or "PM" settlement timing (real data); "" for synthetic
+    key: str = ""  # the persistent contract identity (normalized contract_id) on real data
 
 
 @dataclass(frozen=True)
@@ -71,9 +76,16 @@ class DividendInfo:
 
 @dataclass(frozen=True)
 class QuoteBlock:
+    """One day's quotes. ``origin_ok``: the contract may be a forecast ORIGIN target that day
+    (it passed the registered origin-eligibility rule); ``calib_ok``: the quote may enter
+    that day's surface calibration. A quote with neither flag is kept for TARGET retrieval by
+    contract identity only. None means every quote (the synthetic markets)."""
+
     cids: NDArray[np.int64]
     bid: F64
     ask: F64
+    origin_ok: NDArray[np.bool_] | None = None
+    calib_ok: NDArray[np.bool_] | None = None
 
 
 class MarketData(Protocol):
@@ -103,9 +115,38 @@ class MarketData(Protocol):
 
     def dividends(self, u: str) -> Sequence[DividendInfo]: ...
 
-    def ex_calendar(self, u: str) -> Sequence[int]: ...
+    def scheduled_ex_dates(self, u: str, as_of: int) -> Sequence[int] | None:
+        """Ex-dates of a PUBLISHED schedule known on ``as_of`` (None: the market publishes no
+        schedule; ex-dates are then the declared ones plus forecasts from history)."""
+        ...
+
+    def realized_ex_dates(self, u: str) -> Sequence[int]:
+        """Every realized ex-date: for ex-post reporting strata ONLY, never a forecast input."""
+        ...
 
     def realized_variance(self, u: str) -> tuple[F64, str] | None: ...
+
+
+def rate_at(data: Any, day: int, tau: float | None = None) -> float:
+    """The continuously compounded zero rate OBSERVED on ``day`` for maturity ``tau`` (years):
+    the market's ``rate_on(day, tau)`` if it has a curve (real data), else its constant
+    ``rate`` (the synthetic markets). Call it only for days at or before the information
+    cutoff; scenario repricing receives its rate explicitly (see :func:`reprice`)."""
+    f = getattr(data, "rate_on", None)
+    return float(f(day, tau)) if f is not None else float(data.rate)
+
+
+def years(data: Any, from_day: int, to_day: int | None = None, contract: Any = None) -> float:
+    """Time in years from the observation of ``from_day`` to ``to_day`` or to ``contract``'s
+    expiry: the market's own convention if it has one (real data: Actual/365 calendar time,
+    observation at the close, expiry at its AM or PM settlement time), else trading days x dt
+    (the synthetic markets)."""
+    f = getattr(data, "years", None)
+    if f is not None:
+        return float(f(from_day, to_day, contract))
+    end = contract.expiry if contract is not None else to_day
+    assert end is not None
+    return (end - from_day) * float(data.dt)
 
 
 class LookaheadError(RuntimeError):
@@ -135,8 +176,32 @@ class History:
         self._check(as_of, "dividends")
         return [d for d in self.data.dividends(u) if d.declared <= as_of]
 
-    def ex_calendar(self, u: str) -> Sequence[int]:
-        return self.data.ex_calendar(u)  # the public schedule of ex-dates (not the amounts)
+    def rate(self, day: int, tau: float | None = None) -> float:
+        self._check(day, "rate")
+        return rate_at(self.data, day, tau)
+
+    def expected_ex_dates(self, u: str, as_of: int, until: int) -> list[int]:
+        """Ex-dates in (as_of, until] that a forecaster can know or estimate on ``as_of``:
+        declared ones; a published schedule if the market has one; otherwise forecasts from
+        the history of KNOWN ex-dates (the median spacing of the last five, projected from
+        the latest known ex-date). Realized future ex-dates are never read."""
+        self._check(as_of, "dividends")
+        known = self.dividends_known(u, as_of)
+        out = {d.ex_day for d in known if as_of < d.ex_day <= until}
+        sched = self.data.scheduled_ex_dates(u, as_of)
+        if sched is not None:
+            out |= {e for e in sched if as_of < e <= until}
+            return sorted(out)
+        exs = sorted({d.ex_day for d in known})
+        if len(exs) >= 2:
+            gap = int(np.median(np.diff(exs[-5:])))
+            if gap > 0:
+                e = exs[-1] + gap
+                while e <= until:
+                    if e > as_of and not any(abs(e - x) < gap // 2 for x in out):
+                        out.add(e)
+                    e += gap
+        return sorted(out)
 
     def realized_variance(self, u: str) -> tuple[F64, str] | None:
         rv = self.data.realized_variance(u)
@@ -158,9 +223,9 @@ def dividend_schedule(
     by_ex = {d.ex_day: d.amount for d in known}
     last = max(known, key=lambda d: d.declared).amount if known else 0.0
     out = []
-    for ex in h.ex_calendar(u):
+    for ex in h.expected_ex_dates(u, info_day, expiry - 1):
         if valuation_day < ex < expiry:
-            out.append(((ex - valuation_day) * h.data.dt, float(by_ex.get(ex, last))))
+            out.append((years(h.data, valuation_day, ex), float(by_ex.get(ex, last))))
     return tuple(out)
 
 
@@ -169,7 +234,7 @@ class TableCache:
     """American tables keyed by (contract, valuation day, dividend schedule)."""
 
     rate: float
-    tables: dict[tuple[int, int, tuple[tuple[float, float], ...]], AmericanTable] = field(
+    tables: dict[tuple[int, int, tuple[tuple[float, float], ...], float], AmericanTable] = field(
         default_factory=dict
     )
     built: int = 0
@@ -182,14 +247,18 @@ class TableCache:
         dt: float,
         q: float,
         schedule: tuple[tuple[float, float], ...],
+        rate: float | None = None,
+        tau: float | None = None,
     ) -> AmericanTable | None:
-        key = (c.cid, day, schedule)
+        """The table of ``c`` valued on ``day`` with time to expiry ``tau`` (default: trading
+        days x dt), dividends ``schedule`` and the GIVEN rate (for scenarios: the rate frozen
+        at the forecast origin)."""
+        r = self.rate if rate is None else rate
+        T = (c.expiry - day) * dt if tau is None else tau
+        key = (c.cid, day, schedule, r)
         if key not in self.tables:
-            T = (c.expiry - day) * dt
             try:
-                self.tables[key] = build_table(
-                    c.strike, T, self.rate, q, call=c.call, dividends=schedule
-                )
+                self.tables[key] = build_table(c.strike, T, r, q, call=c.call, dividends=schedule)
                 self.built += 1
             except (TableError, ValueError) as e:
                 self.failures[type(e).__name__] += 1
@@ -221,6 +290,14 @@ class DayObs:
     surface: dict[str, Surface | None]
     failures: Counter[str]
     grids: dict[str, F64] = field(default_factory=dict)  # cached log-IV grids (methods)
+    origin_mask: NDArray[np.bool_] | None = None
+    calib_mask: NDArray[np.bool_] | None = None
+
+    def origin_ok(self, i: int) -> bool:
+        return self.origin_mask is None or bool(self.origin_mask[i])
+
+    def calib_ok(self, i: int) -> bool:
+        return self.calib_mask is None or bool(self.calib_mask[i])
 
 
 def observe(h: History, day: int, tables: TableCache) -> DayObs:
@@ -235,7 +312,7 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
     fails: Counter[str] = Counter()
     for i, cid in enumerate(qb.cids):
         c = h.contract(int(cid))
-        T = (c.expiry - day) * data.dt
+        T = years(data, day, contract=c)
         tau[i] = T
         if not (qb.bid[i] > 0 and T > 0):
             fails["no_two_sided_quote"] += 1
@@ -243,18 +320,21 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
         S, q = spot[c.underlying], data.yield_of(c.underlying)
         if c.american:
             sched = dividend_schedule(h, c.underlying, day, day, c.expiry)
-            tb = tables.get(c, day, data.dt, q, sched)
+            r_d = h.rate(day, T)  # the day's own curve: information at ``day``
+            tb = tables.get(c, day, data.dt, q, sched, r_d, T)
             v = tb.implied_vol(float(mid[i]), S) if tb is not None else math.nan
         else:
-            res = implied_vol(float(mid[i]), S, c.strike, T, data.rate, q, is_call=c.call)
+            res = implied_vol(float(mid[i]), S, c.strike, T, h.rate(day, T), q, is_call=c.call)
             v = res.iv if res.ok else math.nan
         if math.isfinite(v):
             iv[i] = v
         else:
             fails["iv_not_identifiable"] += 1
     surf: dict[str, Surface | None] = {}
+    cal = np.ones(n, bool) if qb.calib_ok is None else np.asarray(qb.calib_ok, bool)
     for u in data.underlyings:
-        sel = np.array([h.contract(int(c)).underlying == u for c in qb.cids]) & np.isfinite(iv)
+        sel = np.array([h.contract(int(c)).underlying == u for c in qb.cids], bool)
+        sel = sel & np.isfinite(iv) & cal if n else np.zeros(0, bool)
         if sel.sum() < 6:
             surf[u] = None
             fails[f"{u}:no_surface"] += 1
@@ -264,25 +344,34 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
         surf[u] = fit_surface(spot[u], tau[sel], m, iv[sel])
         if surf[u] is None:  # fewer than two expiries with enough points (counted since the
             fails[f"{u}:no_surface_fit"] += 1  # Phase 7 run; it did not count these)
-    return DayObs(day, spot, qb.cids, qb.bid, qb.ask, mid, iv, tau, surf, fails)
+    return DayObs(day, spot, qb.cids, qb.bid, qb.ask, mid, iv, tau, surf, fails,
+                  origin_mask=qb.origin_ok, calib_mask=qb.calib_ok)  # fmt: skip
 
 
 def reprice(
-    c: ContractSpec, day: int, S: F64, sig: F64, data: MarketData, table: AmericanTable | None
+    c: ContractSpec,
+    S: F64,
+    sig: F64,
+    *,
+    tau: float,
+    rate: float,
+    q: float,
+    table: AmericanTable | None,
 ) -> tuple[F64, int]:
-    """Scenario prices of contract ``c`` at ``day`` (spot draws S, volatility draws sig);
-    returns (prices, number of points clamped by the American table)."""
-    T = (c.expiry - day) * data.dt
+    """Scenario prices of contract ``c`` (spot draws S, volatility draws sig) with time to
+    expiry ``tau`` at the target date, and the scenario's ``rate`` and yield ``q``: all
+    EXPLICIT forecast inputs (the caller freezes the rate at the origin); nothing is read from
+    the market. American contracts use ``table``, which was built with the same rate. Returns
+    (prices, number of points clamped by the American table)."""
     if c.american:
         if table is None:
             return np.full(S.shape, math.nan), S.size
         return table.value(S, sig)
-    q = data.yield_of(c.underlying)
     return bs_price(
         S,
         np.full(S.shape, c.strike),
-        np.full(S.shape, T),
-        data.rate,
+        np.full(S.shape, tau),
+        rate,
         q,
         sig,
         np.full(S.shape, c.call),

@@ -1,0 +1,45 @@
+# PR #11 review: reproduction on 19c8aeb (tests/integration/test_pr11_review.py, before any fix)
+
+A. future rate (WrappedRate: day-dependent rate, truncated/perturbed future rates), origin 140, h = 5:
+   IndexError: index 145 is out of bounds for axis 0 with size 141
+   -> the forecast at origin 140 read the rate of day 145 (t + h), which a truncated market
+      does not have: European repricing (engine.reprice -> rate_at(data, t + h)) and the American
+      tables (forecast_eval -> table_rate(mk, t + h)) used the FUTURE observed rate.
+B. future dividends (Wrapped with the realized ex-dividend calendar, as RealMarket.ex_calendar),
+   origin 134 (an undeclared ex-date before an ETF expiry), h = 5:
+   {'134': {'L1_truncated': False, 'L2_perturbed': False, 'L6_fit_on_training_only': True}}
+   -> dividend_schedule took ex-dates from the realized calendar, including undeclared ones.
+   (At origin 140 no undeclared ex-date fell before an ETF expiry, so the first version of the
+   test passed on 19c8aeb; the origin is now chosen to expose the path.)
+C. persistent target retrieval: SPY 395 -> 445 on 2023-03-14; every SPY call quoted on the 13th
+   is missing from the panel on the 14th (they fail the out-of-the-money ORIGIN rule there):
+   AssertionError: assert ({...13th...} <= {...14th...}) is False
+D, E: the conventions were absent (no exchange-session axis, no settlement-aware time, no
+   maturity-interpolated continuous zero rate): AttributeError: no attribute 'session_days' /
+   'zero_rate'. 19c8aeb used log(1 + pct/100) at the 30-day point, while the IvyDB US
+   Reference Manual v5.0 defines the Zero_Curve rate as continuously compounded (Actual/365),
+   linearly interpolated to the option's maturity; and h.data.rate (0 for RealMarket) in the
+   Heston calibration and table.
+
+E, Heston numerics (/tmp/p11/repro_e.py run against a clean 19c8aeb checkout, 2026-12-23):
+   19c8aeb table at (log v, T, z) = (-3.219, 0.119, 5.0), outside the z domain -> 0.1991
+   19c8aeb table at (log v, T, z) = (-0.693, 0.119, 0.0), outside the v domain -> 0.4706
+   -> RegularGridInterpolator(fill_value=None) extrapolated; missing nodes were also filled by
+      np.interp across z before interpolation.
+   filter with a mock table that is exact on a variance band but NaN on half of the quotes there
+   (every complete candidate misses by 0.05):
+   19c8aeb filter picks log v = -4.582 (v = 0.0102): a candidate with NaN on half the quotes
+   -> np.nansum scored candidates on candidate-dependent subsets of quotes.
+   Rates: arch_g.py lines 330, 360, 377, 388 read h.data.rate; RealMarket.rate was 0.0, so the
+   Heston calibration, the table and its cache key used r = 0 on real data.
+   Domain (found while testing the fix, sv synthetic market, seed 11, origin 290): the variance
+   floor 0.002 censored 12 filtered training days and 5.9% of 5-day scenario variances fell below
+   it (minimum 4e-5); at 19c8aeb both were hidden by extrapolation.
+
+F, governance (by inspection of 19c8aeb scripts/phase8/real_data_research.py):
+   evaluate: lines 125-159 check the registration exists, then run evaluate() and write
+   real-h{H}.json and real-h{H}-summary.json. No leakage check and no DM/Holm inference are run;
+   n_draws (200), origin_step and the methods are set in code, not compared with the
+   registration; no fingerprint of the panel or its inputs is bound to the experiment; a second
+   run overwrites both files; a run is never marked invalid. dm_family pools European and
+   American contracts (no style argument).

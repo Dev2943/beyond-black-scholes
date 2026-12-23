@@ -62,6 +62,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from amopt.forecasting.arch_g import make_g_methods
 from amopt.forecasting.engine import (
     ContractSpec,
     DayObs,
@@ -69,7 +70,9 @@ from amopt.forecasting.engine import (
     TableCache,
     dividend_schedule,
     observe,
+    rate_at,
     reprice,
+    years,
 )
 from amopt.forecasting.measures import require_p
 from amopt.forecasting.methods import (
@@ -147,7 +150,10 @@ def universe(mk: SyntheticMarket, obs: Mapping[int, DayObs], t: int, H: int) -> 
     return [
         i
         for i, cid in enumerate(o.cids)
-        if mk.contracts[int(cid)].expiry > t + H and o.bid[i] > 0 and o.ask[i] > o.bid[i]
+        if mk.contracts[int(cid)].expiry > t + H
+        and o.bid[i] > 0
+        and o.ask[i] > o.bid[i]
+        and o.origin_ok(i)  # the registered origin-eligibility rule (all, for synthetic markets)
     ]
 
 
@@ -183,7 +189,7 @@ class PersistenceDist:
                 if j is None or not (o2.bid[j] > 0 and o2.ask[j] > o2.bid[j]):
                     continue
                 half = max(0.5 * (o.ask[i] - o.bid[i]), 0.005)
-                S, T = o.spot[c.underlying], (c.expiry - s) * mk.dt
+                S, T = o.spot[c.underlying], years(mk, s, contract=c)
                 k = self.key("american" if c.american else "european",
                              math.log(c.strike / S) / math.sqrt(T), c.expiry - s)  # fmt: skip
                 by[k].append((o2.mid[j] - o.mid[i]) / half)
@@ -208,6 +214,15 @@ class PersistenceDist:
         return np.maximum(mid + half * d[rng.integers(0, d.size, n)], 0.0)
 
 
+def _trailing_vol(h: History, u: str, t: int, days: int = 21) -> float:
+    """Annualized realized volatility over the 21 days up to t (information at t); the
+    regime stratum. NaN without a realized-variance series."""
+    rv = h.realized_variance(u)
+    if rv is None or t < days:
+        return math.nan
+    return math.sqrt(float(np.sum(rv[0][t - days + 1 : t + 1])) / (days * h.data.dt))
+
+
 def _forecast_origin(
     mk: SyntheticMarket,
     obs: Mapping[int, DayObs],
@@ -229,7 +244,10 @@ def _forecast_origin(
         (mk.contracts[int(o.cids[i])], float(o.iv[i]), i) for i in idx
     ]
     specs = [(c, iv) for c, iv, _ in tgt]
-    tau2 = np.array([(c.expiry - t - H) * mk.dt for c, _, _ in tgt])
+    tau2 = np.array([years(mk, t + H, contract=c) for c, _, _ in tgt])
+    # the scenario rate of each target: the ORIGIN's curve at the target's remaining maturity
+    # (frozen; no observed rate after t is read; History raises on any later day)
+    r_fc = np.array([h.rate(t, max(float(x), 1e-6)) for x in tau2])
     names = list(methods) if methods is not None else ["persistence", *fitted]
     out: dict[str, F64] = {}
     status: dict[str, NDArray[np.int8]] = {}
@@ -237,8 +255,9 @@ def _forecast_origin(
     meta: list[dict[str, Any]] = []
     for c, _iv, i in tgt:
         S = o.spot[c.underlying]
-        T = (c.expiry - t) * mk.dt
-        exdiv = c.american and any(t < e <= t + H for e in mk.ex_calendar(c.underlying))
+        T = years(mk, t, contract=c)
+        # an ex-post reporting stratum (realized ex-dates); never an input of any method
+        exdiv = c.american and any(t < e <= t + H for e in mk.realized_ex_dates(c.underlying))
         meta.append(
             {
                 "cid": c.cid,
@@ -249,6 +268,7 @@ def _forecast_origin(
                 "tau_days": c.expiry - t,
                 "exdiv_in_horizon": bool(exdiv),
                 "half0": max(0.5 * float(o.ask[i] - o.bid[i]), 0.005),
+                "rv21": _trailing_vol(h, c.underlying, t),
             }
         )
 
@@ -257,30 +277,30 @@ def _forecast_origin(
             raise RuntimeError("lookahead in obs_at")
         return obs[d]
 
-    for name in names:
+    def one(name: str) -> None:
         st = np.full(len(tgt), GENUINE, np.int8)
         rng = np.random.default_rng([seed, H, t])  # identical streams for every method
         if name == "persistence":
             out[name] = np.array([[o.mid[i]] for _, _, i in tgt]).reshape(len(tgt), 1)
             status[name] = st
-            continue
+            return
         m = fitted.get(name)
         if m is None:
             status[name] = np.full(len(tgt), NOT_FITTED, np.int8)
-            continue
+            return
         if isinstance(m, PersistenceDist):
             P = np.empty((len(tgt), n))
             for k, ((_c, _, i), mm) in enumerate(zip(tgt, meta, strict=True)):
                 key = m.key(mm["style"], mm["m"], mm["tau_days"])
                 P[k] = m.draw(float(o.mid[i]), mm["half0"], key, n, rng)
             out[name], status[name] = P, st
-            continue
+            return
         try:
             dr = m.draw(h, t, obs_at, specs, tau2, n, rng)
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
             fails[f"{name}:{type(e).__name__}"] += 1
             status[name] = np.full(len(tgt), ERROR, np.int8)
-            continue
+            return
         fails[f"{name}:numerical"] += dr.numerical_failures
         if dr.status is not None:
             st = dr.status.astype(np.int8).copy()
@@ -291,12 +311,35 @@ def _forecast_origin(
             tb = None
             if c.american:
                 sch = dividend_schedule(h, c.underlying, t, t + H, c.expiry)
-                tb = tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch)
-            P[k], cl = reprice(c, t + H, dr.spot[c.underlying], dr.iv[k], mk, tb)
+                tb = tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch,
+                                float(r_fc[k]), float(tau2[k]))  # fmt: skip
+            P[k], cl = reprice(
+                c,
+                dr.spot[c.underlying],
+                dr.iv[k],
+                tau=float(tau2[k]),
+                rate=float(r_fc[k]),
+                q=mk.yield_of(c.underlying),
+                table=tb,
+            )
             fails[f"{name}:table_clamped"] += cl
             if not np.all(np.isfinite(P[k])):
                 st[k] = NUMERICAL
         out[name], status[name] = P, st
+
+    # the American repricing tables of this origin are shared by every method: build them
+    # first, so that each method's forecast time is its own (reported as tables:build_ms)
+    t_b = time.perf_counter()
+    for k, (c, _, _) in enumerate(tgt):
+        if c.american:
+            sch = dividend_schedule(h, c.underlying, t, t + H, c.expiry)
+            tables.get(c, t + H, mk.dt, mk.yield_of(c.underlying), sch, float(r_fc[k]),
+                       float(tau2[k]))  # fmt: skip
+    fails["tables:build_ms"] += round(1000 * (time.perf_counter() - t_b))
+    for name in names:
+        t_m = time.perf_counter()
+        one(name)
+        fails[f"{name}:forecast_ms"] += round(1000 * (time.perf_counter() - t_m))
     return meta, out, fails, status
 
 
@@ -310,15 +353,20 @@ def _fit_all(
     factory: MethodFactory | None = None,
 ) -> tuple[dict[str, Any], dict[str, str], dict[str, dict[str, Any]], dict[str, float]]:
     h = History(mk, cut)
+    t_p = time.perf_counter()
     panel = build_panel(h, obs, cut)
     fitted: dict[str, Any] = {}
-    failed, diag, cost = {}, {}, {}
-    made = factory(names) if factory else make_methods(names, window_policy)
+    failed, diag, cost = {}, {}, {"panel": time.perf_counter() - t_p}
+    made = factory(names) if factory else make_methods(names, window_policy) | make_g_methods(names)
+    train_obs = {d: obs[d] for d in range(cut + 1)}  # nothing after the cutoff
     for name, m in made.items():
         require_p(m, "forecasting method")
         t0 = time.perf_counter()
         try:
-            m.fit(h, panel, H)
+            if hasattr(m, "fit_with_obs"):
+                m.fit_with_obs(h, panel, H, train_obs)
+            else:
+                m.fit(h, panel, H)
             fitted[name] = m
             diag[name] = dict(m.diagnostics)
         except (ValueError, np.linalg.LinAlgError) as e:
@@ -516,9 +564,28 @@ def summarize(res: Mapping[str, Any], methods: Sequence[str]) -> dict[str, Any]:
         {m: _metrics([r[m] for r in common], m in POINT_METHODS) for m in methods} if common else {}
     )
 
+    # regime: terciles of the trailing 21-day realized volatility at the origin, per
+    # underlying, over the eligible targets (a reporting stratum; no method sees it)
+    cuts: dict[str, tuple[float, float]] = {}
+    for u in sorted({r["u"] for r in rows}):
+        vv = np.array([r.get("rv21", math.nan) for r in rows if r["u"] == u], float)
+        vv = vv[np.isfinite(vv)]
+        if vv.size >= 30:
+            lo, hi = np.quantile(vv, [1 / 3, 2 / 3])
+            cuts[u] = (float(lo), float(hi))
+    out["regime_cuts_rv21"] = cuts
+
+    def regime(r: Mapping[str, Any]) -> str | None:
+        c, v = cuts.get(r["u"]), r.get("rv21", math.nan)
+        if c is None or not math.isfinite(v):
+            return None
+        return "calm" if v <= c[0] else "normal" if v <= c[1] else "stressed"
+
     def strata_of(rs: Sequence[Mapping[str, Any]]) -> dict[str, list[Mapping[str, Any]]]:
         st: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
         for r in rs:
+            if (g := regime(r)) is not None:
+                st[f"regime={g}"].append(r)
             st[f"style={r['style']}"].append(r)
             st[f"moneyness={_bucket_m(r['m'])}"].append(r)
             st[f"maturity={_bucket_t(r['tau_days'])}"].append(r)
@@ -572,8 +639,10 @@ def dm_family(
     loss: str = "crps",
     origin_step: int = 1,
     include_fallback: bool = False,
+    style: str | None = None,
 ) -> list[dict[str, Any]]:
     """DM tests of candidate minus benchmark on date-level losses over MATCHED targets: both
+    methods genuine (``style``: only "european" or only "american" targets, separately).
     methods genuine (or, with ``include_fallback``, genuine or fallback; a secondary view).
     A pair that cannot be tested is returned with p = NaN and a reason; it stays in the
     family (see :func:`holm_adjust`).
@@ -589,10 +658,11 @@ def dm_family(
             r
             for r in res["rows"]
             if r["status"].get(cand) in ok and r["status"].get(bench) in ok and loss in r[cand]
-            and loss in r[bench]
+            and loss in r[bench] and (style is None or r["style"] == style)
         ]  # fmt: skip
         base = {"candidate": cand, "benchmark": bench, "loss": loss, "n_targets": len(rs),
-                "include_fallback": include_fallback, "origin_step": origin_step}  # fmt: skip
+                "include_fallback": include_fallback, "origin_step": origin_step,
+                "style": style or "all"}  # fmt: skip
         if len(rs) < 30:
             out.append(base | {"n_dates": 0, "p": math.nan, "note": "too few matched targets"})
             continue
@@ -658,7 +728,8 @@ def eep_study(
             if not (o.bid[i] > 0 and math.isfinite(o.iv[i])):
                 continue
             S = o.spot[c.underlying]
-            T = (c.expiry - d) * mk.dt
+            T = years(mk, d, contract=c)
+            r_d = rate_at(mk, d, T)
             sch = dividend_schedule(h, c.underlying, d, d, c.expiry)
             kw: dict[str, Any] = {
                 "call": c.call,
@@ -666,10 +737,8 @@ def eep_study(
                 "dividends": sch,
                 "cfg": cfg,
             }
-            am = price_fd1d(S, c.strike, T, mk.rate, mk.yield_of(c.underlying), american=True, **kw)
-            eu = price_fd1d(
-                S, c.strike, T, mk.rate, mk.yield_of(c.underlying), american=False, **kw
-            )
+            am = price_fd1d(S, c.strike, T, r_d, mk.yield_of(c.underlying), american=True, **kw)
+            eu = price_fd1d(S, c.strike, T, r_d, mk.yield_of(c.underlying), american=False, **kw)
             if not (am.ok and eu.ok):
                 fails += 1
                 continue
@@ -781,7 +850,8 @@ def _run_origin(
         "targets": [(mm["cid"], t, cfg.horizon) for mm in meta],
         "status": st,
         "P": P,
-        "fails": dict(sorted(fails.items())),
+        # failure counts (timings excluded: wall-clock time is not information)
+        "fails": {k: v for k, v in sorted(fails.items()) if not k.endswith("_ms")},
     }
 
 

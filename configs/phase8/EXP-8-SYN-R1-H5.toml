@@ -1,0 +1,319 @@
+# Phase 8 replication R1 after the PR #11 corrective review (docs/phase8/review-pr11.md).
+# SYNTHETIC markets only (seed 23). Registered BEFORE any seed-23 market or result existed.
+# Same design, hypotheses, thresholds and benchmarks as EXP-8-SYN-H5 (which is preserved
+# unchanged); it is needed because the G-Heston numerics changed (forward-moneyness table at
+# r = q = 0, no filling, no extrapolation, variance domain [1e-5, 1], all-finite filter).
+# The other methods are bit-identical on synthetic markets (reproduction file). Added only:
+# the per-exercise-style DM tests as SECONDARY S7 (the review's section 1F).
+# Run: scripts/phase8/experiments.py --replication R1
+experiment_id = "EXP-8-SYN-R1-H5"
+title = "Replication R1 (seed 23): Architecture G (joint P-dynamics of spot and surface state, repricing with validated engines) against simple benchmarks for European and American option prices at 5 trading days, two synthetic P-worlds"
+evaluation_track = "future_forecast"
+price_provenance = "synthetic"
+exercise_styles = ["european", "american"]
+synthetic_disclaimer = "Synthetic data-generating processes with known dynamics. Results show whether the methods and the evaluation discriminate; they say nothing about real-market forecasting performance, and no real-market superiority is claimed."
+success_criteria = [
+  "VALIDITY: the universe is fixed before any method runs; every method has a status for every eligible target; the L1, L2 and L6 leakage checks pass for EVERY configured method at every checked origin (untestable is a failure); no origin or target lies in the sealed holdout",
+  "each primary hypothesis is reported with its two-sided Diebold-Mariano p-value, matched sample size, dates, effective dates and Holm-adjusted p-value whatever the outcome; an untestable member stays in the family with p = 1",
+]
+failure_criteria = [
+  "INVALID: any leakage check fails or is untestable, or any target enters the holdout (the results are then withdrawn, not reinterpreted)",
+  "a method that cannot be fitted on a fold is reported as not fitted there, never replaced by a tuned variant",
+]
+
+[[hypotheses]]
+id = "G01-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_var and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G02-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_var_pu and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G03-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_boot and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G04-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_mix and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G05-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_heston and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G06-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_var and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G07-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_var_pu and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G08-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_lsc_boot and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G09-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_mix and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G10-sv"
+kind = "primary"
+statement = "DGP sv, h = 5: g_heston and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G01-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_var and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G02-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_var_pu and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G03-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_boot and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G04-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_mix and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G05-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_heston and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G06-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_var and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G07-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_var_pu and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G08-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_lsc_boot and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G09-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_mix and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "G10-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 5: g_heston and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S1"
+kind = "secondary"
+statement = "point accuracy of every G method and frozen_iv against point persistence by DM on the absolute error of the median per half-spread (matched genuine targets)"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S2"
+kind = "secondary"
+statement = "parameter uncertainty (g_lsc_var_pu against g_lsc_var) and model averaging (g_mix against g_lsc_var and g_lsc_boot) by DM on CRPS"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S3"
+kind = "secondary"
+statement = "availability per method (eligible, attempted, genuine, fallback, missing input, numerical, abstain, error, not fitted, coverage); performance on own genuine forecasts and on the common sample; strata by exercise style, moneyness, maturity, liquidity (half-spread), ex-dividend in horizon and regime (terciles of trailing 21-day realized volatility)"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S4"
+kind = "secondary"
+statement = "calibration: PIT deciles and 50/80/95% coverage with sample sizes; effective number of dates per test"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S5"
+kind = "secondary"
+statement = "runtime per method (fit seconds, forecast milliseconds) and the registered selection rule: a G method is justified on synthetic data only if it beats BOTH frozen_iv and the strongest Phase 7 benchmark (Holm-rejected, negative mean difference) at h = 1 AND h = 5 in BOTH worlds, its genuine coverage is at least 95% of frozen_iv's on the targets it is meant for, and its forecast time per origin is at most 20 times frozen_iv's"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S7"
+kind = "secondary"
+statement = "the primary comparisons repeated separately on European and on American targets (matched genuine targets, two-sided DM, Holm within each style's family); g_heston abstains on American targets, so its American members are untestable (p = 1)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S6"
+kind = "secondary"
+statement = "model-implied early-exercise premiums under matched inputs (synthetic counterfactuals, never targets) and identification diagnostics (VAR eigenvalues, stable refits, Heston calibrations)"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "frozen implied volatility with time decay (protocol v2: own implied volatility, every training window of returns)"
+
+[[benchmarks]]
+id = "B7"
+description = "the strongest validated Phase 7 benchmark, garch: lowest mean CRPS per half-spread on its own genuine forecasts in EXP-7-SYN-R2, averaged over both worlds at h = 1 and 5 (rule fixed in docs/phase8/specification.md before the Phase 8 markets existed)"
+
+[[metrics]]
+id = "M1"
+loss = "crps"
+normalisation = "half_spread"
+aggregation = "date_level_mean"
+
+[[metrics]]
+id = "M2"
+loss = "absolute_error"
+normalisation = "half_spread"
+aggregation = "mean"
+
+[splits]
+scheme = "expanding walk-forward"
+horizon = 5
+initial_window = 250
+test_size = 21
+embargo = 5
+holdout = 250
+origin_step = 1
+
+[inference]
+alpha = 0.05
+holm_family = ["G01-sv", "G02-sv", "G03-sv", "G04-sv", "G05-sv", "G06-sv", "G07-sv", "G08-sv", "G09-sv", "G10-sv", "G01-sticky_strike", "G02-sticky_strike", "G03-sticky_strike", "G04-sticky_strike", "G05-sticky_strike", "G06-sticky_strike", "G07-sticky_strike", "G08-sticky_strike", "G09-sticky_strike", "G10-sticky_strike"]
+hac_lag = 4
+hac_kernel = "rectangular"
+bootstrap_block = 15
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "provisional: no economic threshold is used on synthetic data (statistical tests only, Holm-adjusted)"
+
+[holdout]
+definition = "the last 250 trading days of each synthetic market: generated, sealed, never an origin or a target; not opened in Phase 8"
+
+[data]
+dataset = "synthetic-8-markets-seed-23"
+fingerprint = "computed by scripts/phase8/experiments.py and written to docs/phase8/data/r1/meta.json"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261224
+markets = 23
+draws = 200
