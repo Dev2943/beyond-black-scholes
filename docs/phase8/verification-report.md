@@ -154,4 +154,8 @@ holdout.
 
 ## 9. CI and PR
 
-<!-- CI -->
+- **PR #11** (`phase-8` → `main`): open, **not merged**. Phase 9 has not started.
+- **Local gate:** ruff, format and mypy --strict clean (170 files); 1190 passed (default), 107
+  (`-m reference`), 27 (`-m benchmark`).
+- **CI on 6f2f541:** push 51322459151, pull request 51322506556. Both succeeded on Python
+  3.12.3 and 3.13.14 with the same counts, read from the job logs.
