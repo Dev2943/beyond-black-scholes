@@ -262,6 +262,8 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
         K = np.array([h.contract(int(c)).strike for c in qb.cids[sel]])
         m = np.log(K / spot[u]) / np.sqrt(tau[sel])
         surf[u] = fit_surface(spot[u], tau[sel], m, iv[sel])
+        if surf[u] is None:  # fewer than two expiries with enough points (counted since the
+            fails[f"{u}:no_surface_fit"] += 1  # Phase 7 run; it did not count these)
     return DayObs(day, spot, qb.cids, qb.bid, qb.ask, mid, iv, tau, surf, fails)
 
 

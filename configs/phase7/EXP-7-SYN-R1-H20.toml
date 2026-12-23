@@ -1,0 +1,262 @@
+# REPLICATION of EXP-7-SYN-H20 on fresh synthetic markets (seed 11). SYNTHETIC markets only.
+# Registered after EXP-7-SYN-H20 was declared INVALID for DGP sv (a leakage check failed; see
+# docs/phase7/leakage-diagnosis.md) and BEFORE any result on the seed-11 markets existed.
+# Identical design, hypotheses and family; only the market seed and the corrected
+# (NaN-aware) leakage comparator differ. Run: scripts/phase7/experiments.py --replication
+experiment_id = "EXP-7-SYN-R1-H20"
+title = "Replication (seed 11): forecasting benchmarks for European and American option prices at 20 trading days, two synthetic P-worlds"
+evaluation_track = "future_forecast"
+price_provenance = "synthetic"
+exercise_styles = ["european", "american"]
+synthetic_disclaimer = "Synthetic data-generating processes with known dynamics. Results show whether the methods and the evaluation discriminate; they say nothing about real-market forecasting performance, and no real-market superiority is claimed."
+success_criteria = [
+  "VALIDITY: every method is scored on identical targets; the L1 (future deleted), L2 (future perturbed) and L6 (training-only fit) checks pass at every checked origin; no origin or target lies in the sealed holdout",
+  "each primary hypothesis is reported with its two-sided Diebold-Mariano p-value and Holm-adjusted p-value whatever the outcome",
+]
+failure_criteria = [
+  "INVALID: any leakage check fails or any target enters the holdout (the results are then withdrawn, not reinterpreted)",
+  "a method that cannot be fitted on a fold (for example a non-stationary VAR) is reported as not justified there; it is never replaced by a tuned variant",
+]
+
+[[hypotheses]]
+id = "P1-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: frozen_iv and persistence have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B0"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P2-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: sticky_strike and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P3-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: sticky_moneyness and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P4-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: sticky_delta and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P5-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: historical_joint and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P6-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: garch and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P7-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: pca and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P8-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: var and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P9-sv"
+kind = "primary"
+statement = "DGP sv, h = 20: har_rv and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P1-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: frozen_iv and persistence have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B0"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P2-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: sticky_strike and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P3-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: sticky_moneyness and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P4-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: sticky_delta and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P5-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: historical_joint and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P6-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: garch and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P7-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: pca and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P8-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: var and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P9-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 20: har_rv and frozen_iv have equal expected CRPS per half-spread (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S1"
+kind = "secondary"
+statement = "point accuracy (MAE and RMSE of the predictive mean per half-spread), 80% and 95% interval coverage and the share of point forecasts inside the bid-ask quote, overall and by exercise style, moneyness, maturity and ex-dividend-in-horizon strata"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S2"
+kind = "secondary"
+statement = "model-implied early-exercise premiums under matched inputs (American mid minus the European counterfactual at the same implied volatility and dividends), by right, moneyness and dividend before expiry"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S3"
+kind = "secondary"
+statement = "computational cost, numerical failures (surface fallbacks, table clamps, non-finite draws) and identification diagnostics (PCA explained variance, VAR lag and stability, GARCH persistence, HAR R2)"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B0"
+description = "persistence: the last observed mid as a point forecast (a point-mass predictive distribution)"
+
+[[benchmarks]]
+id = "B1"
+description = "frozen implied volatility with time decay: the contract keeps its implied volatility, maturity shortens by h, spot from the shared bootstrap of historical h-day returns"
+
+[[metrics]]
+id = "M1"
+loss = "crps"
+normalisation = "half_spread"
+aggregation = "date_level_mean"
+
+[[metrics]]
+id = "M2"
+loss = "absolute_error"
+normalisation = "half_spread"
+aggregation = "mean"
+
+[splits]
+scheme = "expanding walk-forward"
+horizon = 20
+initial_window = 250
+test_size = 21
+embargo = 20
+holdout = 250
+origin_step = 5
+
+[inference]
+alpha = 0.05
+holm_family = ["P1-sv", "P2-sv", "P3-sv", "P4-sv", "P5-sv", "P6-sv", "P7-sv", "P8-sv", "P9-sv", "P1-sticky_strike", "P2-sticky_strike", "P3-sticky_strike", "P4-sticky_strike", "P5-sticky_strike", "P6-sticky_strike", "P7-sticky_strike", "P8-sticky_strike", "P9-sticky_strike"]
+hac_lag = 19
+hac_kernel = "rectangular"
+bootstrap_block = 60
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "provisional: no economic threshold is used on synthetic data (statistical tests only, Holm-adjusted)"
+
+[holdout]
+definition = "the last 250 trading days of each synthetic market: generated, sealed, never an origin or a target; not opened in Phase 7"
+
+[data]
+dataset = "synthetic-7-markets-replication-seed-11"
+fingerprint = "computed by scripts/phase7/experiments.py and written to docs/phase7/data/replication/meta.json"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261223
+markets = 11
+draws = 200

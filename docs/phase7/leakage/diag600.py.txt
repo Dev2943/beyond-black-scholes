@@ -1,0 +1,23 @@
+import sys, pickle; sys.path.insert(0,"src")
+import numpy as np
+from amopt.validation.synthetic_market import generate
+from amopt.validation import forecast_eval as fe
+mk, tb = generate("sv", n_days=1250, holdout=250, seed=7, quote_upto=625)
+mk = mk.truncated(625)
+pickle.dump((mk, tb), open("/tmp/p6a/sv625.pkl", "wb"))
+obs = fe.observe_all(mk, tb, 625)
+H, t = 1, 600
+cut = t - H - 21
+cfg = fe.EvalConfig(horizon=H)
+fitted, _, diag, _ = fe._fit_all(mk, obs, cfg.methods, cut, H)
+_, base, _ = fe._forecast_origin(mk, obs, tb, fitted, t, H, 50, cfg.seed)
+alt = mk.truncated(t); o2 = fe.observe_all(alt, tb, t)
+f2, _, _, _ = fe._fit_all(alt, o2, cfg.methods, cut, H)
+_, P2, _ = fe._forecast_origin(alt, o2, tb, f2, t, H, 50, cfg.seed)
+for k, v in base.items():
+    w = P2.get(k)
+    print(k, "present", w is not None, "equal", np.array_equal(v, w), "equal_nan", np.array_equal(v, w, equal_nan=True),
+          "nan_in_base", int(np.isnan(v).sum()), "max_abs_diff_finite", float(np.nanmax(np.abs(v - w))) if w is not None else None)
+# compare obs days <= t between the full and truncated observations
+d_iv = max(float(np.nanmax(np.abs(obs[d].iv - o2[d].iv))) if obs[d].iv.size else 0.0 for d in range(t + 1))
+print("max obs iv diff", d_iv, "nan pattern equal", all(np.array_equal(np.isnan(obs[d].iv), np.isnan(o2[d].iv)) for d in range(t+1)))

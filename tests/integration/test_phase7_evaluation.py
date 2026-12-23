@@ -93,3 +93,21 @@ def _history_panel(mk: Any, obs: Any, cut: int) -> tuple[Any, Any]:
 
     h = History(mk, cut)
     return h, build_panel(h, obs, cut)
+
+
+def test_the_leakage_comparator_treats_identical_nans_as_equal_and_nothing_else() -> None:
+    """Regression (Phase 7 run): identical forecasts containing NaN draws were reported as a
+    leak because NaN != NaN. The comparator must accept identical arrays, NaN positions
+    included, and still reject any difference."""
+    a = np.array([[1.0, np.nan], [2.0, 3.0]])
+    assert not np.array_equal(a, a.copy())  # the old comparison
+    assert fe.same_forecast(a, a.copy())
+    b = a.copy()
+    b[1, 1] = 3.0 + 1e-15
+    assert not fe.same_forecast(a, b)
+    c = a.copy()
+    c[0, 0] = np.nan
+    assert not fe.same_forecast(a, c)  # a NaN where there was a value
+    assert not fe.same_forecast(a, a[:1])
+    assert fe._same_diag({"x": [float("nan"), 1.0]}, {"x": [float("nan"), 1.0]})
+    assert not fe._same_diag({"x": [float("nan"), 1.0]}, {"x": [0.0, 1.0]})

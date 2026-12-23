@@ -48,13 +48,17 @@ def _fingerprint(mk: Any) -> str:
 
 
 SMOKE = "--smoke" in sys.argv  # a tiny run of the same code into /tmp (not the experiment)
+# --replication: the registered replication EXP-7-SYN-R1-H* (fresh markets, seed 11)
+REPLICATION = "--replication" in sys.argv
+SEED = 11 if REPLICATION else 7
+PATTERN = "EXP-7-SYN-R1-H*.toml" if REPLICATION else "EXP-7-SYN-H*.toml"
 
 
 def run_dgp(dgp: str) -> dict[str, Any]:
     t0 = time.perf_counter()
     log = lambda m: print(f"[{dgp}] {m}", flush=True)  # noqa: E731
     n_days, hold = (400, 60) if SMOKE else (1250, 250)
-    mk, tables = generate(dgp, n_days=n_days, holdout=hold, seed=7, progress=True)
+    mk, tables = generate(dgp, n_days=n_days, holdout=hold, seed=SEED, progress=True)
     t_gen = time.perf_counter() - t0
     log(f"generated in {t_gen:.0f} s, {tables.built} American tables")
     obs = fe.observe_all(mk, tables, mk.holdout_start - 1)
@@ -105,8 +109,7 @@ def run_dgp(dgp: str) -> dict[str, Any]:
 
 def main() -> None:
     regs = [
-        Preregistration.from_toml(p)
-        for p in sorted((ROOT / "configs" / "phase7").glob("EXP-*.toml"))
+        Preregistration.from_toml(p) for p in sorted((ROOT / "configs" / "phase7").glob(PATTERN))
     ]
     reg = Registry(REG)
     known = {e["experiment_id"] for e in reg.verify()}
@@ -114,7 +117,7 @@ def main() -> None:
         if p.experiment_id not in known:
             raise SystemExit(f"{p.experiment_id} is not registered: register it before running")
         reg.check_unchanged(p)
-    out_dir = Path("/tmp/phase7-smoke") if SMOKE else OUT
+    out_dir = Path("/tmp/phase7-smoke") if SMOKE else OUT / "replication" if REPLICATION else OUT
     out_dir.mkdir(parents=True, exist_ok=True)
     with mp.get_context("fork").Pool(len(DGPS)) as pool:
         results = pool.map(run_dgp, DGPS)
@@ -133,6 +136,7 @@ def main() -> None:
         "SYNTHETIC": "every number comes from simulated markets; none is market data",
         "registrations": {p.experiment_id: p.sha256 for p in regs},
         "fingerprints": {r["dgp"]: r["fingerprint"] for r in results},
+        "market_seed": SEED,
         "python": sys.version.split()[0],
         "numpy": np.__version__,
         "timing_s": {r["dgp"]: r["timing_s"] for r in results},

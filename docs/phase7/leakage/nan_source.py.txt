@@ -1,0 +1,12 @@
+import sys, pickle; sys.path.insert(0,"src")
+import numpy as np
+from amopt.validation import forecast_eval as fe
+from amopt.forecasting.methods import _cache_grid
+mk, tb = pickle.load(open("/tmp/p6a/sv625.pkl","rb"))
+obs = fe.observe_all(mk, tb, 625)
+nos = [d for d,o in obs.items() if o.surface.get("ETF") is None]
+print("ETF no-surface days:", nos)
+for d in range(585, 601):
+    for u in ("IDX","ETF"):
+        g = _cache_grid(obs[d], u, mk.dt)
+        if not np.all(np.isfinite(g)): print("day", d, u, "nonfinite grid nodes", int((~np.isfinite(g)).sum()), "of", g.size)

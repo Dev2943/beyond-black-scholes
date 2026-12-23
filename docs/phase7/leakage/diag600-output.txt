@@ -1,0 +1,12 @@
+persistence present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+frozen_iv present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+sticky_strike present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+sticky_moneyness present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+sticky_delta present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+historical_joint present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+garch present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+pca present True equal False equal_nan True nan_in_base 400 max_abs_diff_finite 0.0
+var present True equal False equal_nan True nan_in_base 400 max_abs_diff_finite 0.0
+har_rv present True equal True equal_nan True nan_in_base 0 max_abs_diff_finite 0.0
+max obs iv diff 0.0 nan pattern equal True
+EXIT 0

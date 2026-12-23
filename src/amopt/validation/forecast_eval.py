@@ -442,6 +442,24 @@ def eep_study(
 
 
 # ------------------------------------------------------------------------------- leakage
+def same_forecast(a: F64, b: F64) -> bool:
+    """Bit-for-bit equality of two forecast arrays, NaN positions included. (Until the Phase 7
+    run this used plain ``np.array_equal``, under which NaN != NaN: identical forecasts that
+    contain a non-finite draw were reported as a leak. Diagnosed in
+    docs/phase7/leakage-diagnosis.md.)"""
+    return a.shape == b.shape and bool(np.array_equal(a, b, equal_nan=True))
+
+
+def _same_diag(a: Any, b: Any) -> bool:
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same_diag(a[k], b[k]) for k in a)
+    if isinstance(a, list | tuple) and isinstance(b, list | tuple):
+        return len(a) == len(b) and all(_same_diag(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+        return True
+    return bool(a == b)
+
+
 def leakage_checks(
     mk: SyntheticMarket,
     tables: TableCache,
@@ -465,11 +483,11 @@ def leakage_checks(
             o2 = observe_all(alt, tables, t)
             f2, _, _, _ = _fit_all(alt, o2, cfg.methods, cut, H)
             _, P2, _ = _forecast_origin(alt, o2, tables, f2, t, H, 50, cfg.seed)
-            checks[label] = all(k in P2 and np.array_equal(v, P2[k]) for k, v in base.items())
+            checks[label] = all(k in P2 and same_forecast(v, P2[k]) for k, v in base.items())
         alt6 = mk.truncated(cut)
         o6 = {d: obs[d] for d in range(cut + 1)}
         _, _, diag6, _ = _fit_all(alt6, o6, cfg.methods, cut, H)
-        checks["L6_fit_on_training_only"] = diag6 == diag
+        checks["L6_fit_on_training_only"] = _same_diag(diag6, diag)
         res[str(t)] = checks
     res["all_pass"] = all(all(v.values()) for k, v in res.items() if isinstance(v, dict))
     return res
