@@ -189,3 +189,11 @@ the governance are ready (`real-data.md`).
 
 **Local gate after the corrections:** ruff, format and mypy --strict clean (172 files); 1202
 passed (default), 107 (`-m reference`), 27 (`-m benchmark`). CI: see §11.
+
+## 11. CI after the corrective patch
+
+- **CI on ca44566:** push 51406876198, pull request 51406886772. Both succeeded on Python
+  3.12.3 and 3.13.14 with the local counts (1202 default, 107 reference, 27 benchmark; mypy
+  clean on 172 files), read from the job logs.
+- **PR #11** is merged under the owner's conditional approval of 2026-12-23 once these
+  conditions hold. Phase 9 starts from the updated main.
