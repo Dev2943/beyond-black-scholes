@@ -298,6 +298,12 @@ outside Phase 7 and waits for the owner's approval of the next phase.
 
 - The local gate gave the same counts before pushing.
 
+**After the PR #10 review corrections (3871747):**
+- local gate: 1183 passed (default), 107 (`-m reference`), 27 (`-m benchmark`); ruff, format
+  and mypy --strict clean on 166 files;
+- CI: push 51311297177, pull request 51311303209. Both succeeded on Python 3.12.3 and 3.13.14
+  with the same counts, read from the job logs.
+
 ## 11. Corrections after the external review of PR #10, and EXP-7-SYN-R2 (protocol v2)
 
 The findings, their reproduction on a80eecf, the fixes, the 15 adversarial and regression
