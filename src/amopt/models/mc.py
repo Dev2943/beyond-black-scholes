@@ -19,6 +19,15 @@ Schemes (sources read 2026-12-22):
   compensator -lam m dt.
 * **Local volatility**: log-Euler, ln S += (r - q - s^2/2) dt + s sqrt(dt) Z, s = sigma(S, t).
 
+Discrete cash dividends (ADR-0014, model A, spot drop; Phase 6 audit decision): every
+simulator takes ``dividends`` = ((ex-date, amount), ...). Each ex-date before the last time must
+be one of the recording ``times``; the column at an ex-date holds the CUM-dividend price
+S(t_d-), the price an American holder exercises at, and the path continues from
+S(t_d+) = S(t_d-) - D. Where S(t_d-) <= D the stock goes to 0 and stays there (limited
+liability, ADR-0014 item 5). An ex-date at or after the last time has no effect. With
+dividends E[S_T] is no longer S0 e^{(r-q)T}, so the S_T control variate must not be used with
+that mean (european_mc refuses ``control_mean`` for dividend paths).
+
 Antithetic variates negate every normal (and use 1 - U for the QE uniforms); standard errors
 are then computed from the PAIR averages, so they remain valid. Every result records n paths,
 steps and the seed. Randomness is numpy's PCG64 (``default_rng(seed)``).
@@ -27,7 +36,7 @@ steps and the seed. Randomness is numpy's PCG64 (``default_rng(seed)``).
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -60,6 +69,7 @@ class Paths:
     seed: int
     scheme: str
     n_steps: int
+    dividends: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,14 +104,42 @@ def _uniforms(rng: np.random.Generator, n: int, anti: bool) -> F64:
 def _check(n_paths: int, anti: bool, times: F64) -> None:
     if n_paths <= 1 or (anti and n_paths % 2):
         raise ValueError("n_paths must be > 1 (and even with antithetics)")
-    if times[0] != 0 or np.any(np.diff(times) <= 0):
-        raise ValueError("times must start at 0 and increase strictly")
+    if times[0] != 0 or np.any(np.diff(times) <= 1e-12):
+        raise ValueError("times must start at 0 and increase strictly (steps > 1e-12 years)")
+
+
+def _div_map(times: F64, dividends: Sequence[tuple[float, float]]) -> dict[int, float]:
+    """Column index -> cash amount for the ex-dates before the last time."""
+    out: dict[int, float] = {}
+    last = float(times[-1])
+    prev = -math.inf
+    for t, d in sorted((float(t), float(d)) for t, d in dividends):
+        if not (math.isfinite(t) and math.isfinite(d) and t > 0 and d >= 0) or t <= prev:
+            raise ValueError("dividends need increasing finite ex-dates > 0 and amounts >= 0")
+        prev = t
+        if t >= last:
+            continue
+        j = int(np.searchsorted(times, t))
+        if j >= len(times) or times[j] != t:
+            raise ValueError(f"dividend ex-date {t} must be one of the recording times")
+        if d > 0:
+            out[j] = d
+    return out
+
+
+def _drop(x: F64, D: float) -> F64:
+    """Spot drop at an ex-date in log space; S <= D goes to 0 (x = -inf), absorbing."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        post = np.exp(x) - D
+        return np.where(post > 0, np.log(np.where(post > 0, post, 1.0)), -np.inf)
 
 
 def simulate_merton(p: Merton, S0: float, r: float, q: float, times: F64, n_paths: int,
-                    seed: int, antithetic: bool = True) -> Paths:  # fmt: skip
+                    seed: int, antithetic: bool = True,
+                    dividends: Sequence[tuple[float, float]] = ()) -> Paths:  # fmt: skip
     times = np.asarray(times, dtype=np.float64)
     _check(n_paths, antithetic, times)
+    dmap = _div_map(times, dividends)
     rng = np.random.default_rng(seed)
     x = np.full(n_paths, math.log(S0))
     out = np.empty((n_paths, len(times)))
@@ -114,17 +152,22 @@ def simulate_merton(p: Merton, S0: float, r: float, q: float, times: F64, n_path
         z2 = _normals(rng, n_paths, antithetic)
         x = x + mu * dt + p.sigma * math.sqrt(dt) * z + n * p.mu_j + p.delta * np.sqrt(n) * z2
         out[:, j] = np.exp(x)
-    return Paths(times, out, None, antithetic, seed, "merton-exact", len(times) - 1)
+        if j in dmap:
+            x = _drop(x, dmap[j])
+    return Paths(times, out, None, antithetic, seed, "merton-exact", len(times) - 1,
+                 tuple(dividends))  # fmt: skip
 
 
 def simulate_heston(model: Heston | Bates, S0: float, r: float, q: float, times: F64,
                     n_paths: int, seed: int, *, steps_per_interval: int = 1,
-                    scheme: str = "qe", antithetic: bool = True) -> Paths:  # fmt: skip
+                    scheme: str = "qe", antithetic: bool = True,
+                    dividends: Sequence[tuple[float, float]] = ()) -> Paths:  # fmt: skip
     """Heston (or Bates, when given a Bates model) paths recorded at ``times``."""
     if scheme not in ("qe", "euler_ft"):
         raise ValueError("scheme must be 'qe' or 'euler_ft'")
     times = np.asarray(times, dtype=np.float64)
     _check(n_paths, antithetic, times)
+    dmap = _div_map(times, dividends)
     jumps = isinstance(model, Bates)
     h = model.heston if isinstance(model, Bates) else model
     rng = np.random.default_rng(seed)
@@ -191,15 +234,19 @@ def simulate_heston(model: Heston | Bates, S0: float, r: float, q: float, times:
                 x = x - model.lam * model.m * dt + nj * model.mu_j + model.delta * np.sqrt(nj) * zj
         S_out[:, j] = np.exp(x)
         v_out[:, j] = np.maximum(v, 0.0)
+        if j in dmap:
+            x = _drop(x, dmap[j])
     name = ("bates-" if jumps else "heston-") + scheme
-    return Paths(times, S_out, v_out, antithetic, seed, name, total)
+    return Paths(times, S_out, v_out, antithetic, seed, name, total, tuple(dividends))
 
 
 def simulate_local_vol(sigma: Callable[[F64, float], F64], S0: float, r: float, q: float,
                        times: F64, n_paths: int, seed: int, *, steps_per_interval: int = 1,
-                       antithetic: bool = True) -> Paths:  # fmt: skip
+                       antithetic: bool = True,
+                       dividends: Sequence[tuple[float, float]] = ()) -> Paths:  # fmt: skip
     times = np.asarray(times, dtype=np.float64)
     _check(n_paths, antithetic, times)
+    dmap = _div_map(times, dividends)
     rng = np.random.default_rng(seed)
     x = np.full(n_paths, math.log(S0))
     out = np.empty((n_paths, len(times)))
@@ -209,13 +256,18 @@ def simulate_local_vol(sigma: Callable[[F64, float], F64], S0: float, r: float, 
     for j, big in enumerate(np.diff(times), start=1):
         dt = big / steps_per_interval
         for _ in range(steps_per_interval):
-            s = sigma(np.exp(x), t)
+            alive = np.isfinite(x)
+            s = np.zeros(n_paths)
+            s[alive] = sigma(np.exp(x[alive]), t)
             z = _normals(rng, n_paths, antithetic)
             x = x + (r - q - 0.5 * s * s) * dt + s * math.sqrt(dt) * z
             t += dt
             total += 1
         out[:, j] = np.exp(x)
-    return Paths(times, out, None, antithetic, seed, "localvol-log-euler", total)
+        if j in dmap:
+            x = _drop(x, dmap[j])
+    return Paths(times, out, None, antithetic, seed, "localvol-log-euler", total,
+                 tuple(dividends))  # fmt: skip
 
 
 def _pair_mean_se(x: F64, anti: bool) -> tuple[float, float]:
@@ -229,6 +281,8 @@ def european_mc(paths: Paths, K: float, r: float, *, call: bool,
                 control_mean: float | None = None) -> MCResult:  # fmt: skip
     """Discounted payoff at the last time. With ``control_mean`` = E[S_T] (= S0 e^{(r-q)T}
     under Q), S_T is used as a control variate with the optimal (estimated) coefficient."""
+    if control_mean is not None and _div_map(paths.times, paths.dividends):
+        raise ValueError("S_T control variate mean S0 e^{(r-q)T} is wrong with cash dividends")
     T = float(paths.times[-1])
     ST = paths.S[:, -1]
     pay = np.maximum(ST - K, 0.0) if call else np.maximum(K - ST, 0.0)

@@ -14,3 +14,20 @@
 | S6-10 | Dupire (1994), *Risk* 7(1); Gatheral (2006), *The Volatility Surface* | **not read** | the total-variance local-variance formula is **derived** in `docs/phase6/math-spec.md` §5 and checked against an independent finite-difference evaluation of Dupire's price form |
 | S6-11 | In 't Hout and Foulon (2010), ADI for Heston | **not read** | not used: no own 2D Heston FD was built in Phase 6 (risk R-6-03) |
 | S6-12 | QuantLib 1.40 | installed | references only: AnalyticHestonEngine, COSHestonEngine, BatesEngine, FdHestonVanillaEngine and FdBatesVanillaEngine (American). The bindings have no Merton jump-diffusion vanilla engine |
+
+## Open verification tasks (owner decision, Phase 6 audit)
+
+These primary sources have not been read. No production-level claim rests on them, and each
+formula they would confirm was taken from a read source or derived here and checked
+numerically. Each task is closed only by reading the original and recording the page or
+equation in this table and in the code docstring.
+
+| task | source | what to verify | current evidence |
+|---|---|---|---|
+| V6-1 | Heston (1993) | the model and the original characteristic function | the Albrecher et al. form (S6-1, read); agreement with QuantLib AnalyticHeston and COSHeston to 1e-13 |
+| V6-2 | Lord, Koekkoek, van Dijk (2010) | the full-truncation Euler scheme and their bias comparisons | textbook form; measured bias against COS (EXP-6-SYN-002) |
+| V6-3 | Dupire (1994); Gatheral (2006) | the total-variance local-variance formula | derived in math-spec §5; independent price-form check (relative ≤ 2.1e-3); FD and MC repricing of the surface |
+| V6-4 | In 't Hout and Foulon (2010) | ADI schemes before an own 2D Heston FD is built (postponed) | none needed until then; QuantLib FD is the named external reference |
+| V6-5 | Andersen and Broadie (2004) | the dual upper bound for LSM (postponed) | none; LSM is reported as an estimated lower bound only |
+| V6-6 | Broadie and Kaya (2006) | exact Heston simulation (optional bias reference) | not used |
+| V6-7 | Glasserman (2004) | variance-reduction and LSM-bias statements | the claims made in code are elementary (fixed-policy lower bound, Jensen's inequality) and are not attributed to the book |

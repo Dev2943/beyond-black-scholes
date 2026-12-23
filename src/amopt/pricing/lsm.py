@@ -7,14 +7,25 @@ basis of the state (their American-put example: a constant and the first three w
 Laguerre polynomials of S, 50 exercise dates per year up to and including expiry); a path
 exercises where the immediate payoff exceeds the fitted continuation value.
 
-Bias control: the exercise rule is FITTED on one set of paths and APPLIED to an independent
-second set (``price_paths``). A fixed, sub-optimal rule applied out of sample gives an
-unbiased estimate of a value no greater than the true Bermudan value (any fixed exercise rule
-is at most as good as the optimal one), so the result is a LOW-biased estimate. The in-sample
-estimate is also returned, for reference only. The estimate is for exercise at the given
-dates only (Bermudan); it is a lower bound for the American option, which can exercise at any
-time. Immediate exercise at t = 0 is compared with the estimate (the American holder may
-exercise now). No upper (dual) bound is computed in Phase 6.
+Bias control: the WHOLE exercise policy is fixed from the training paths and then applied,
+unchanged, to an independent second set (``price_paths``):
+
+* the regression coefficients at every exercise date are fitted on the training paths;
+* the decision to exercise immediately at t = 0 compares the payoff now with the training
+  estimate of the continuation value (the in-sample mean of the training cash flows), never
+  with the pricing-set estimate. (Phase 6 audit, finding 4: until 5b26894 the result was
+  max(pricing estimate, payoff now), which lets the evaluation sample choose the decision and
+  so biases the estimate upwards, E[max(X, c)] >= max(E[X], c).)
+
+A fixed policy evaluated on independent paths gives an unbiased estimate of THAT policy's
+value, which is no greater than the optimal Bermudan value (any fixed exercise rule is at most
+as good as the optimal one), which in turn is no greater than the American value. So ``value``
+is an ESTIMATED lower bound: low-biased in expectation, but any single estimate can exceed the
+true value by sampling error. ``lower_confidence_95`` = value - 1.645 se is a one-sided 95%
+statistical lower bound for the policy value (and so for the Bermudan and American values). It
+is a statistical statement, not a guaranteed numerical bound, and it carries no information
+about the regression error of the policy. No upper (dual) bound is computed (postponed by the
+owner; see the Phase 6 risk register). The in-sample estimate is returned for reference only.
 
 Nothing here knows about a model: paths come from any simulator (``amopt.models.mc``).
 """
@@ -52,14 +63,21 @@ def basis_poly2d(x: F64, v: F64 | None) -> F64:
 
 @dataclass(frozen=True)
 class LSMResult:
-    value: float  # out-of-sample (low-biased) estimate
+    value: float  # out-of-sample estimate of the training policy's value (low-biased)
     se: float
     in_sample: float
-    exercise_now: float
+    exercise_now: float  # the payoff of immediate exercise
     n_train: int
     n_price: int
     n_dates: int
     regression_condition_max: float
+    exercise_at_zero: bool = False  # the training policy exercises immediately
+    bound_kind: str = "estimated_lower_bound"  # never a guaranteed bound
+
+    @property
+    def lower_confidence_95(self) -> float:
+        """One-sided 95% statistical lower bound of the policy value (not a numerical bound)."""
+        return self.value - 1.645 * self.se
 
 
 def _payoff(S: F64, K: float, call: bool) -> F64:
@@ -123,10 +141,16 @@ def lsm_price(
     if price_antithetic:
         h = len(cash) // 2
         cash = 0.5 * (cash[:h] + cash[h:])
-    est = float(np.mean(cash))
-    se = float(np.std(cash, ddof=1) / math.sqrt(len(cash)))
     now = float(_payoff(np.array([price_S[0, 0]]), K, call)[0])
+    if float(train_S[0, 0]) != float(price_S[0, 0]):
+        raise ValueError("training and pricing paths must start from the same spot")
+    in_mean = float(np.mean(in_cash))
+    exercise = now > in_mean  # decided on training information only
+    if exercise:
+        est, se = now, 0.0
+    else:
+        est = float(np.mean(cash))
+        se = float(np.std(cash, ddof=1) / math.sqrt(len(cash)))
     return LSMResult(
-        max(est, now), se, float(np.mean(in_cash)), now, len(train_S), len(price_S),
-        len(times) - 1, cond,
+        est, se, in_mean, now, len(train_S), len(price_S), len(times) - 1, cond, exercise,
     )  # fmt: skip

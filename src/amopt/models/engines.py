@@ -4,7 +4,9 @@ The model carries its own volatility dynamics, so ``MarketState.volatility`` is 
 these engines (recorded in the diagnostics); spot, rate and dividend yield are used. Discrete
 cash dividends are not supported by the Fourier engines (UNSUPPORTED, never ignored), and
 American contracts are refused here: American prices come from :mod:`amopt.models.fd1d`
-(Merton, local volatility) and Monte Carlo least squares (:mod:`amopt.models.american`).
+(Merton, local volatility) and least-squares Monte Carlo;
+:class:`amopt.models.american.ModelEngine` routes every contract (American, cash dividends) to
+an engine that models it.
 """
 
 from __future__ import annotations

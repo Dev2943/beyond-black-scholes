@@ -1,0 +1,40 @@
+# pytest tests/unit/test_phase6_audit.py on commit 5b26894 (unfixed code), then /tmp probe outputs
+_______ test_a_failed_cos_price_cannot_produce_a_successful_calibration ________
+    def test_a_failed_cos_price_cannot_produce_a_successful_calibration(
+____________ test_failed_iv_inversions_cannot_vanish_from_the_rmse _____________
+    def test_failed_iv_inversions_cannot_vanish_from_the_rmse(monkeypatch: pytest.MonkeyPatch) -> None:
+_________ test_synthetic_quotes_do_not_silently_drop_failed_inversions _________
+    def test_synthetic_quotes_do_not_silently_drop_failed_inversions() -> None:
+E         comparison failed
+PASSED tests/unit/test_phase6_audit.py::test_fourier_pricers_reject_non_finite_inputs[bad3]
+PASSED tests/unit/test_phase6_audit.py::test_fourier_pricers_reject_non_finite_inputs[bad4]
+PASSED tests/unit/test_phase6_audit.py::test_fourier_prices_on_a_valid_model_stay_ok_and_inside_bounds
+FAILED tests/unit/test_phase6_audit.py::test_fourier_pricers_reject_non_finite_inputs[bad0]
+FAILED tests/unit/test_phase6_audit.py::test_fourier_pricers_reject_non_finite_inputs[bad1]
+FAILED tests/unit/test_phase6_audit.py::test_fourier_pricers_reject_non_finite_inputs[bad2]
+FAILED tests/unit/test_phase6_audit.py::test_a_non_martingale_characteristic_function_is_not_ok
+FAILED tests/unit/test_phase6_audit.py::test_gil_pelaez_does_not_accept_a_truncated_integral
+FAILED tests/unit/test_phase6_audit.py::test_prices_outside_no_arbitrage_bounds_are_flagged_not_clipped
+FAILED tests/unit/test_phase6_audit.py::test_a_failed_cos_price_cannot_produce_a_successful_calibration
+FAILED tests/unit/test_phase6_audit.py::test_failed_iv_inversions_cannot_vanish_from_the_rmse
+FAILED tests/unit/test_phase6_audit.py::test_synthetic_quotes_do_not_silently_drop_failed_inversions
+FAILED tests/unit/test_phase6_audit.py::test_fd1d_does_not_return_a_negative_price_from_a_non_m_matrix
+FAILED tests/unit/test_phase6_audit.py::test_fd1d_central_scheme_refuses_a_non_m_matrix
+FAILED tests/unit/test_phase6_audit.py::test_fd1d_jump_iterations_converge_or_fail
+FAILED tests/unit/test_phase6_audit.py::test_fd1d_american_solution_passes_the_lcp_acceptance_test_unclipped
+FAILED tests/unit/test_phase6_audit.py::test_lsm_exercise_now_is_decided_on_training_paths_only
+14 failed, 3 passed in 2.00s
+GP tail FourierResult(value=-0.0005617932425820982, error_estimate=2.3065948694110728e-14, ok=True, method='gil_pelaez', detail='upper=400') true 0.017028220861121213
+COS nonmart FourierResult(value=2.6534253734563436, error_estimate=2.842170943040401e-14, ok=True, method='cos', detail='N=1024, L=18') true 7.733273453341766
+COS S=inf FourierResult(value=nan, error_estimate=nan, ok=False, method='cos', detail='N=1024, L=18')
+COS r=nan FourierResult(value=nan, error_estimate=nan, ok=False, method='cos', detail='N=1024, L=18')
+FD peclet 51 FD1DResult(value=-0.05514901935667014, ok=True, reason='ok', nx=51, nt=50, max_policy_iterations=0) true 0.0
+FD peclet call 51 FD1DResult(value=13.933768823666705, ok=True, reason='ok', nx=51, nt=50, max_policy_iterations=0) true 14.033270926811909
+FD peclet 101 FD1DResult(value=0.0011209695415639019, ok=True, reason='ok', nx=101, nt=50, max_policy_iterations=0) true 0.0
+FD peclet call 101 FD1DResult(value=14.047015290979193, ok=True, reason='ok', nx=101, nt=50, max_policy_iterations=0) true 14.033270926811909
+jump nt 8 it 3 31.89551029471014 ref 33.6846499491351
+jump nt 8 it 50 33.68501813337696 ref 33.6846499491351
+jump nt 16 it 3 33.104641588374214 ref 33.6846499491351
+jump nt 16 it 50 33.686259889512144 ref 33.6846499491351
+jump nt 400 it 3 33.686348155447284 ref 33.6846499491351
+jump nt 400 it 50 33.686503491847255 ref 33.6846499491351

@@ -1,0 +1,30 @@
+import math, numpy as np
+from amopt.pricing.fourier import cos_price, gil_pelaez_price
+from amopt.pricing.bsm import *  # noqa
+from amopt.models.fd1d import price_fd1d, FD1DConfig
+from amopt.models.dynamics import Merton, merton_series_price
+from scipy.stats import norm
+def bs(S,K,T,r,q,s,call):
+    d1=(math.log(S/K)+(r-q+.5*s*s)*T)/(s*math.sqrt(T)); d2=d1-s*math.sqrt(T)
+    c=S*math.exp(-q*T)*norm.cdf(d1)-K*math.exp(-r*T)*norm.cdf(d2)
+    return c if call else c-S*math.exp(-q*T)+K*math.exp(-r*T)
+def cf_bs(s,r,q,comp=True):
+    return lambda u,T: np.exp(1j*u*((r-q-(.5*s*s if comp else 0))*T)-.5*s*s*T*u*u)
+# GP tail
+s,T=0.01,1/365
+g=gil_pelaez_price(cf_bs(s,.03,0),100,100,T,.03,0,is_call=False); print("GP tail", g, "true", bs(100,100,T,.03,0,s,False))
+# non-martingale
+c=cos_price(cf_bs(.4,.03,0,False),100,130,1,.03,0,is_call=True); print("COS nonmart", c, "true", bs(100,130,1,.03,0,.4,True))
+try: print("COS S=inf", cos_price(cf_bs(.2,.03,0),math.inf,100,1,.03,0,is_call=False))
+except Exception as e: print("raised",e)
+print("COS r=nan", cos_price(cf_bs(.2,.03,0),100,100,1,math.nan,0,is_call=False))
+# FD peclet
+for nx in (51,101):
+    r=price_fd1d(100,100,1,0.2,0,call=False,american=False,sigma=0.01,cfg=FD1DConfig(nx=nx,nt=50)); print("FD peclet",nx,r, "true",bs(100,100,1,.2,0,.01,False))
+    r=price_fd1d(100,105,1,0.2,0,call=True,american=False,sigma=0.01,cfg=FD1DConfig(nx=nx,nt=50)); print("FD peclet call",nx,r, "true",bs(100,105,1,.2,0,.01,True))
+# jump iterations
+m=Merton(0.2,5.0,-0.1,0.2)
+ref=merton_series_price(m,100,100,5,0.03,0,call=False)[0]
+for nt in (8,16,400):
+    for it in (3,50):
+        r=price_fd1d(100,100,5,0.03,0,call=False,american=False,sigma=0.2,lam=5,mu_j=-0.1,delta=0.2,cfg=FD1DConfig(nt=nt,jump_iterations=it)); print("jump nt",nt,"it",it,r.value,"ref",ref)

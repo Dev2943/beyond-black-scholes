@@ -77,3 +77,40 @@ def test_lsm_american_against_quantlib_fd(model: Heston | Bates) -> None:
                     basis=basis_poly2d, price_antithetic=True)  # fmt: skip
     assert eu < res.value < ref + 3 * res.se
     assert ref > eu  # QuantLib's American carries an early-exercise premium
+
+
+def _ql_div(K: float, *, american: bool) -> float:
+    """QuantLib FdHestonVanillaEngine with two cash dividends (its spot-drop convention)."""
+    ql.Settings.instance().evaluationDate = TODAY
+    rts = ql.YieldTermStructureHandle(ql.FlatForward(TODAY, R, DC, ql.Continuous))
+    qts = ql.YieldTermStructureHandle(ql.FlatForward(TODAY, Q, DC, ql.Continuous))
+    s0 = ql.QuoteHandle(ql.SimpleQuote(S))
+    m = ql.HestonModel(ql.HestonProcess(rts, qts, s0, HES.v0, HES.kappa, HES.theta, HES.xi,
+                                        HES.rho))  # fmt: skip
+    divs = ql.DividendVector([TODAY + 110, TODAY + 292], [2.0, 2.0])
+    ex = ql.AmericanExercise(TODAY, TODAY + 365) if american else ql.EuropeanExercise(TODAY + 365)
+    o = ql.VanillaOption(ql.PlainVanillaPayoff(ql.Option.Put, K), ex)
+    o.setPricingEngine(ql.FdHestonVanillaEngine(m, divs, 200, 400, 100))
+    return float(o.NPV())
+
+
+@pytest.mark.parametrize("K", [90.0, 110.0])
+def test_heston_cash_dividends_against_quantlib_fd(K: float) -> None:
+    """Our spot-drop Monte Carlo (European) and LSM (American) under Heston with two cash
+    dividends against QuantLib's FD engine with the same schedule (Phase 6 audit decision)."""
+    from amopt.models.mc import european_mc
+
+    divs = ((110 / 365, 2.0), (292 / 365, 2.0))
+    t_eu = np.array([0.0, 110 / 365, 292 / 365, 1.0])
+    P = simulate_heston(HES, S, R, Q, t_eu, 400_000, 9, steps_per_interval=16, dividends=divs)
+    mc = european_mc(P, K, R, call=False)
+    ref_eu = _ql_div(K, american=False)
+    assert abs(mc.value - ref_eu) <= 3.5 * mc.se + 2e-3
+    times = np.unique(np.concatenate([np.linspace(0, 1, 51), [d[0] for d in divs]]))
+    tr = simulate_heston(HES, S, R, Q, times, 100_000, 11, steps_per_interval=4, dividends=divs)
+    pr = simulate_heston(HES, S, R, Q, times, 200_000, 12, steps_per_interval=4, dividends=divs)
+    ls = lsm_price(tr.S, pr.S, times, K, R, call=False, train_v=tr.v, price_v=pr.v,
+                   basis=basis_poly2d, price_antithetic=True)  # fmt: skip
+    ref_am = _ql_div(K, american=True)
+    assert ref_eu < ref_am
+    assert ref_eu - 3 * mc.se < ls.value < ref_am + 3 * ls.se  # LSM: a low-biased estimate

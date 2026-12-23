@@ -11,6 +11,8 @@
    "d_cos_gp": 6.542784922788231e-12,
    "d_cos_ref": 1.12557261688212e-14,
    "gil_pelaez": 4.826670210889006e-05,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 4.826670866293071e-05,
    "reference_kind": "merton_series"
@@ -25,6 +27,8 @@
    "d_cos_gp": 6.536993168992922e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 40.03944684839638,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 40.039446848402925,
    "reference_kind": "merton_series"
@@ -39,6 +43,8 @@
    "d_cos_gp": 1.4836118444883084e-12,
    "d_cos_ref": 1.5730472480157687e-14,
    "gil_pelaez": 0.02081149905690438,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.020811499058403723,
    "reference_kind": "merton_series"
@@ -53,6 +59,8 @@
    "d_cos_gp": 1.4779288903810084e-12,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 20.089777244853224,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 20.089777244854716,
    "reference_kind": "merton_series"
@@ -67,6 +75,8 @@
    "d_cos_gp": 6.350475700855895e-14,
    "d_cos_ref": 1.3322676295501878e-15,
    "gil_pelaez": 1.4283704413858231,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 1.428370441385888,
    "reference_kind": "merton_series"
@@ -81,6 +91,8 @@
    "d_cos_gp": 5.684341886080802e-14,
    "d_cos_ref": 8.43769498715119e-15,
    "gil_pelaez": 1.52690335128419,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 1.5269033512842554,
    "reference_kind": "merton_series"
@@ -95,6 +107,8 @@
    "d_cos_gp": 1.2327916465437738e-12,
    "d_cos_ref": 1.0658141036401503e-14,
    "gil_pelaez": 19.872158292921938,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 19.87215829292316,
    "reference_kind": "merton_series"
@@ -109,6 +123,8 @@
    "d_cos_gp": 1.2310274327687054e-12,
    "d_cos_ref": 2.8002231609869366e-14,
    "gil_pelaez": 0.00025836692237212085,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.00025836692357514605,
    "reference_kind": "merton_series"
@@ -123,6 +139,8 @@
    "d_cos_gp": 4.32720526077901e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 39.84233364374832,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 39.84233364375264,
    "reference_kind": "merton_series"
@@ -137,6 +155,8 @@
    "d_cos_gp": 4.333701264871721e-12,
    "d_cos_ref": 1.1563076732413633e-14,
    "gil_pelaez": 8.818507956630746e-07,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 8.818551178012628e-07,
    "reference_kind": "merton_series"
@@ -151,6 +171,8 @@
    "d_cos_gp": 6.823082246767975e-12,
    "d_cos_ref": 4.687873353392824e-15,
    "gil_pelaez": 0.0019100607651409973,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.0019100607719687674,
    "reference_kind": "merton_series"
@@ -165,6 +187,8 @@
    "d_cos_gp": 6.821210263296962e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 40.19999855772227,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 40.19999855772907,
    "reference_kind": "merton_series"
@@ -179,6 +203,8 @@
    "d_cos_gp": 1.7258694473554215e-12,
    "d_cos_ref": 1.1102230246251565e-16,
    "gil_pelaez": 0.15584994179346268,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.15584994179518866,
    "reference_kind": "merton_series"
@@ -193,6 +219,8 @@
    "d_cos_gp": 1.7195134205394424e-12,
    "d_cos_ref": 0.0,
    "gil_pelaez": 20.50296944993545,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 20.50296944993717,
    "reference_kind": "merton_series"
@@ -207,6 +235,8 @@
    "d_cos_gp": 2.913225216616411e-13,
    "d_cos_ref": 4.440892098500626e-15,
    "gil_pelaez": 3.3103554091571965,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 3.3103554091574834,
    "reference_kind": "merton_series"
@@ -221,6 +251,8 @@
    "d_cos_gp": 2.8421709430404007e-13,
    "d_cos_ref": 2.6645352591003757e-15,
    "gil_pelaez": 3.806505928484043,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 3.80650592848433,
    "reference_kind": "merton_series"
@@ -235,6 +267,8 @@
    "d_cos_gp": 1.3891110484109959e-12,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 19.402890152007316,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 19.40289015200874,
    "reference_kind": "merton_series"
@@ -249,6 +283,8 @@
    "d_cos_gp": 1.3951062527439717e-12,
    "d_cos_ref": 2.2273849431542203e-14,
    "gil_pelaez": 0.0480716825190346,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.04807168252045198,
    "reference_kind": "merton_series"
@@ -263,6 +299,8 @@
    "d_cos_gp": 4.490630090003833e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 39.20595451569312,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 39.20595451569759,
    "reference_kind": "merton_series"
@@ -277,6 +315,8 @@
    "d_cos_gp": 4.506141987326018e-12,
    "d_cos_ref": 2.272216702986496e-14,
    "gil_pelaez": 0.00016705738970171705,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.00016705739418513687,
    "reference_kind": "merton_series"
@@ -291,6 +331,8 @@
    "d_cos_gp": 7.764129617005011e-12,
    "d_cos_ref": 2.5673907444456745e-16,
    "gil_pelaez": 0.058230210032917284,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.05823021004068116,
    "reference_kind": "merton_series"
@@ -305,6 +347,8 @@
    "d_cos_gp": 7.759126674500294e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 40.83648157203923,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 40.836481572047,
    "reference_kind": "merton_series"
@@ -319,6 +363,8 @@
    "d_cos_gp": 2.6574298317427747e-12,
    "d_cos_ref": 1.3100631690576847e-14,
    "gil_pelaez": 1.026616218052979,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 1.0266162180556233,
    "reference_kind": "merton_series"
@@ -333,6 +379,8 @@
    "d_cos_gp": 2.6574298317427747e-12,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 22.395956909089136,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 22.39595690909178,
    "reference_kind": "merton_series"
@@ -347,6 +395,8 @@
    "d_cos_gp": 1.1306511282782594e-12,
    "d_cos_ref": 2.5757174171303632e-14,
    "gil_pelaez": 6.363899869403568,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 6.363899869404673,
    "reference_kind": "merton_series"
@@ -361,6 +411,8 @@
    "d_cos_gp": 1.1368683772161603e-12,
    "d_cos_ref": 1.2434497875801753e-14,
    "gil_pelaez": 8.324329889469553,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 8.324329889470677,
    "reference_kind": "merton_series"
@@ -375,6 +427,8 @@
    "d_cos_gp": 2.1245227799226996e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 19.28826975246757,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 19.288269752469674,
    "reference_kind": "merton_series"
@@ -389,6 +443,8 @@
    "d_cos_gp": 2.120970066243899e-12,
    "d_cos_ref": 8.881784197001252e-16,
    "gil_pelaez": 1.8397891015633938,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 1.8397891015655157,
    "reference_kind": "merton_series"
@@ -403,6 +459,8 @@
    "d_cos_gp": 5.051958851254312e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 37.10857035258998,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 37.108570352595024,
    "reference_kind": "merton_series"
@@ -417,6 +475,8 @@
    "d_cos_gp": 5.048850226785362e-12,
    "d_cos_ref": 1.1601830607332886e-14,
    "gil_pelaez": 0.2511790307156434,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 0.25117903072070386,
    "reference_kind": "merton_series"
@@ -431,6 +491,8 @@
    "d_cos_gp": 1.2597256571211801e-11,
    "d_cos_ref": 1.7541523789077473e-14,
    "gil_pelaez": 1.1530462462619013,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 1.153046246274481,
    "reference_kind": "merton_series"
@@ -445,6 +507,8 @@
    "d_cos_gp": 1.2597922705026576e-11,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 44.63351011082984,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 44.633510110842415,
    "reference_kind": "merton_series"
@@ -459,6 +523,8 @@
    "d_cos_gp": 7.315925643069932e-12,
    "d_cos_ref": 1.3322676295501878e-14,
    "gil_pelaez": 4.523399975778304,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 4.5233999757856065,
    "reference_kind": "merton_series"
@@ -473,6 +539,8 @@
    "d_cos_gp": 7.318590178329032e-12,
    "d_cos_ref": 3.552713678800501e-15,
    "gil_pelaez": 30.789704311845085,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 30.7897043118524,
    "reference_kind": "merton_series"
@@ -487,6 +555,8 @@
    "d_cos_gp": 5.4143356464919634e-12,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 11.098625164660774,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 11.098625164666153,
    "reference_kind": "merton_series"
@@ -501,6 +571,8 @@
    "d_cos_gp": 5.4143356464919634e-12,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 20.1507699722264,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 20.150769972231796,
    "reference_kind": "merton_series"
@@ -515,6 +587,8 @@
    "d_cos_gp": 5.851319428984425e-12,
    "d_cos_ref": 5.3290705182007514e-14,
    "gil_pelaez": 20.829530440378832,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 20.82953044038463,
    "reference_kind": "merton_series"
@@ -529,6 +603,8 @@
    "d_cos_gp": 5.8548721426632255e-12,
    "d_cos_ref": 3.019806626980426e-14,
    "gil_pelaez": 12.667515719443301,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 12.667515719449126,
    "reference_kind": "merton_series"
@@ -543,6 +619,8 @@
    "d_cos_gp": 8.022027486731531e-12,
    "d_cos_ref": 4.263256414560601e-14,
    "gil_pelaez": 33.11298771854722,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 33.112987718555196,
    "reference_kind": "merton_series"
@@ -557,6 +635,8 @@
    "d_cos_gp": 8.022027486731531e-12,
    "d_cos_ref": 8.881784197001252e-16,
    "gil_pelaez": 7.736813469110537,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 7.73681346911856,
    "reference_kind": "merton_series"
@@ -571,6 +651,8 @@
    "d_cos_gp": 1.800293247811169e-11,
    "d_cos_ref": 6.661338147750939e-15,
    "gil_pelaez": 2.288870365497182,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 2.2888703655151783,
    "reference_kind": "merton_series"
@@ -585,6 +667,8 @@
    "d_cos_gp": 1.7998047496803338e-11,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 48.323518928190055,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 48.32351892820809,
    "reference_kind": "merton_series"
@@ -599,6 +683,8 @@
    "d_cos_gp": 1.2655654302307084e-11,
    "d_cos_ref": 2.220446049250313e-14,
    "gil_pelaez": 6.190832905071282,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 6.190832905083916,
    "reference_kind": "merton_series"
@@ -613,6 +699,8 @@
    "d_cos_gp": 1.2654766123887384e-11,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 37.4091170541298,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 37.40911705414249,
    "reference_kind": "merton_series"
@@ -627,6 +715,8 @@
    "d_cos_gp": 1.0361489444221661e-11,
    "d_cos_ref": 2.842170943040401e-14,
    "gil_pelaez": 12.253446634005869,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 12.253446634016202,
    "reference_kind": "merton_series"
@@ -641,6 +731,8 @@
    "d_cos_gp": 1.035971308738226e-11,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 28.655366369430027,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 28.655366369440404,
    "reference_kind": "merton_series"
@@ -655,6 +747,8 @@
    "d_cos_gp": 1.0157208407690632e-11,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 20.249092477294923,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 20.249092477305044,
    "reference_kind": "merton_series"
@@ -669,6 +763,8 @@
    "d_cos_gp": 1.0153655694011832e-11,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 21.834647799084728,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 21.8346477990949,
    "reference_kind": "merton_series"
@@ -683,6 +779,8 @@
    "d_cos_gp": 1.156053031081683e-11,
    "d_cos_ref": 3.552713678800501e-15,
    "gil_pelaez": 29.8393349894954,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 29.839334989506963,
    "reference_kind": "merton_series"
@@ -697,6 +795,8 @@
    "d_cos_gp": 1.155697759713803e-11,
    "d_cos_ref": 5.684341886080802e-14,
    "gil_pelaez": 16.608525897650846,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "merton",
    "reference": 16.60852589766246,
    "reference_kind": "merton_series"
@@ -711,6 +811,8 @@
    "d_cos_gp": 5.69585931022168e-12,
    "d_cos_ref": 3.642256239478956e-15,
    "gil_pelaez": 8.185452315956354e-12,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 1.3877669369938556e-11,
    "reference_kind": "quantlib_analytic"
@@ -725,6 +827,8 @@
    "d_cos_gp": 5.6985527407960035e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 40.03939858170246,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 40.039398581708134,
    "reference_kind": "quantlib_analytic"
@@ -739,6 +843,8 @@
    "d_cos_gp": 3.1096619962193983e-12,
    "d_cos_ref": 2.5695591487906455e-15,
    "gil_pelaez": 0.00018069225130545874,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.0001806922544176903,
    "reference_kind": "quantlib_analytic"
@@ -753,6 +859,8 @@
    "d_cos_gp": 3.112177182629239e-12,
    "d_cos_ref": 1.0658141036401503e-14,
    "gil_pelaez": 20.069146438047625,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 20.069146438050726,
    "reference_kind": "quantlib_analytic"
@@ -767,6 +875,8 @@
    "d_cos_gp": 9.42801392511683e-13,
    "d_cos_ref": 1.2434497875801753e-14,
    "gil_pelaez": 1.7099701593245555,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 1.7099701593255108,
    "reference_kind": "quantlib_analytic"
@@ -781,6 +891,8 @@
    "d_cos_gp": 9.450218385609332e-13,
    "d_cos_ref": 6.661338147750939e-15,
    "gil_pelaez": 1.8085030692229154,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 1.808503069223867,
    "reference_kind": "quantlib_analytic"
@@ -795,6 +907,8 @@
    "d_cos_gp": 1.5063505998114124e-12,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 19.87189997209444,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 19.87189997209596,
    "reference_kind": "quantlib_analytic"
@@ -809,6 +923,8 @@
    "d_cos_gp": 1.5127722293291563e-12,
    "d_cos_ref": 1.0813087443336307e-14,
    "gil_pelaez": 4.609486194507888e-08,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 4.6096363904220765e-08,
    "reference_kind": "quantlib_analytic"
@@ -823,6 +939,8 @@
    "d_cos_gp": 2.4158453015843406e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 39.84233276189511,
+   "gp_detail": "upper=400; within 1e-08 of a no-arbitrage bound (value not altered)",
+   "gp_ok": true,
    "model": "heston",
    "reference": 39.842332761897545,
    "reference_kind": "quantlib_analytic"
@@ -837,6 +955,8 @@
    "d_cos_gp": 2.4204972315101982e-12,
    "d_cos_ref": 2.186688065712659e-15,
    "gil_pelaez": -2.4204972315101982e-12,
+   "gp_detail": "upper=400; within 1e-08 of a no-arbitrage bound (value not altered)",
+   "gp_ok": true,
    "model": "heston",
    "reference": 2.186688065712659e-15,
    "reference_kind": "quantlib_analytic"
@@ -851,6 +971,8 @@
    "d_cos_gp": 6.874089405334294e-12,
    "d_cos_ref": 3.4555691641457997e-15,
    "gil_pelaez": 0.003734155544883322,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.0037341555517539557,
    "reference_kind": "quantlib_analytic"
@@ -865,6 +987,8 @@
    "d_cos_gp": 6.870948254800169e-12,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 40.20182265250201,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 40.201822652508866,
    "reference_kind": "quantlib_analytic"
@@ -879,6 +1003,8 @@
    "d_cos_gp": 1.7560952692008414e-12,
    "d_cos_ref": 5.578870698741412e-15,
    "gil_pelaez": 0.2167852853049368,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.21678528530669847,
    "reference_kind": "quantlib_analytic"
@@ -893,6 +1019,8 @@
    "d_cos_gp": 1.7621459846850485e-12,
    "d_cos_ref": 1.0658141036401503e-14,
    "gil_pelaez": 20.563904793446923,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 20.563904793448675,
    "reference_kind": "quantlib_analytic"
@@ -907,6 +1035,8 @@
    "d_cos_gp": 3.19300141882195e-13,
    "d_cos_ref": 4.440892098500626e-15,
    "gil_pelaez": 3.618583991212631,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 3.618583991212955,
    "reference_kind": "quantlib_analytic"
@@ -921,6 +1051,8 @@
    "d_cos_gp": 3.126388037344441e-13,
    "d_cos_ref": 4.440892098500626e-15,
    "gil_pelaez": 4.114734510539478,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 4.114734510539795,
    "reference_kind": "quantlib_analytic"
@@ -935,6 +1067,8 @@
    "d_cos_gp": 1.4281908988778014e-12,
    "d_cos_ref": 4.973799150320701e-14,
    "gil_pelaez": 19.380380102399528,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 19.380380102401006,
    "reference_kind": "quantlib_analytic"
@@ -949,6 +1083,8 @@
    "d_cos_gp": 1.4411805082659157e-12,
    "d_cos_ref": 2.1496693314304594e-14,
    "gil_pelaez": 0.025561632911242582,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.02556163291270526,
    "reference_kind": "quantlib_analytic"
@@ -963,6 +1099,8 @@
    "d_cos_gp": 4.561684363579843e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 39.205824590947515,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 39.20582459095208,
    "reference_kind": "quantlib_analytic"
@@ -977,6 +1115,8 @@
    "d_cos_gp": 4.557183623521421e-12,
    "d_cos_ref": 6.439090254918567e-15,
    "gil_pelaez": 3.713264410005069e-05,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 3.713264865079522e-05,
    "reference_kind": "quantlib_analytic"
@@ -991,6 +1131,8 @@
    "d_cos_gp": 7.942480007017139e-12,
    "d_cos_ref": 2.7755575615628914e-16,
    "gil_pelaez": 0.35767714349867674,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.3576771435066195,
    "reference_kind": "quantlib_analytic"
@@ -1005,6 +1147,8 @@
    "d_cos_gp": 7.94386778579792e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 41.13592850550499,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 41.13592850551293,
    "reference_kind": "quantlib_analytic"
@@ -1019,6 +1163,8 @@
    "d_cos_gp": 2.8541613517063524e-12,
    "d_cos_ref": 1.1102230246251565e-14,
    "gil_pelaez": 1.8287121258914567,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 1.8287121258942998,
    "reference_kind": "quantlib_analytic"
@@ -1033,6 +1179,8 @@
    "d_cos_gp": 2.8563817977556027e-12,
    "d_cos_ref": 2.4868995751603507e-14,
    "gil_pelaez": 23.198052816927614,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 23.198052816930446,
    "reference_kind": "quantlib_analytic"
@@ -1047,6 +1195,8 @@
    "d_cos_gp": 1.3500311979441904e-12,
    "d_cos_ref": 1.509903313490213e-14,
    "gil_pelaez": 6.633790703674748,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 6.633790703676083,
    "reference_kind": "quantlib_analytic"
@@ -1061,6 +1211,8 @@
    "d_cos_gp": 1.3571366253017914e-12,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 8.594220723740726,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 8.594220723742065,
    "reference_kind": "quantlib_analytic"
@@ -1075,6 +1227,8 @@
    "d_cos_gp": 2.41229258790554e-12,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 18.71357263497761,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 18.713572634979986,
    "reference_kind": "quantlib_analytic"
@@ -1089,6 +1243,8 @@
    "d_cos_gp": 2.4158453015843406e-12,
    "d_cos_ref": 4.729550084903167e-14,
    "gil_pelaez": 1.265091984073436,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 1.2650919840758046,
    "reference_kind": "quantlib_analytic"
@@ -1103,6 +1259,8 @@
    "d_cos_gp": 5.314859663485549e-12,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 36.95154064751577,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 36.95154064752112,
    "reference_kind": "quantlib_analytic"
@@ -1117,6 +1275,8 @@
    "d_cos_gp": 5.3161919311150996e-12,
    "d_cos_ref": 2.030320356283255e-14,
    "gil_pelaez": 0.09414932564143763,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 0.09414932564677413,
    "reference_kind": "quantlib_analytic"
@@ -1131,6 +1291,8 @@
    "d_cos_gp": 1.3494538819713853e-11,
    "d_cos_ref": 2.220446049250313e-15,
    "gil_pelaez": 2.5897601430947006,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 2.589760143108193,
    "reference_kind": "quantlib_analytic"
@@ -1145,6 +1307,8 @@
    "d_cos_gp": 1.3493206552084303e-11,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 46.07022400766264,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 46.07022400767612,
    "reference_kind": "quantlib_analytic"
@@ -1159,6 +1323,8 @@
    "d_cos_gp": 8.458123090804293e-12,
    "d_cos_ref": 2.042810365310288e-14,
    "gil_pelaez": 6.3320062299185125,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 6.33200622992695,
    "reference_kind": "quantlib_analytic"
@@ -1173,6 +1339,8 @@
    "d_cos_gp": 8.462563982902793e-12,
    "d_cos_ref": 3.552713678800501e-14,
    "gil_pelaez": 32.598310565985294,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 32.59831056599372,
    "reference_kind": "quantlib_analytic"
@@ -1187,6 +1355,8 @@
    "d_cos_gp": 6.689759857181343e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 12.491388335400657,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 12.491388335407354,
    "reference_kind": "quantlib_analytic"
@@ -1201,6 +1371,8 @@
    "d_cos_gp": 6.700417998217745e-12,
    "d_cos_ref": 1.0658141036401503e-14,
    "gil_pelaez": 21.543533142966275,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 21.543533142972965,
    "reference_kind": "quantlib_analytic"
@@ -1215,6 +1387,8 @@
    "d_cos_gp": 7.279510327862226e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 21.344227711977993,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 21.344227711985294,
    "reference_kind": "quantlib_analytic"
@@ -1229,6 +1403,8 @@
    "d_cos_gp": 7.275957614183426e-12,
    "d_cos_ref": 1.2434497875801753e-14,
    "gil_pelaez": 13.182212991042462,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 13.18221299104975,
    "reference_kind": "quantlib_analytic"
@@ -1243,6 +1419,8 @@
    "d_cos_gp": 9.592326932761353e-12,
    "d_cos_ref": 8.526512829121202e-14,
    "gil_pelaez": 32.81013598812822,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 32.8101359881379,
    "reference_kind": "quantlib_analytic"
@@ -1257,6 +1435,8 @@
    "d_cos_gp": 9.595879646440153e-12,
    "d_cos_ref": 7.016609515630989e-14,
    "gil_pelaez": 7.433961738691533,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 7.433961738701199,
    "reference_kind": "quantlib_analytic"
@@ -1271,6 +1451,8 @@
    "d_cos_gp": 1.972377816628068e-11,
    "d_cos_ref": 9.769962616701378e-15,
    "gil_pelaez": 4.108675394163868,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 4.108675394183582,
    "reference_kind": "quantlib_analytic"
@@ -1285,6 +1467,8 @@
    "d_cos_gp": 1.972466634470038e-11,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 50.14332395685674,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 50.14332395687646,
    "reference_kind": "quantlib_analytic"
@@ -1299,6 +1483,8 @@
    "d_cos_gp": 1.468869470500067e-11,
    "d_cos_ref": 5.329070518200751e-15,
    "gil_pelaez": 8.428391875187657,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 8.42839187520234,
    "reference_kind": "quantlib_analytic"
@@ -1313,6 +1499,8 @@
    "d_cos_gp": 1.4694023775518872e-11,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 39.646676024246176,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 39.646676024260856,
    "reference_kind": "quantlib_analytic"
@@ -1327,6 +1515,8 @@
    "d_cos_gp": 1.269384597435419e-11,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 14.431067459289721,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 14.43106745930243,
    "reference_kind": "quantlib_analytic"
@@ -1341,6 +1531,8 @@
    "d_cos_gp": 1.269029326067539e-11,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 30.83298719471388,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 30.832987194726588,
    "reference_kind": "quantlib_analytic"
@@ -1355,6 +1547,8 @@
    "d_cos_gp": 1.2821743666791008e-11,
    "d_cos_ref": 1.0658141036401503e-14,
    "gil_pelaez": 22.030651419958744,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 22.030651419971576,
    "reference_kind": "quantlib_analytic"
@@ -1369,6 +1563,8 @@
    "d_cos_gp": 1.2825296380469808e-11,
    "d_cos_ref": 1.7763568394002505e-14,
    "gil_pelaez": 23.616206741748535,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 23.616206741761378,
    "reference_kind": "quantlib_analytic"
@@ -1383,6 +1579,8 @@
    "d_cos_gp": 1.4559020655724453e-11,
    "d_cos_ref": 3.197442310920451e-14,
    "gil_pelaez": 31.069948941699764,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 31.069948941714355,
    "reference_kind": "quantlib_analytic"
@@ -1397,6 +1595,8 @@
    "d_cos_gp": 1.454480980100925e-11,
    "d_cos_ref": 3.197442310920451e-14,
    "gil_pelaez": 17.839139849855222,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "heston",
    "reference": 17.8391398498698,
    "reference_kind": "quantlib_analytic"
@@ -1411,6 +1611,8 @@
    "d_cos_gp": 5.151746515280262e-12,
    "d_cos_ref": 2.0991089996844764e-12,
    "gil_pelaez": 8.393366535841551e-05,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 8.393367260927103e-05,
    "reference_kind": "quantlib_analytic"
@@ -1425,6 +1627,8 @@
    "d_cos_gp": 5.151434834260726e-12,
    "d_cos_ref": 2.1032064978498966e-12,
    "gil_pelaez": 40.03948251535963,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 40.039482515366885,
    "reference_kind": "quantlib_analytic"
@@ -1439,6 +1643,8 @@
    "d_cos_gp": 2.220224004645388e-12,
    "d_cos_ref": 1.1046719095020308e-13,
    "gil_pelaez": 0.021811603392890788,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.021811603395000545,
    "reference_kind": "quantlib_analytic"
@@ -1453,6 +1659,8 @@
    "d_cos_gp": 2.2168933355715126e-12,
    "d_cos_ref": 1.2789769243681803e-13,
    "gil_pelaez": 20.09077734918921,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 20.0907773491913,
    "reference_kind": "quantlib_analytic"
@@ -1467,6 +1675,8 @@
    "d_cos_gp": 1.8189894035458565e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 1.8286459712476102,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 1.8286459712494505,
    "reference_kind": "quantlib_analytic"
@@ -1481,6 +1691,8 @@
    "d_cos_gp": 1.8260948309034575e-12,
    "d_cos_ref": 7.105427357601002e-15,
    "gil_pelaez": 1.92717888114597,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 1.9271788811478032,
    "reference_kind": "quantlib_analytic"
@@ -1495,6 +1707,8 @@
    "d_cos_gp": 8.881784197001252e-14,
    "d_cos_ref": 1.1013412404281553e-13,
    "gil_pelaez": 19.873779092035377,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 19.87377909203518,
    "reference_kind": "quantlib_analytic"
@@ -1509,6 +1723,8 @@
    "d_cos_gp": 9.23497389671013e-14,
    "d_cos_ref": 1.4451634333667585e-13,
    "gil_pelaez": 0.0018791660358132636,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.0018791660355763976,
    "reference_kind": "quantlib_analytic"
@@ -1523,6 +1739,8 @@
    "d_cos_gp": 2.2950530365051236e-12,
    "d_cos_ref": 2.1316282072803006e-14,
    "gil_pelaez": 39.842369307181,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 39.842369307183276,
    "reference_kind": "quantlib_analytic"
@@ -1537,6 +1755,8 @@
    "d_cos_gp": 2.3059997921598407e-12,
    "d_cos_ref": 7.809703404804136e-14,
    "gil_pelaez": 3.654528347467605e-05,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 3.6545285702578806e-05,
    "reference_kind": "quantlib_analytic"
@@ -1551,6 +1771,8 @@
    "d_cos_gp": 6.953115166963286e-12,
    "d_cos_ref": 1.4456144614705124e-13,
    "gil_pelaez": 0.009677230701385042,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.009677230708193596,
    "reference_kind": "quantlib_analytic"
@@ -1565,6 +1787,8 @@
    "d_cos_gp": 6.94910795573378e-12,
    "d_cos_ref": 1.4921397450962104e-13,
    "gil_pelaez": 40.20776572765851,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 40.20776572766531,
    "reference_kind": "quantlib_analytic"
@@ -1579,6 +1803,8 @@
    "d_cos_gp": 1.849687070176742e-12,
    "d_cos_ref": 5.689893001203927e-14,
    "gil_pelaez": 0.3533835250236592,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.353383525025452,
    "reference_kind": "quantlib_analytic"
@@ -1593,6 +1819,8 @@
    "d_cos_gp": 1.8474111129762605e-12,
    "d_cos_ref": 4.263256414560601e-14,
    "gil_pelaez": 20.700503033165646,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 20.70050303316745,
    "reference_kind": "quantlib_analytic"
@@ -1607,6 +1835,8 @@
    "d_cos_gp": 4.014566457044566e-13,
    "d_cos_ref": 5.3290705182007514e-14,
    "gil_pelaez": 4.087306736240535,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 4.08730673624099,
    "reference_kind": "quantlib_analytic"
@@ -1621,6 +1851,8 @@
    "d_cos_gp": 3.907985046680551e-13,
    "d_cos_ref": 5.684341886080802e-14,
    "gil_pelaez": 4.583457255567389,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 4.583457255567836,
    "reference_kind": "quantlib_analytic"
@@ -1635,6 +1867,8 @@
    "d_cos_gp": 1.5489831639570184e-12,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 19.417701893545043,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 19.417701893546578,
    "reference_kind": "quantlib_analytic"
@@ -1649,6 +1883,8 @@
    "d_cos_gp": 1.5552004128949193e-12,
    "d_cos_ref": 1.9317880628477724e-14,
    "gil_pelaez": 0.06288342405675795,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.06288342405829384,
    "reference_kind": "quantlib_analytic"
@@ -1663,6 +1899,8 @@
    "d_cos_gp": 4.639844064513454e-12,
    "d_cos_ref": 1.3500311979441904e-13,
    "gil_pelaez": 39.20709767825191,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 39.20709767825642,
    "reference_kind": "quantlib_analytic"
@@ -1677,6 +1915,8 @@
    "d_cos_gp": 4.633855799074382e-12,
    "d_cos_ref": 1.1851630787873546e-13,
    "gil_pelaez": 0.0013102199484922236,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.0013102199530075631,
    "reference_kind": "quantlib_analytic"
@@ -1691,6 +1931,8 @@
    "d_cos_gp": 8.200828904847413e-12,
    "d_cos_ref": 1.0597078770047119e-13,
    "gil_pelaez": 0.44839793095060543,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.4483979309587003,
    "reference_kind": "quantlib_analytic"
@@ -1705,6 +1947,8 @@
    "d_cos_gp": 8.199663170671556e-12,
    "d_cos_ref": 9.947598300641403e-14,
    "gil_pelaez": 41.22664929295692,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 41.22664929296502,
    "reference_kind": "quantlib_analytic"
@@ -1719,6 +1963,8 @@
    "d_cos_gp": 3.1534774791452946e-12,
    "d_cos_ref": 1.0169642905566434e-13,
    "gil_pelaez": 2.273268068419867,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 2.2732680684229187,
    "reference_kind": "quantlib_analytic"
@@ -1733,6 +1979,8 @@
    "d_cos_gp": 3.154809746774845e-12,
    "d_cos_ref": 9.947598300641403e-14,
    "gil_pelaez": 23.642608759456024,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 23.64260875945908,
    "reference_kind": "quantlib_analytic"
@@ -1747,6 +1995,8 @@
    "d_cos_gp": 1.6839862837514374e-12,
    "d_cos_ref": 4.973799150320701e-14,
    "gil_pelaez": 7.749276219593554,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 7.749276219595188,
    "reference_kind": "quantlib_analytic"
@@ -1761,6 +2011,8 @@
    "d_cos_gp": 1.6768808563938364e-12,
    "d_cos_ref": 4.973799150320701e-14,
    "gil_pelaez": 9.709706239659539,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 9.709706239661166,
    "reference_kind": "quantlib_analytic"
@@ -1775,6 +2027,8 @@
    "d_cos_gp": 2.7924329515371937e-12,
    "d_cos_ref": 9.237055564881302e-14,
    "gil_pelaez": 19.515691991407394,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 19.515691991410094,
    "reference_kind": "quantlib_analytic"
@@ -1789,6 +2043,8 @@
    "d_cos_gp": 2.7959856652159942e-12,
    "d_cos_ref": 8.526512829121202e-14,
    "gil_pelaez": 2.067211340503224,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 2.067211340505935,
    "reference_kind": "quantlib_analytic"
@@ -1803,6 +2059,8 @@
    "d_cos_gp": 5.7767124417296145e-12,
    "d_cos_ref": 1.4921397450962104e-13,
    "gil_pelaez": 37.08631455921794,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 37.08631455922357,
    "reference_kind": "quantlib_analytic"
@@ -1817,6 +2075,8 @@
    "d_cos_gp": 5.782485601457665e-12,
    "d_cos_ref": 1.425526363618701e-13,
    "gil_pelaez": 0.2289232373436092,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 0.22892323734924913,
    "reference_kind": "quantlib_analytic"
@@ -1831,6 +2091,8 @@
    "d_cos_gp": 1.4768630762773682e-11,
    "d_cos_ref": 2.842170943040401e-14,
    "gil_pelaez": 3.1854404035112154,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 3.1854404035259556,
    "reference_kind": "quantlib_analytic"
@@ -1845,6 +2107,8 @@
    "d_cos_gp": 1.4772183476452483e-11,
    "d_cos_ref": 4.973799150320701e-14,
    "gil_pelaez": 46.66590426807915,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 46.665904268093875,
    "reference_kind": "quantlib_analytic"
@@ -1859,6 +2123,8 @@
    "d_cos_gp": 9.866774064448691e-12,
    "d_cos_ref": 1.0036416142611415e-13,
    "gil_pelaez": 7.579365067900007,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 7.579365067909773,
    "reference_kind": "quantlib_analytic"
@@ -1873,6 +2139,8 @@
    "d_cos_gp": 9.869438599707792e-12,
    "d_cos_ref": 1.1368683772161603e-13,
    "gil_pelaez": 33.84566940396679,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 33.845669403976544,
    "reference_kind": "quantlib_analytic"
@@ -1887,6 +2155,8 @@
    "d_cos_gp": 8.258282946371764e-12,
    "d_cos_ref": 8.348877145181177e-14,
    "gil_pelaez": 14.43835104578767,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 14.438351045795844,
    "reference_kind": "quantlib_analytic"
@@ -1901,6 +2171,8 @@
    "d_cos_gp": 8.256506589532364e-12,
    "d_cos_ref": 9.237055564881302e-14,
    "gil_pelaez": 23.490495853353295,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 23.49049585336146,
    "reference_kind": "quantlib_analytic"
@@ -1915,6 +2187,8 @@
    "d_cos_gp": 9.016787316795671e-12,
    "d_cos_ref": 7.815970093361102e-14,
    "gil_pelaez": 23.77477080447096,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 23.7747708044799,
    "reference_kind": "quantlib_analytic"
@@ -1929,6 +2203,8 @@
    "d_cos_gp": 9.00968188943807e-12,
    "d_cos_ref": 9.237055564881302e-14,
    "gil_pelaez": 15.61275608353543,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 15.612756083544348,
    "reference_kind": "quantlib_analytic"
@@ -1943,6 +2219,8 @@
    "d_cos_gp": 1.1475265182525618e-11,
    "d_cos_ref": 0.0,
    "gil_pelaez": 35.331415830313844,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 35.33141583032532,
    "reference_kind": "quantlib_analytic"
@@ -1957,6 +2235,8 @@
    "d_cos_gp": 1.1468159755168017e-11,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 9.955241580877157,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 9.955241580888611,
    "reference_kind": "quantlib_analytic"
@@ -1971,6 +2251,8 @@
    "d_cos_gp": 2.204725291221621e-11,
    "d_cos_ref": 1.9539925233402755e-14,
    "gil_pelaez": 5.060812398970874,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 5.060812398992941,
    "reference_kind": "quantlib_analytic"
@@ -1985,6 +2267,8 @@
    "d_cos_gp": 2.204814109063591e-11,
    "d_cos_ref": 1.4210854715202004e-14,
    "gil_pelaez": 51.09546096166375,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 51.09546096168581,
    "reference_kind": "quantlib_analytic"
@@ -1999,6 +2283,8 @@
    "d_cos_gp": 1.731059739995544e-11,
    "d_cos_ref": 3.019806626980426e-14,
    "gil_pelaez": 10.037672350235894,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 10.037672350253175,
    "reference_kind": "quantlib_analytic"
@@ -2013,6 +2299,8 @@
    "d_cos_gp": 1.730882104311604e-11,
    "d_cos_ref": 2.842170943040401e-14,
    "gil_pelaez": 41.25595649929441,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 41.255956499311694,
    "reference_kind": "quantlib_analytic"
@@ -2027,6 +2315,8 @@
    "d_cos_gp": 1.5571544054182596e-11,
    "d_cos_ref": 4.263256414560601e-14,
    "gil_pelaez": 16.674019865960624,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 16.674019865976152,
    "reference_kind": "quantlib_analytic"
@@ -2041,6 +2331,8 @@
    "d_cos_gp": 1.5567991340503795e-11,
    "d_cos_ref": 4.263256414560601e-14,
    "gil_pelaez": 33.07593960138478,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 33.07593960140031,
    "reference_kind": "quantlib_analytic"
@@ -2055,6 +2347,8 @@
    "d_cos_gp": 1.5976553413565853e-11,
    "d_cos_ref": 6.750155989720952e-14,
    "gil_pelaez": 24.789135292043667,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 24.789135292059576,
    "reference_kind": "quantlib_analytic"
@@ -2069,6 +2363,8 @@
    "d_cos_gp": 1.5973000699887052e-11,
    "d_cos_ref": 5.684341886080802e-14,
    "gil_pelaez": 26.374690613833465,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 26.37469061384938,
    "reference_kind": "quantlib_analytic"
@@ -2083,6 +2379,8 @@
    "d_cos_gp": 1.794830950530013e-11,
    "d_cos_ref": 5.684341886080802e-14,
    "gil_pelaez": 34.17540284703966,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 34.175402847057555,
    "reference_kind": "quantlib_analytic"
@@ -2097,6 +2395,8 @@
    "d_cos_gp": 1.794830950530013e-11,
    "d_cos_ref": 5.684341886080802e-14,
    "gil_pelaez": 20.944593755195115,
+   "gp_detail": "upper=400",
+   "gp_ok": true,
    "model": "bates",
    "reference": 20.944593755213006,
    "reference_kind": "quantlib_analytic"
@@ -2109,18 +2409,21 @@
   "by_model": {
    "bates": {
     "all_cos_ok": true,
+    "all_gp_ok": true,
     "max_d_cos_gp": 2.204814109063591e-11,
     "max_d_cos_ref": 2.1032064978498966e-12,
     "n": 50
    },
    "heston": {
     "all_cos_ok": true,
+    "all_gp_ok": true,
     "max_d_cos_gp": 1.972466634470038e-11,
     "max_d_cos_ref": 8.526512829121202e-14,
     "n": 50
    },
    "merton": {
     "all_cos_ok": true,
+    "all_gp_ok": true,
     "max_d_cos_gp": 1.800293247811169e-11,
     "max_d_cos_ref": 5.684341886080802e-14,
     "n": 50

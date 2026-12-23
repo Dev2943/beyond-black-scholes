@@ -1,0 +1,24 @@
+{
+ "SYNTHETIC": "every number here comes from simulated data; none is market data",
+ "fingerprints": {
+  "s1_european": "cbb915849403cd2aae7288bc5f34c089a1523674d1bc5bc3df80c210933e7f5a",
+  "s2_mc": "aa3d9b0628e703b2f1e31b81e1c33668954c1c265f8315ddb5737b9c0720420c",
+  "s3_american": "117dccf8d79e7f2ac460d5d49cfddcf301fdb1947d67ef6f5ec372e0bb0e2a71",
+  "s4_calibration": "5649276a2a4bedd34c6319287bfa80975baad3649060d94981017c188fdf84be"
+ },
+ "numpy": "2.5.5",
+ "python": "3.12.3",
+ "quantlib": "1.40",
+ "registrations": {
+  "EXP-6-SYN-001": "7a076a805c95331f964ba03191b2000f0fb0e2b96a87f025d8e5da862647695b",
+  "EXP-6-SYN-002": "fa4cabedfad4394428dbef2b80798194e2e156044f945a92e70c1e40ba6d007a",
+  "EXP-6-SYN-003": "db41c56f32b631f9945ca82a521e62e37af63ef47052dbdbfd38237c97984621",
+  "EXP-6-SYN-004": "9df12621596698ed681d633ce859e4f040f72429f8229c71d73a5fed29a9f77a"
+ },
+ "timing_s": {
+  "s1_european": 3.0,
+  "s2_mc": 8.8,
+  "s3_american": 87.2,
+  "s4_calibration": 58.9
+ }
+}

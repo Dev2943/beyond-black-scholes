@@ -1,27 +1,84 @@
-# Phase 6 verification report: dynamic models
+# Phase 6 verification report: dynamic models (after the audit corrections)
 
 **Verdict: CONDITIONAL PASS.**
 
 Merton, Heston, Bates and local volatility are implemented under Q. European and American
-prices, Monte Carlo and calibration were each validated against an independent method, and
-against QuantLib where it has an engine. All four pre-registered studies pass their primary
-hypotheses.
+prices, cash dividends, Monte Carlo and calibration were each validated against an
+independent method, and against QuantLib where it has an engine.
 
-It is conditional for four reasons:
-1. **Everything is synthetic.** No model has met a market quote, because the WRDS sample is
-   pending.
-2. **The specification's own 2D Heston finite-difference engine was not built.** QuantLib's FD
-   is the American reference for Heston and Bates (R-6-03).
-3. **LSM has no upper (dual) bound.** It is a low-biased Bermudan estimate checked against FD
-   references (R-6-02).
-4. **Some primary sources were not read** and are listed (Heston 1993, Lord et al., Dupire,
-   In 't Hout–Foulon). The formulas came from sources that were read, or were derived and then
-   checked numerically.
+The independent review of 5b26894 found five defects (`docs/phase6/audit-resolution.md`).
+Each was **reproduced on the unfixed commit first**: 14 targeted tests failed there. All are
+now fixed and covered by regression tests:
+1. failed numerical results could vanish from calibration;
+2. the Fourier pricers accepted invalid inputs and results;
+3. the 1D FD lacked the Phase 1D safeguards;
+4. LSM let the evaluation sample choose the exercise-now decision;
+5. the required baseline comparison was missing.
+
+All five pre-registered studies were rerun on the corrected code:
+- **EXP-6-SYN-001 to 004** pass their primary hypotheses with unchanged conclusions. The
+  numbers moved only at the 1e-12 level (the de-Americanization error) or not at all.
+- **EXP-6-SYN-005,** the missing baseline comparison, was registered before it was written.
+  Under its rule **no dynamic model is promoted**:
+  - BSM with SVI slices is best on held-out strikes;
+  - BSM with SSVI ties Heston on held-out expiries under a Bates truth;
+  - Bates can only tie the simpler models it nests.
+
+  The models are kept as pricing tools and references. No claim is made that complexity
+  improves pricing or forecasting.
+
+It is conditional because:
+1. **Everything is synthetic.** The WRDS sample now exists on the owner's Mac, but no model
+   has been fitted to it in this phase.
+2. **Two items are postponed by owner decision:**
+   - the own 2D Heston ADI FD (R-6-03). QuantLib's FD remains the named external reference
+     for American Heston and Bates;
+   - the LSM dual upper bound (R-6-02). LSM is reported as an *estimated lower bound*.
+3. **Primary sources unread:** seven sources are open verification tasks V6-1 to V6-7
+   (`docs/phase6/sources.md`). No production-level claim rests on them.
 
 Nothing here is a forecast. Every Phase 6 model is a risk-neutral pricing object
 (`measure = "Q"`), so its outputs are theoretical fair values, not predictions (ADR-0025).
 
-**Branch.** `phase-6`, from `main` after PR #7 was merged (9d59757). It is not merged.
+**Branch.** `phase-6`: audit corrections committed separately on top of 5b26894.
+
+## Audit corrections: what changed
+
+| finding | reproduced on 5b26894 | fix | regression tests |
+|---|---|---|---|
+| 1 calibration failures | a forced COS failure gave `success=True`; a forced IV failure gave a finite RMSE (`nanmean`) | every price and inversion must succeed at the optimum, else `success` False and RMSE NaN with reasons; `iv_errors`; `synthetic_quotes` raises or collects; studies read results through `_v()` | 3 |
+| 2 Fourier safeguards | Gil-Pelaez put −0.000562 (ok) for 0.017028; COS 2.6534 (ok) for 7.7333 on a non-martingale φ | finite inputs; φ(0) = 1 and martingale; COS cumulants and refinement; Gil-Pelaez quadrature flags, error and adaptive tail bound; no-arbitrage bounds with slack; never clipped | 9 |
+| 3 FD protections | European put −0.0551 (ok); 3 fixed jump sweeps 31.896 vs 33.685 | M-matrix test with Peclet-aware upwinding; contraction bound and error-bounded jump iteration; LCP acceptance test, no clip; bounds; odd nx | 4 |
+| 4 LSM selection | returned 10.0 where the training policy's value is 9.512 | t = 0 decision from training only; `estimated_lower_bound`; one-sided statistical bound | 1 |
+| 5 baseline comparison | not run | EXP-6-SYN-005 registered first, then run | study |
+| decision: cash dividends | the engines refused them (UNSUPPORTED) | spot-drop dividends in fd1d and every simulator; `ModelEngine` routing | 19 unit + 2 reference |
+
+The new dividend support was validated as follows:
+- `fd1d` agrees with the Phase 1D engine within 1.25e-4 (European and American puts and
+  calls, two dividends);
+- the Merton PIDE agrees with exact spot-drop Monte Carlo within 1 SE;
+- Heston Monte Carlo agrees with QuantLib FdHestonVanillaEngine with the same dividends
+  within 0.8 SE, and LSM brackets it.
+
+### EXP-6-SYN-005 (held-out pricing; synthetic)
+
+Median held-out IV RMSE over three noise draws, on truths generated by another model:
+- **Held-out strikes:** BSM with SVI slices is best (0.0013–0.0022). The dynamic models are
+  worse there except on their own truth.
+- **Held-out expiries:** Heston beats every surface benchmark on a Merton truth (0.0059
+  against SSVI 0.0186 and SVI 0.0100). On a Bates truth it ties SSVI (0.0052 against 0.0061).
+- **Bates** is better than SSVI, SVI and Merton on a Heston truth but ties Heston, and on a
+  Merton truth it ties Merton. A nesting model can only tie the model it nests.
+- **Merton** is worse than both surfaces on every other-model truth.
+
+Full tables: `docs/phase6/studies.md` (S5).
+
+**Failures reported, not averaged:**
+- 3 of 54 fits did not succeed (SVI slices hitting the evaluation cap);
+- one Bates fit's held-out-strike COS prices failed the refinement tolerance at T = 0.1, so
+  that RMSE is undefined;
+- SVI is undefined for the T = 3 extrapolation because the k range of its slice surface
+  refuses it.
 
 ## What was built
 
@@ -36,7 +93,7 @@ Nothing here is a forecast. Every Phase 6 model is a risk-neutral pricing object
 | local volatility from SSVI | `amopt.models.localvol` | Dupire's price form by finite differences; FD and MC repricing of the surface |
 | calibration (vega-scaled band-weighted, identification diagnostics) | `amopt.models.calibrate` | exact recovery on noiseless quotes |
 
-## Results (synthetic; full tables in `docs/phase6/studies.md`)
+## Results of EXP-6-SYN-001 to 004 (synthetic; rerun after the corrections, full tables in `docs/phase6/studies.md`; the pre-audit run is kept in `docs/phase6/data/pre-audit-5b26894/`)
 
 The four registrations were written and registered before the studies ran: sha256
 `7a076a805c95`, `fa4cabedfad4`, `db41c56f32b6` and `9df126215966`.
@@ -105,18 +162,12 @@ CI runs: push [51202300909](https://github.com/Dev2943/beyond-black-scholes/acti
 
 ## Not done, and why
 
-- **Own 2D Heston ADI FD.** The schedule went to independent validation of four models
-  instead. QuantLib FD is the reference (R-6-03).
-- **Dual upper bound for LSM.**
-- **Cash dividends under the new models** (R-6-15).
-- **Real-data calibration.** It waits for the WRDS sample.
-- **No Phase 7 work and no full WRDS acquisition**, as instructed.
+- **Own 2D Heston ADI FD:** postponed by the owner (R-6-03); QuantLib FD is the named
+  external reference.
+- **Dual upper bound for LSM:** postponed by the owner (R-6-02).
+- **Benchmark register:** no new entries. The Phase 6 cross-checks are method agreements
+  inside tests, not independently reproduced reference values of the kind
+  `benchmarks/register.toml` holds, so adding them would not be justified.
+- **Real-data calibration:** the workflow is prepared in the separate data-pipeline PR, to be
+  run on the owner's Mac. It is not run here because licensed data stays private.
 - Your Trading Lab and Black-Scholes projects were not touched.
-
-## What needs you
-
-1. Review Phase 6, including the deviation in R-6-03, and decide whether an own 2D Heston FD
-   is required before Phase 7.
-2. Complete the WRDS sample and validation (commands in `docs/phase5/optionmetrics.md`). Real
-   calibration runs on that sample next.
-3. Approve, or not, merging PR `phase-6` and starting Phase 7.

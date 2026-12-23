@@ -3,7 +3,7 @@
 
     UV_SYSTEM_CERTS=1 uv run --no-sync python -I scripts/phase6/studies.py
 
-Registers configs/phase6/EXP-6-SYN-00{1..4}.toml in artifacts/phase6/registry.jsonl
+Registers configs/phase6/EXP-6-SYN-00{1..5}.toml in artifacts/phase6/registry.jsonl
 (git-ignored) before running, checks them unchanged afterwards, and writes
 docs/phase6/data/*.json. QuantLib is used here as a reference only (never by amopt.pricing).
 """
@@ -26,7 +26,15 @@ sys.path.insert(0, str(ROOT / "src"))
 import QuantLib as ql  # noqa: E402
 
 from amopt.calibration.deamericanize import deamericanize  # noqa: E402
-from amopt.models.calibrate import calibrate, make_quotes, model_from, synthetic_quotes  # noqa: E402
+from amopt.calibration.objectives import group_slices  # noqa: E402
+from amopt.calibration.svi_fit import fit_raw_svi, fit_ssvi  # noqa: E402
+from amopt.models.calibrate import (  # noqa: E402
+    calibrate,
+    iv_errors,
+    make_quotes,
+    model_from,
+    synthetic_quotes,
+)
 from amopt.models.dynamics import Bates, Heston, Merton, merton_series_price  # noqa: E402
 from amopt.models.fd1d import price_fd1d  # noqa: E402
 from amopt.models.localvol import SSVILocalVol  # noqa: E402
@@ -40,9 +48,9 @@ from amopt.pricing.bsm import bsm_price  # noqa: E402
 from amopt.pricing.contracts import MarketState, VanillaContract  # noqa: E402
 from amopt.pricing.fd import FDConfig, FDEngine  # noqa: E402
 from amopt.pricing.fourier import cos_price, gil_pelaez_price  # noqa: E402
-from amopt.pricing.iv import implied_vol  # noqa: E402
 from amopt.pricing.lsm import basis_laguerre, basis_poly2d, lsm_price  # noqa: E402
 from amopt.validation.governance import Preregistration, Registry, canonical_sha256  # noqa: E402
+from amopt.volsurface.interpolate import ExtrapolationError, SliceSurface  # noqa: E402
 from amopt.volsurface.ssvi import SSVI  # noqa: E402
 
 OUT = ROOT / "docs" / "phase6" / "data"
@@ -61,6 +69,16 @@ DC = ql.Actual365Fixed()
 
 def cf_of(m: Any) -> Any:
     return lambda u, t: m.cf(u, t, R, Q)
+
+
+def _v(res: Any) -> float:
+    """The value of an OK numerical result; raises otherwise (audit finding 1: a study never
+    consumes a failed price)."""
+    if not res.ok:
+        raise RuntimeError(
+            f"numerical result not OK: {getattr(res, 'detail', '')}{getattr(res, 'reason', '')}"
+        )
+    return float(res.value)
 
 
 def ql_price(model: Heston | Bates, K: float, days: int, *, american: bool, call: bool = False,
@@ -99,7 +117,7 @@ def s1_european() -> dict[str, Any]:
                     rows.append({
                         "model": name, "T": T, "K_over_S": ks, "call": call, "cos": c.value,
                         "cos_error_estimate": c.error_estimate, "cos_ok": c.ok,
-                        "gil_pelaez": g.value, "reference": ref,
+                        "gil_pelaez": g.value, "gp_ok": g.ok, "gp_detail": g.detail, "reference": ref,
                         "reference_kind": "merton_series" if name == "merton" else "quantlib_analytic",
                         "d_cos_gp": abs(c.value - g.value), "d_cos_ref": abs(c.value - ref),
                     })  # fmt: skip
@@ -108,11 +126,14 @@ def s1_european() -> dict[str, Any]:
         rs = [r for r in rows if r["model"] == nm]
         by[nm] = {"max_d_cos_gp": max(r["d_cos_gp"] for r in rs),
                   "max_d_cos_ref": max(r["d_cos_ref"] for r in rs),
-                  "all_cos_ok": all(r["cos_ok"] for r in rs), "n": len(rs)}  # fmt: skip
+                  "all_cos_ok": all(r["cos_ok"] for r in rs),
+                  "all_gp_ok": all(r["gp_ok"] for r in rs), "n": len(rs)}  # fmt: skip
     return {"rows": rows, "summary": {
         "by_model": by,
-        "H1_pass": all(v["max_d_cos_gp"] <= 1e-8 for v in by.values()),
-        "H2_pass": all(by[m]["max_d_cos_ref"] <= 1e-8 for m in ("heston", "bates")),
+        "H1_pass": all(v["max_d_cos_gp"] <= 1e-8 and v["all_cos_ok"] and v["all_gp_ok"]
+                       for v in by.values()),
+        "H2_pass": all(by[m]["max_d_cos_ref"] <= 1e-8 and by[m]["all_cos_ok"]
+                       for m in ("heston", "bates")),
         "H3_merton_series_max": by["merton"]["max_d_cos_ref"],
     }}  # fmt: skip
 
@@ -122,7 +143,7 @@ def s2_mc() -> dict[str, Any]:
     rows = []
     for name, m in (("heston", HES), ("bates", BAT)):
         for K in (90.0, 100.0, 110.0):
-            ref = cos_price(cf_of(m), S0, K, 1.0, R, Q, is_call=False).value
+            ref = _v(cos_price(cf_of(m), S0, K, 1.0, R, Q, is_call=False))
             for scheme in ("euler_ft", "qe"):
                 for n in (1, 2, 4, 8, 16, 32):
                     t0 = time.perf_counter()
@@ -163,7 +184,7 @@ def s3_american() -> dict[str, Any]:
     for K in (90.0, 100.0, 110.0):
         sig = 0.25
         st = MarketState(S0, R, Q, sig)
-        ref = fd_bsm.price(VanillaContract.of("put", "american", K, 1.0), st).value
+        ref = _v(fd_bsm.price(VanillaContract.of("put", "american", K, 1.0), st))
         eu = float(bsm_price(S0, K, 1.0, R, Q, sig, is_call=False).price)
         bm = Merton(sig, 0.0, 0.0, 0.0)
         res = _lsm(
@@ -175,7 +196,7 @@ def s3_american() -> dict[str, Any]:
         )
         rows.append(("bsm", K, eu, ref, "phase1d_fd", res))
         jkw = {"sigma": MER.sigma, "lam": MER.lam, "mu_j": MER.mu_j, "delta": MER.delta}
-        ref_m = price_fd1d(S0, K, 1.0, R, Q, call=False, american=True, **jkw).value  # type: ignore[arg-type]
+        ref_m = _v(price_fd1d(S0, K, 1.0, R, Q, call=False, american=True, **jkw))  # type: ignore[arg-type]
         eu_m = merton_series_price(MER, S0, K, 1.0, R, Q, call=False)[0]
         res = _lsm(
             simulate_merton(MER, S0, R, Q, times, 100_000, 41),
@@ -187,17 +208,17 @@ def s3_american() -> dict[str, Any]:
         rows.append(("merton", K, eu_m, ref_m, "own_fd1d_pide", res))
         for name, m in (("heston", HES), ("bates", BAT)):
             ref_h = ql_price(m, K, 365, american=True)
-            eu_h = cos_price(cf_of(m), S0, K, 1.0, R, Q, is_call=False).value
+            eu_h = _v(cos_price(cf_of(m), S0, K, 1.0, R, Q, is_call=False))
             res = _lsm(simulate_heston(m, S0, R, Q, times, 100_000, 51, steps_per_interval=4),
                        simulate_heston(m, S0, R, Q, times, 200_000, 52, steps_per_interval=4),
                        times, K, v=True)  # fmt: skip
             rows.append((name, K, eu_h, ref_h, "quantlib_fd", res))
-        ref_l = price_fd1d(
-            S0, K, 1.0, R, Q, call=False, american=True, sigma=LV.sigma, sigma_ref=0.3
-        ).value
-        eu_l = price_fd1d(
-            S0, K, 1.0, R, Q, call=False, american=False, sigma=LV.sigma, sigma_ref=0.3
-        ).value
+        ref_l = _v(
+            price_fd1d(S0, K, 1.0, R, Q, call=False, american=True, sigma=LV.sigma, sigma_ref=0.3)
+        )
+        eu_l = _v(
+            price_fd1d(S0, K, 1.0, R, Q, call=False, american=False, sigma=LV.sigma, sigma_ref=0.3)
+        )
         res = _lsm(simulate_local_vol(LV.sigma, S0, R, Q, times, 100_000, 61, steps_per_interval=4),
                    simulate_local_vol(LV.sigma, S0, R, Q, times, 200_000, 62, steps_per_interval=4),
                    times, K, v=False)  # fmt: skip
@@ -258,15 +279,8 @@ K_GRID = np.linspace(-0.4, 0.3, 9)
 
 
 def _iv_rmse(model: Any, pts: list[Any], truth_iv: list[float]) -> float:
-    e = []
-    for p, tv in zip(pts, truth_iv, strict=True):
-        F = S0 * math.exp((R - Q) * p.T)
-        K = F * math.exp(p.k)
-        pr = cos_price(cf_of(model), S0, K, p.T, R, Q, is_call=p.k >= 0).value
-        iv = implied_vol(pr, S0, K, p.T, R, Q, is_call=p.k >= 0)
-        e.append(iv.iv - tv if iv.ok else math.nan)
-    a = np.array(e)
-    return float(np.sqrt(np.nanmean(a * a)))
+    """Held-out IV RMSE; NaN if ANY price or inversion failed (audit finding 1: no nanmean)."""
+    return iv_errors(model, pts, truth_iv, S0, R, Q).rmse
 
 
 def s4_calibration() -> dict[str, Any]:
@@ -277,7 +291,7 @@ def s4_calibration() -> dict[str, Any]:
     for tname, tm in truths.items():
 
         def price(K: float, T: float, c: bool, tm: Any = tm) -> float:
-            return cos_price(cf_of(tm), S0, K, T, R, Q, is_call=c).value
+            return _v(cos_price(cf_of(tm), S0, K, T, R, Q, is_call=c))
 
         for noise, seed in ((0.0, 0), (1.0, 1), (1.0, 2)):
             pts = synthetic_quotes(price, S0, R, Q, FIT_T, K_GRID, noise, seed)
@@ -329,6 +343,183 @@ def s4_calibration() -> dict[str, Any]:
     }}  # fmt: skip
 
 
+HELD_T5 = (0.75, 1.5)
+EXTRAP_T5 = (3.0,)
+K_MID = 0.5 * (K_GRID[:-1] + K_GRID[1:])
+MARGIN_REL, MARGIN_ABS, COST_MAX_S = 0.9, 0.001, 30.0
+
+
+def _surface_predictors(pts: list[Any]) -> dict[str, Any]:
+    """BSM benchmarks fitted to the quotes: flat vol, constrained SSVI, penalised SVI slices.
+    Each returns a predictor (k, T) -> implied vol, or raises when the method is undefined."""
+    w = np.array([1.0 / p.tol**2 for p in pts])
+    flat = float(np.sum(w * np.array([p.iv_mid for p in pts])) / np.sum(w))
+    slices = group_slices(pts)
+    t0 = time.perf_counter()
+    ss = fit_ssvi(slices, kind="power_mod", constrained=True)
+    t_ssvi = time.perf_counter() - t0
+    sv = ss.surface
+    ts, th = [0.0, *sv.t], [0.0, *sv.theta]
+
+    def theta_at(T: float) -> float:
+        if ts[-1] >= T:
+            return float(np.interp(T, ts, th))
+        return th[-1] + (th[-1] - th[-2]) / (ts[-1] - ts[-2]) * (T - ts[-1])
+
+    t0 = time.perf_counter()
+    fits, prev = [], None
+    for sl in slices:
+        f = fit_raw_svi(sl, mode="penalised", previous=prev)
+        fits.append(f)
+        prev = f.wfun
+    t_svi = time.perf_counter() - t0
+    surf = SliceSurface(tuple(sl.T for sl in slices), tuple(f.wfun for f in fits),
+                        (float(min(K_GRID) * math.sqrt(2 / 0.25)), float(max(K_GRID) * math.sqrt(2 / 0.25))))  # fmt: skip
+    return {
+        "bsm_flat": (lambda k, T: flat, 0.0, True, "weighted mean IV"),
+        "bsm_ssvi": (lambda k, T: math.sqrt(float(sv.w_theta(np.array([k]), theta_at(T))[0]) / T),
+                     t_ssvi, ss.success, ss.message),
+        "bsm_svi": (lambda k, T: math.sqrt(float(surf.w(np.array([k]), T)[0]) / T), t_svi,
+                    all(f.success for f in fits), "; ".join(f.message for f in fits)),
+    }  # fmt: skip
+
+
+def _bench_rmse(pred: Any, pts: list[Any], truth: list[float]) -> tuple[float, str]:
+    e = []
+    for p, tv in zip(pts, truth, strict=True):
+        try:
+            v = pred(p.k, p.T)
+        except (ExtrapolationError, ValueError) as exc:
+            return math.nan, f"undefined: {exc}"
+        if not math.isfinite(v):
+            return math.nan, "non-finite prediction"
+        e.append(v - tv)
+    a = np.array(e)
+    return float(np.sqrt(np.mean(a * a))), ""
+
+
+BENCHMARKS_OF = {"merton": ("bsm_flat", "bsm_ssvi", "bsm_svi"),
+                 "heston": ("bsm_flat", "bsm_ssvi", "bsm_svi"),
+                 "bates": ("heston", "merton", "bsm_ssvi", "bsm_svi")}  # fmt: skip
+
+
+def _held_points(price: Any, Ts: tuple[float, ...], ks: Any) -> tuple[list[Any], list[float]]:
+    pts = synthetic_quotes(price, S0, R, Q, Ts, ks, 0.0, 99)
+    return pts, [p.iv_mid for p in pts]
+
+
+def s5_heldout_baselines() -> dict[str, Any]:
+    truths = {"merton": MER, "heston": HES, "bates": BAT}
+    rows: list[dict[str, Any]] = []
+    for tname, tm in truths.items():
+
+        def price(K: float, T: float, c: bool, tm: Any = tm) -> float:
+            res = cos_price(cf_of(tm), S0, K, T, R, Q, is_call=c)
+            if not res.ok:
+                raise RuntimeError(f"truth price failed: {res.detail}")
+            return res.value
+
+        held = {
+            "expiries": _held_points(price, HELD_T5, K_GRID),
+            "strikes": _held_points(price, FIT_T, K_MID),
+            "extrapolation": _held_points(price, EXTRAP_T5, K_GRID),
+        }
+        for seed in (1, 2, 3):
+            pts = synthetic_quotes(price, S0, R, Q, FIT_T, K_GRID, 1.0, seed)
+            qs = make_quotes(pts, S0, R, Q)
+            preds = _surface_predictors(pts)
+            for name, (pred, cost, ok, msg) in preds.items():
+                row = {
+                    "truth": tname,
+                    "seed": seed,
+                    "method": name,
+                    "kind": "bsm_surface",
+                    "runtime_s": cost,
+                    "success": bool(ok),
+                    "message": msg,
+                }
+                for hk, (hp, ht) in held.items():
+                    row[f"rmse_{hk}"], row[f"note_{hk}"] = _bench_rmse(pred, hp, ht)
+                rows.append(row)
+            for kind in ("merton", "heston", "bates"):
+                f = calibrate(kind, qs, S0, R, Q, starts=STARTS[kind])
+                fm = model_from(kind, list(f.params.values()))
+                row = {
+                    "truth": tname,
+                    "seed": seed,
+                    "method": kind,
+                    "kind": "dynamic",
+                    "runtime_s": f.runtime_s,
+                    "success": f.success,
+                    "message": f.message,
+                    "in_sample_iv_rmse": f.iv_rmse,
+                    "condition_number": f.condition_number,
+                    "at_bound": f.at_bound,
+                }
+                for hk, (hp, ht) in held.items():
+                    ie = iv_errors(fm, hp, ht, S0, R, Q)
+                    row[f"rmse_{hk}"] = ie.rmse
+                    row[f"note_{hk}"] = "; ".join(ie.failures[:2])
+                rows.append(row)
+            print(f"  s5 truth={tname} seed={seed}", flush=True)
+
+    def med(truth: str, method: str, key: str) -> float:
+        v = [r[key] for r in rows if r["truth"] == truth and r["method"] == method]
+        return float(statistics.median(v)) if v and all(math.isfinite(x) for x in v) else math.nan
+
+    def outcome(a: float, b: float) -> str:
+        if not (math.isfinite(a) and math.isfinite(b)):
+            return "undefined"
+        if a <= MARGIN_REL * b and b - a >= MARGIN_ABS:
+            return "better"
+        if b <= MARGIN_REL * a and a - b >= MARGIN_ABS:
+            return "worse"
+        return "tie"
+
+    pairs = []
+    for model, benches in BENCHMARKS_OF.items():
+        for tname in truths:
+            for b in benches:
+                pairs.append({
+                    "model": model, "benchmark": b, "truth": tname, "own_truth": tname == model,
+                    "expiries_model": med(tname, model, "rmse_expiries"),
+                    "expiries_benchmark": med(tname, b, "rmse_expiries"),
+                    "strikes_model": med(tname, model, "rmse_strikes"),
+                    "strikes_benchmark": med(tname, b, "rmse_strikes"),
+                    "H1_expiries": outcome(med(tname, model, "rmse_expiries"), med(tname, b, "rmse_expiries")),
+                    "H2_strikes": outcome(med(tname, model, "rmse_strikes"), med(tname, b, "rmse_strikes")),
+                    "H3_extrapolation": outcome(med(tname, model, "rmse_extrapolation"), med(tname, b, "rmse_extrapolation")),
+                })  # fmt: skip
+    promoted = {}
+    for model, benches in BENCHMARKS_OF.items():
+        cost = statistics.median(r["runtime_s"] for r in rows if r["method"] == model)
+        other = [t for t in truths if t != model]
+        ok_any = any(
+            all(
+                next(
+                    p
+                    for p in pairs
+                    if p["model"] == model and p["benchmark"] == b and p["truth"] == t
+                )["H1_expiries"]
+                == "better"
+                and next(
+                    p
+                    for p in pairs
+                    if p["model"] == model and p["benchmark"] == b and p["truth"] == t
+                )["H2_strikes"]
+                != "worse"
+                for b in benches
+            )
+            for t in other
+        )
+        promoted[model] = {"promoted": bool(ok_any and cost <= COST_MAX_S), "median_runtime_s": cost,
+                           "rule": "better on held-out expiries than EVERY benchmark on at least one other-model truth, not worse on held-out strikes, median cost <= 30 s"}  # fmt: skip
+    failures = sum(1 for r in rows if not r["success"])
+    return {"rows": rows, "pairs": pairs,
+            "summary": {"promotion": promoted, "fits_not_successful": failures, "n_fits": len(rows),
+                        "margin": {"relative": MARGIN_REL, "absolute_vol": MARGIN_ABS}}}  # fmt: skip
+
+
 def main() -> None:
     regs = [
         Preregistration.from_toml(p)
@@ -344,7 +535,8 @@ def main() -> None:
     timing: dict[str, float] = {}
     results: dict[str, Any] = {}
     for name, fn in (("s1_european", s1_european), ("s2_mc", s2_mc),
-                     ("s3_american", s3_american), ("s4_calibration", s4_calibration)):  # fmt: skip
+                     ("s3_american", s3_american), ("s4_calibration", s4_calibration),
+                     ("s5_heldout_baselines", s5_heldout_baselines)):  # fmt: skip
         t0 = time.perf_counter()
         results[name] = fn()
         timing[name] = round(time.perf_counter() - t0, 1)
