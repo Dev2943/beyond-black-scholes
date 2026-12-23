@@ -512,9 +512,9 @@ origin_step = 1
 [inference]
 alpha = 0.05
 holm_family = ["P01-sv", "P02-sv", "P03-sv", "P04-sv", "P05-sv", "P06-sv", "P07-sv", "P08-sv", "P09-sv", "P10-sv", "P11-sv", "P12-sv", "P13-sv", "P14-sv", "P15-sv", "P16-sv", "P17-sv", "P18-sv", "P19-sv", "P20-sv", "P21-sv", "P22-sticky_strike", "P23-sticky_strike", "P24-sticky_strike", "P25-sticky_strike", "P26-sticky_strike", "P27-sticky_strike", "P28-sticky_strike", "P29-sticky_strike", "P30-sticky_strike", "P31-sticky_strike", "P32-sticky_strike", "P33-sticky_strike", "P34-sticky_strike", "P35-sticky_strike", "P36-sticky_strike", "P37-sticky_strike", "P38-sticky_strike", "P39-sticky_strike", "P40-sticky_strike", "P41-sticky_strike", "P42-sticky_strike"]
-hac_lag = 0
+hac_lag = 4
 hac_kernel = "rectangular"
-bootstrap_block = 5
+bootstrap_block = 15
 bootstrap_reps = 0
 bootstrap_seed = 0
 power_target = 0.0
