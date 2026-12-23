@@ -52,6 +52,12 @@ Risks R-5-34..R-5-38 were added (`docs/phase5/risk-register.md`).
 CI runs: push 51222248790, pull request 51222275170. The interpreter versions and counts were
 read from the job logs.
 
+**After the review corrections (70b79a2):**
+- local gate: ruff, format and mypy --strict clean (155 files); 1155 passed (default), 107
+  (`-m reference`), 27 (`-m benchmark`);
+- CI: push 51283276131, pull request 51283282665. Both succeeded on Python 3.12.3 and
+  3.13.14 with the same counts, read from the job logs.
+
 ## Open items for the owner
 
 1. Merge decision for PR #9 (not merged).
