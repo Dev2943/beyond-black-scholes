@@ -8,6 +8,8 @@ Secids 900001-900003 are invented; table names follow the user's WRDS discovery 
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 import shutil
 from datetime import UTC, date, datetime, timedelta
@@ -269,7 +271,9 @@ def test_sample_and_full_share_dependencies_and_filters(tmp_path: Path) -> None:
     for p in sample + full:
         assert ("secid IN" in p.sql) is (p.dataset != "zero_curve")
         assert ("BETWEEN" in p.sql) is (p.dataset not in acq.UNDATED)
-    assert len([p for p in full if p.dataset == "option_price"]) == len(YEARS)
+    # v2 partitioning: option prices by calendar month, every other dated dataset by year
+    assert len([p for p in full if p.dataset == "option_price"]) == 12 * len(YEARS)
+    assert len([p for p in full if p.dataset == "security_price"]) == len(YEARS)
 
 
 # ----------------------------------------------------------------------------- discovery
@@ -470,8 +474,9 @@ def test_download_is_verified_resumable_and_never_duplicated(tmp_path: Path) -> 
     out, disc, spec = _setup(tmp_path, db)
     db.calls.clear()
     db.fail_after = 4  # the connection drops after four parts
+    no_retry = acq.DownloadConfig(retry=acq.RetryPolicy(attempts=1))
     with pytest.raises(ConnectionError):
-        acq.download(db, out, spec, disc, "sample")
+        acq.download(db, out, spec, disc, "sample", config=no_retry)
     probs = acq.verify(out, spec, disc, "sample")
     assert any("not downloaded (partial acquisition)" in p for p in probs)
     db.fail_after = None
@@ -591,3 +596,337 @@ def test_shareable_reports_refuse_identifiers() -> None:
     ):
         with pytest.raises(acq.AcquisitionError, match="shareable report"):
             acq.assert_shareable(bad)
+
+
+# ===================================================== full-acquisition hardening (v2 pipeline)
+# Simulated WRDS responses only: chunked streaming, interruptions, low disk and memory limits,
+# corruption, duplicates, schema drift, reconciliation and the v1 -> v2 sample migration.
+import os  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
+from decimal import Decimal  # noqa: E402
+
+import pyarrow.parquet as pq  # noqa: E402
+
+from amopt.data.adapters import wrds_stream as ws  # noqa: E402
+
+
+class StreamingFake(FakeWRDS):
+    """FakeWRDS plus ``iter_sql``: yields the result lazily in chunks with one schema, and can
+    fail transiently in the middle of a part (after ``fail_chunks`` chunks, ``fail_times``)."""
+
+    def __init__(self, tables: dict[str, list[dict[str, Any]]]) -> None:
+        super().__init__(tables)
+        self.fail_chunks: int | None = None
+        self.fail_times = 0
+        self.fail_exc: type[Exception] = ConnectionError
+        self.streamed: list[str] = []
+        self.reconnects = 0
+        self.schema_drift = False
+
+    def reconnect(self) -> None:
+        self.reconnects += 1
+
+    def iter_sql(self, sql: str, chunk_rows: int) -> Iterator[pa.Table]:
+        self.streamed.append(sql)
+        t = self.raw_sql(sql)
+        for i, j in enumerate(range(0, max(t.num_rows, 1), chunk_rows)):
+            if self.fail_chunks is not None and i == self.fail_chunks and self.fail_times > 0:
+                self.fail_times -= 1
+                raise self.fail_exc("simulated connection reset mid-part")
+            chunk = t.slice(j, chunk_rows)
+            if self.schema_drift and i == 1:
+                chunk = chunk.cast(pa.schema([pa.field(f.name, pa.string()) for f in chunk.schema]))
+            yield chunk
+
+
+def _big_db(per_day: int = 40) -> dict[str, list[dict[str, Any]]]:
+    """The fixture tables with many option rows per day (unique optionid per row)."""
+    t = _db()
+    days = [date(2023, 3, d) for d in (13, 14, 15, 16, 17)] + [date(2023, 1, 5), date(2023, 7, 3)]
+    rows = []
+    for d in days:
+        for k in range(per_day):
+            rows.append(_opt(SPY, f"SPY 230421C{400000 + 1000 * k:06d}", 400000 + 1000 * k, "C",
+                             0, 10_000 + k, d))  # fmt: skip
+    t["opprcd2023"] = rows + [r for r in t["opprcd2023"] if r["secid"] != SPY]
+    return t
+
+
+def _cfg(**kw: Any) -> acq.DownloadConfig:
+    retry = acq.RetryPolicy(attempts=3, delays_s=(1, 2))
+    base: dict[str, Any] = {"chunk_rows": 1000, "retry": retry}
+    return acq.DownloadConfig(**(base | kw))
+
+
+def test_stream_schema_comes_from_the_database_types() -> None:
+    desc = [("secid", 23), ("date", 1082), ("best_bid", 1700), ("symbol", 1043), ("x", 701)]
+    sch = ws.schema_from_description(desc)
+    assert [str(f.type) for f in sch] == ["int64", "date32[day]", "double", "string", "double"]
+    t = ws.rows_to_table([(1, date(2023, 1, 3), Decimal("1.25"), "A", None),
+                          (2, None, None, None, 2.0)], sch)  # fmt: skip
+    assert t.column("best_bid").to_pylist() == [1.25, None]
+    empty = ws.rows_to_table([(None, None, None, None, None)], sch)  # all-null chunk
+    assert empty.schema.equals(sch)
+    with pytest.raises(ws.StreamError, match="OID 9999"):
+        ws.schema_from_description([("weird", 9999)])
+    with pytest.raises(ws.StreamError, match="row width"):
+        ws.rows_to_table([(1, 2)], sch)
+    with pytest.raises(acq.AcquisitionError, match="chunk_rows"):
+        acq.DownloadConfig(chunk_rows=ws.MAX_CHUNK_ROWS + 1)
+
+
+def test_monthly_option_parts_tile_each_year_and_change_the_specification(tmp_path: Path) -> None:
+    db = StreamingFake(_db())
+    _, disc, spec = _setup(tmp_path, db)
+    full = [p for p in acq.plan(spec, disc, "full") if p.dataset == "option_price"]
+    for y in YEARS:
+        wins = [w for p in full if p.label.startswith(str(y)) if (w := acq._window(p.sql))]
+        assert len(wins) == 12
+        assert wins[0][0] == date(y, 1, 1)
+        assert wins[-1][1] == date(y, 12, 31)
+        for a, b in itertools.pairwise(wins):
+            assert b[0] - a[1] == timedelta(days=1)  # contiguous, no overlap, no gap
+    assert len({p.key for p in full}) == len(full)
+    # the partitioning is part of the specification: a new hash, the old one recognisable
+    assert spec.sha256() != spec.legacy_v1_sha256()
+    assert "partitioning" in spec.to_dict()
+    # the sample plan (the validated week) is unchanged by the new partitioning
+    assert [p.label for p in acq.plan(spec, disc, "sample") if p.dataset == "option_price"] == [
+        "2023"
+    ]
+
+
+def test_parts_are_streamed_in_chunks_into_row_groups(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    msgs: list[str] = []
+    m = acq.download(db, out, spec, disc, "sample", config=_cfg(chunk_rows=50),
+                     progress=msgs.append)  # fmt: skip
+    e = m["parts"]["option_price/2023"]
+    assert e["rows"] == 5 * 40 + 5 * 3  # 40 SPY rows a day plus one SPX, SPXW and XSP row
+    assert e["row_groups"] == math.ceil(e["rows"] / 50)
+    assert e["compression"] == "zstd"
+    assert pq.ParquetFile(acq.Part("sample", "option_price", "2023", "", "").path(out)).metadata \
+        .row_group(0).column(0).compression == "ZSTD"  # fmt: skip
+    assert db.streamed  # data parts came through iter_sql, not raw_sql
+    assert any("rows/s" in x and "peak RSS" in x and "free" in x for x in msgs)
+    assert acq.verify(out, spec, disc, "sample", deep=True) == []
+
+
+def test_a_transient_failure_mid_part_is_retried_from_a_clean_file(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    db.fail_chunks, db.fail_times = 2, 2  # two resets in the middle of the first part
+    slept: list[float] = []
+    m = acq.download(db, out, spec, disc, "sample", config=_cfg(chunk_rows=20),
+                     sleep=slept.append)  # fmt: skip
+    assert slept == [1, 2]
+    assert db.reconnects == 2
+    assert not list((out / "sample").rglob("*.tmp"))
+    assert acq.verify(out, spec, disc, "sample", deep=True) == []
+    assert sum(e["rows"] for e in m["parts"].values()) == sum(
+        pq.read_metadata(p.path(out)).num_rows for p in acq.plan(spec, disc, "sample")
+    )
+
+
+def test_exhausted_retries_leave_nothing_half_written_and_resume_completes(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    db.fail_chunks, db.fail_times = 1, 99
+    with pytest.raises(ConnectionError):
+        acq.download(
+            db, out, spec, disc, "sample", config=_cfg(chunk_rows=20), sleep=lambda _: None
+        )
+    assert not list((out / "sample").rglob("*.tmp"))
+    assert not (out / "sample" / ".download.lock").exists()
+    assert any("not downloaded" in p for p in acq.verify(out, spec, disc, "sample"))
+    db.fail_times = 0
+    acq.download(db, out, spec, disc, "sample", config=_cfg(chunk_rows=20))
+    assert acq.verify(out, spec, disc, "sample", deep=True) == []
+
+
+def test_non_transient_errors_are_not_retried(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    db.fail_chunks, db.fail_times, db.fail_exc = 0, 1, ValueError
+    slept: list[float] = []
+    with pytest.raises(ValueError, match="simulated"):
+        acq.download(db, out, spec, disc, "sample", config=_cfg(), sleep=slept.append)
+    assert slept == []
+
+
+def test_a_killed_run_and_a_concurrent_run_are_handled(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    base = out / "sample"
+    base.mkdir(parents=True)
+    # a killed run: a stale lock (no such process) and a half-written part
+    (base / ".download.lock").write_text("999999999")
+    (base / "option_price").mkdir()
+    (base / "option_price" / "2023.parquet.tmp").write_bytes(b"PAR1 half")
+    log: list[str] = []
+    acq.download(db, out, spec, disc, "sample", config=_cfg(), log=log)
+    assert any("incomplete temporary" in x for x in log)
+    assert acq.verify(out, spec, disc, "sample") == []
+    # a live lock (this very process) refuses a second concurrent download
+    (base / ".download.lock").write_text(str(os.getpid()))
+    with pytest.raises(acq.AcquisitionError, match="another download"):
+        acq.download(db, out, spec, disc, "sample", config=_cfg())
+    assert any(".download.lock" in p for p in acq.verify(out, spec, disc, "sample"))
+
+
+def test_low_disk_space_stops_before_a_part_is_written(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    acq.estimate(db, out, spec, disc)
+    with pytest.raises(acq.AcquisitionError, match="GiB free"):
+        acq.download(db, out, spec, disc, "sample", config=_cfg(), disk_free=lambda p: 10**6)
+    assert not list((out / "sample").rglob("*.parquet"))
+
+
+def test_a_memory_limit_stops_after_the_current_part_and_keeps_progress(tmp_path: Path) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    with pytest.raises(acq.AcquisitionError, match="peak memory"):
+        acq.download(db, out, spec, disc, "sample", config=_cfg(max_rss_bytes=1))
+    done = acq._read_json(out / "sample" / "manifest.json")["parts"]
+    assert len(done) == 1  # the finished part is kept and verified
+    log: list[str] = []
+    acq.download(db, out, spec, disc, "sample", config=_cfg(), log=log)
+    assert sum("skipped" in x for x in log) == 1
+    assert acq.verify(out, spec, disc, "sample") == []
+
+
+def test_duplicates_window_violations_and_schema_drift_stop_a_part(tmp_path: Path) -> None:
+    t = _big_db()
+    t["opprcd2023"].append(dict(t["opprcd2023"][0]))  # an exact duplicate (optionid, date)
+    db = StreamingFake(t)
+    out, disc, spec = _setup(tmp_path, db)
+    with pytest.raises(acq.AcquisitionError, match="duplicate"):
+        acq.download(db, out, spec, disc, "sample", config=_cfg())
+    assert "option_price/2023" not in acq._read_json(out / "sample" / "manifest.json")["parts"]
+    db2 = StreamingFake(_big_db())
+    out2, disc2, spec2 = _setup(tmp_path / "b", db2)
+    real = db2.raw_sql
+
+    def shifted(sql: str) -> pa.Table:  # the database returns a row outside the window
+        tb = real(sql)
+        if "opprcd2023" in sql and tb.num_rows and "date" in tb.column_names:
+            col = tb.column_names.index("date")
+            tb = tb.set_column(col, "date", pa.array([date(2023, 9, 1)] * tb.num_rows))
+        return tb
+
+    db2.raw_sql = shifted  # type: ignore[method-assign]
+    with pytest.raises(acq.AcquisitionError, match="outside the part window"):
+        acq.download(db2, out2, spec2, disc2, "sample", config=_cfg())
+    db3 = StreamingFake(_big_db())
+    out3, disc3, spec3 = _setup(tmp_path / "c", db3)
+    db3.schema_drift = True
+    with pytest.raises(acq.AcquisitionError, match="schema changed"):
+        acq.download(db3, out3, spec3, disc3, "sample", config=_cfg(chunk_rows=20))
+
+
+def test_full_download_reconciles_with_the_estimate_and_vintage_changes_need_a_reason(
+    tmp_path: Path,
+) -> None:
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    acq.estimate(db, out, spec, disc)
+    acq.download(db, out, spec, disc, "full", config=_cfg())
+    assert acq.verify(out, spec, disc, "full", deep=True) == []
+    rep = acq.reconcile(out, spec)
+    assert rep["status"] == "MATCH"
+    assert rep["downloaded_rows"] == rep["estimate_rows"]
+    # a vendor vintage change after the estimate: rows added to one month
+    shutil.rmtree(out / "full")
+    db.tables["opprcd2023"].append(
+        _opt(SPX, "SPXW 230421C4100000", 4100000, "C", 0, 77, date(2023, 7, 5))
+    )
+    acq.download(db, out, spec, disc, "full", config=_cfg())
+    rep = acq.reconcile(out, spec)
+    assert rep["status"] == "DIFFERENCES"
+    assert [d["key"] for d in rep["differences"]] == ["option_price/2023-07"]
+    with pytest.raises(acq.AcquisitionError, match="20 characters"):
+        acq.accept_reconciliation(out, spec, "vintage", "Test User")
+    acq.accept_reconciliation(out, spec, "OptionMetrics vintage update between estimate and pull",
+                              "Test User")  # fmt: skip
+    assert acq.reconcile(out, spec)["status"] == "DIFFERENCES_ACCEPTED"
+
+
+def test_a_v1_sample_migrates_without_bypassing_any_gate(tmp_path: Path) -> None:
+    db, out, disc, spec = _validated(tmp_path)
+    acq.estimate(db, out, spec, disc)
+    acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    # rewrite the chain as v1 code would have left it: everything bound to the v1 hash
+    man = out / "sample" / "manifest.json"
+    m = acq._read_json(man)
+    m["spec_sha256"] = spec.legacy_v1_sha256()
+    acq._write_json(man, m)
+    files_before = {p: p.read_bytes() for p in (out / "sample").rglob("*.parquet")}
+    notes = acq.migrate_sample_v1(out, spec, disc)
+    assert any("next: validate" in n for n in notes)
+    assert (out / "sample" / "manifest.v1.json").exists()
+    assert {p: p.read_bytes() for p in (out / "sample").rglob("*.parquet")} == files_before
+    for gone in ("estimate.json", str(acq.VALIDATION_RECORD), "APPROVED_FULL.json"):
+        assert not (out / gone).exists()
+    assert acq.verify(out, spec, disc, "sample") == []
+    # every gate must be passed again under the new hash
+    with pytest.raises(acq.AcquisitionError, match="no approval"):
+        acq.require_approval(out, spec, disc)
+    with pytest.raises(acq.AcquisitionError, match="run `estimate` first"):
+        acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    acq.estimate(db, out, spec, disc)
+    with pytest.raises(acq.AcquisitionError, match="no successful sample validation"):
+        acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    res = acq.validate_sample(out, spec, disc, "percent", provenance=Provenance.SAMPLE,
+                              dataset_id="sample_fixtures")  # fmt: skip
+    acq.write_reports(out, res)
+    with pytest.raises(acq.AcquisitionError, match="does not match"):
+        acq.approve(out, spec, disc, spec.legacy_v1_sha256(), "Test User")  # old hash refused
+    acq.approve(out, spec, disc, spec.sha256(), "Test User")
+    acq.require_approval(out, spec, disc)
+    with pytest.raises(acq.AcquisitionError, match="already belongs"):
+        acq.migrate_sample_v1(out, spec, disc)
+
+
+def test_migration_refuses_a_changed_or_foreign_sample(tmp_path: Path) -> None:
+    _, out, disc, spec = _validated(tmp_path)
+    man = out / "sample" / "manifest.json"
+    m = acq._read_json(man)
+    m["spec_sha256"] = spec.legacy_v1_sha256()
+    acq._write_json(man, m)
+    victim = next(iter((out / "sample" / "option_price").glob("*.parquet")))
+    victim.write_bytes(victim.read_bytes() + b"x")
+    with pytest.raises(acq.AcquisitionError, match="sha256 mismatch"):
+        acq.migrate_sample_v1(out, spec, disc)
+    m["spec_sha256"] = "0" * 64
+    acq._write_json(man, m)
+    with pytest.raises(acq.AcquisitionError, match="download the sample again"):
+        acq.migrate_sample_v1(out, spec, disc)
+
+
+def test_full_processing_is_incremental_and_bounded_by_trading_day(tmp_path: Path) -> None:
+    from amopt.data.adapters import optionmetrics_process as proc
+
+    db = StreamingFake(_big_db())
+    out, disc, spec = _setup(tmp_path, db)
+    with pytest.raises(acq.AcquisitionError, match="not complete"):
+        list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE,
+                          dataset_id="sample_fixtures"))  # fmt: skip
+    acq.download(db, out, spec, disc, "full", config=_cfg())
+    lines = list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE,
+                              dataset_id="sample_fixtures"))  # fmt: skip
+    assert len(lines) == 12 * len(YEARS)
+    man = acq._read_json(out / "normalized" / "manifest.json")["months"]
+    assert man["2023-03"]["rows_in"] == 5 * 40 + 5 * 3
+    assert man["2023-03"]["quotes"] + sum(man["2023-03"]["excluded_by_reason"].values()) == \
+        man["2023-03"]["rows_in"]  # fmt: skip
+    qf = pq.ParquetFile(out / "normalized" / "option_quotes" / "2023-03.parquet")
+    assert qf.metadata.num_row_groups == 5  # one per trade date
+    again = list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE,
+                              dataset_id="sample_fixtures"))  # fmt: skip
+    assert all("skipped" in x for x in again)
+    (out / "normalized" / "option_quotes" / "2023-03.parquet").write_bytes(b"corrupt")
+    redo = list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE,
+                             dataset_id="sample_fixtures"))  # fmt: skip
+    assert [x for x in redo if "skipped" not in x] == [x for x in redo if x.startswith("2023-03")]

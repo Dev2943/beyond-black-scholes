@@ -115,47 +115,83 @@ They are in `amopt.data.adapters.optionmetrics_acquire`, tested offline against 
 
 ## Mac Terminal commands
 
-Run these from your clone. The `wrds` package prompts for your password and Duo itself. These
-commands work once PR #7 is merged into `main`.
+> **Updated for the v2 pipeline** (`docs/data/wrds-pipeline.md`). Your sample was downloaded
+> and validated under the v1 specification (hash 669712…). The v2 partitioning changes the
+> hash, so migrate the sample, then validate, estimate and approve again. Run these from your
+> clone. The `wrds` package prompts for your password and Duo itself.
+
+### A. Update the repository safely
 
 ```bash
 cd ~/beyond-black-scholes                 # your clone; adjust the path
-git fetch origin && git switch main && git pull --ff-only
+git status                                # must show no tracked changes (data/ is ignored)
+cp -Rp data/wrds "data/wrds-backup-$(date +%Y%m%d)"   # 5.4 MiB: a copy of the validated sample
+git fetch origin
+git switch main && git pull --ff-only     # after the pipeline PR is merged
+#   (before it is merged: git switch -c wrds-pipeline origin/wrds-pipeline)
 export WRDS_USERNAME=<your WRDS username>
+```
 
-# 0. discovery: already passed for you, but rerun it if it is more than 30 days old or the
-#    mapping changed (the later steps say so)
-uv run --with wrds python scripts/wrds/optionmetrics_pull.py discover
+### B. Migrate and revalidate the existing sample (no re-download, no WRDS connection)
 
-# 1. personal authorization, stored only in data/wrds/authorization.json (type AUTHORIZE)
-uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya"
-
-# 2. SECID lookup: Security_Name candidates for SPY, SPX, XSP (add --later for QQQ, IWM)
-uv run --with wrds python scripts/wrds/optionmetrics_pull.py secids
-#    write your choice, using the secids printed above, e.g. with a text editor:
-#    {"SPY": <secid>, "SPX": <secid>, "XSP": <secid>}   ->   data/wrds/secids.json
-nano data/wrds/secids.json
-
-# 3. estimation: every part of the full request plus coverage per secid and year;
-#    note the specification hash it prints
-uv run --with wrds python scripts/wrds/optionmetrics_pull.py estimate
-
-# 4. sample acquisition: one week, 2023-03-13..17, same tables and filters as full
-uv run --with wrds python scripts/wrds/optionmetrics_pull.py sample
+```bash
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode sample
-
-# 5. validation: the first run reports the zero-curve range and FAILS on the unconfirmed unit
-uv run --no-sync python scripts/wrds/optionmetrics_pull.py validate
-#    a maximum near 5 means percent, near 0.05 decimal; then:
+#   expected now: "sample: manifest belongs to another specification" (the v1 hash)
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py migrate-sample
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode sample --deep
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py validate --zero-unit percent
 ```
 
-**Not yet.** These wait for the review of the sample and for your retention date:
+If `migrate-sample` refuses (for example because the discovery is more than 30 days old, or a
+file changed), rerun `discover`, then `sample`, `verify --mode sample` and `validate`.
+
+### C. New estimate and approval (WRDS)
 
 ```bash
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py estimate
+#   compare its total with your v1 estimate (80,628,011 rows): the same data cut into
+#   monthly option parts; a different total is a vendor update to explain. Note the NEW hash
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya" --retain-until YYYY-MM-DD
-uv run --no-sync python scripts/wrds/optionmetrics_pull.py approve --name "Dev Golakiya" --spec-sha256 <hash printed by estimate>
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py approve --name "Dev Golakiya" --spec-sha256 <NEW hash printed by estimate>
+```
+
+### D. Full acquisition, verification and processing (after your approval)
+
+```bash
+df -h .                                    # about 12 GiB free needed at the start
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py full
+#   prints per part: rows (and the estimate), MiB, seconds, total %, rows/s, ETA, peak RSS,
+#   free disk. Interrupt it at any time (Ctrl-C, sleep, network loss) and rerun the same
+#   command: finished months are verified and skipped. Lower memory: --chunk-rows 50000
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode full --deep
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py reconcile
+#   MATCH, or DIFFERENCES per part; explain a difference before accepting it:
+#   ... reconcile --accept "REASON (at least 20 characters)" --name "Dev Golakiya"
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py process
+#   normalizes month by month into data/wrds/normalized/ (about 5-6 h once; reruns skip
+#   unchanged months)
+```
+
+### E. Real-data research on the validated sample (local; aggregates are shareable)
+
+```bash
+uv run --no-sync python scripts/wrds/research_sample.py --synthetic-dry-run /tmp/om-dry-run
+#   a SIMULATED sample, to see every report before the real run (about 7 min)
+uv run --no-sync python scripts/wrds/research_sample.py --zero-unit percent
+#   about 30-60 min on the real sample (American IVs dominate; --american-iv-per-day 100
+#   to shorten). Outputs:
+#   data/wrds/reports/local/research_sample.json       PRIVATE
+#   data/wrds/reports/shareable/research_summary.json  aggregates only
+```
+
+### Commands of the earlier steps (for reference; done)
+
+```bash
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py discover
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya"
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py secids
+nano data/wrds/secids.json
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py sample
 ```
 
 ## Which reports to read, and what can be shared
