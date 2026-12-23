@@ -44,14 +44,20 @@ import hashlib
 import json
 import os
 import re
+import resource
+import shutil
+import sys
+import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
+import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from amopt.data.adapters.optionmetrics import (
@@ -71,6 +77,7 @@ from amopt.data.adapters.optionmetrics_sql import (
     pull_sql,
     secid_sql,
 )
+from amopt.data.adapters.wrds_stream import DEFAULT_CHUNK_ROWS, MAX_CHUNK_ROWS
 from amopt.data.calendar import TradingCalendar
 from amopt.data.contracts import ContractRegistry
 from amopt.data.licensing import LicenceError, Purpose, load_registry, require_use
@@ -83,14 +90,20 @@ __all__ = [
     "AcquisitionError",
     "AcquisitionSpec",
     "Connection",
+    "DownloadConfig",
     "Part",
+    "RetryPolicy",
+    "StreamingConnection",
+    "accept_reconciliation",
     "approve",
     "assert_shareable",
     "download",
     "estimate",
     "load_secids",
     "lookup_secids",
+    "migrate_sample_v1",
     "plan",
+    "reconcile",
     "record_authorization",
     "require_acquisition",
     "require_approval",
@@ -117,6 +130,8 @@ DATASETS = (
 UNDATED = ("option_info", "security_name")
 ALLOWED_TICKERS = ("SPY", "SPX", "XSP", "QQQ", "IWM")
 MAX_DISCOVERY_AGE = timedelta(days=30)
+PARTITIONING = "v2:option_price=monthly,dated=annual"
+MONTHLY = ("option_price",)
 
 
 class AcquisitionError(RuntimeError):
@@ -131,6 +146,13 @@ class Connection(Protocol):
     def describe_table(self, library: str, table: str) -> list[str]: ...
 
     def raw_sql(self, sql: str) -> pa.Table: ...
+
+
+class StreamingConnection(Connection, Protocol):
+    """A connection that can stream a result in chunks with ONE fixed Arrow schema (the WRDS
+    adapter does this with a server-side cursor; see :mod:`amopt.data.adapters.wrds_stream`)."""
+
+    def iter_sql(self, sql: str, chunk_rows: int) -> Iterator[pa.Table]: ...
 
 
 def _sha(b: bytes) -> str:
@@ -400,6 +422,10 @@ class AcquisitionSpec:
     div_lookback_days: int = 400
     datasets: tuple[str, ...] = DATASETS
     columns_sha256: str = COLUMNS_SHA256
+    #: How the FULL acquisition is cut into parts (v2: option prices by calendar month, the
+    #: other dated datasets by year). Part of the specification, so changing it changes the
+    #: specification hash and therefore needs a new estimate, sample validation and approval.
+    partitioning: str = PARTITIONING
 
     def __post_init__(self) -> None:
         if not self.secids:
@@ -422,6 +448,13 @@ class AcquisitionSpec:
 
     def sha256(self) -> str:
         return _sha(_canon(self.to_dict()))
+
+    def legacy_v1_sha256(self) -> str:
+        """The hash this specification had before ``partitioning`` existed (annual parts for
+        every dataset). Used ONLY to recognise a sample downloaded under v1 for migration."""
+        d = self.to_dict()
+        d.pop("partitioning")
+        return _sha(_canon(d))
 
 
 @dataclass(frozen=True)
@@ -448,6 +481,10 @@ def _table_for(discovery: Mapping[str, Any], ds: str, year: int) -> str:
     return str(t)
 
 
+def _month_end(y: int, m: int) -> date:
+    return (date(y + (m == 12), m % 12 + 1, 1)) - timedelta(days=1)
+
+
 def plan(spec: AcquisitionSpec, discovery: Mapping[str, Any], mode: str) -> list[Part]:
     """The parts of a sample or full acquisition. Both modes come from this one function, so
     they carry the same metadata dependencies and filters; they differ only in the window."""
@@ -459,11 +496,16 @@ def plan(spec: AcquisitionSpec, discovery: Mapping[str, Any], mode: str) -> list
             t = _table_for(discovery, ds, spec.years[0])
             parts.append(Part(mode, ds, "all", t, pull_sql(ds, t, secids=spec.ids)))
             continue
-        windows = (
-            [(str(spec.sample_start.year), spec.sample_start, spec.sample_end)]
-            if mode == "sample"
-            else [(str(y), date(y, 1, 1), date(y, 12, 31)) for y in spec.years]
-        )
+        if mode == "sample":
+            windows = [(str(spec.sample_start.year), spec.sample_start, spec.sample_end)]
+        elif ds in MONTHLY and spec.partitioning == PARTITIONING:
+            windows = [
+                (f"{y}-{m:02d}", date(y, m, 1), _month_end(y, m))
+                for y in spec.years
+                for m in range(1, 13)
+            ]
+        else:
+            windows = [(str(y), date(y, 1, 1), date(y, 12, 31)) for y in spec.years]
         for label, start, end in windows:
             t = _table_for(discovery, ds, start.year)
             if ds == "distribution" and (mode == "sample" or start.year == spec.years[0]):
@@ -642,6 +684,355 @@ def _check_part(path: Path, entry: Mapping[str, Any]) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class RetryPolicy:
+    """Retries of one part after a TRANSIENT failure (dropped connection, timeout). Anything
+    else (SQL error, schema change, integrity failure) stops at once."""
+
+    attempts: int = 4
+    delays_s: tuple[float, ...] = (10.0, 60.0, 300.0)
+
+
+@dataclass(frozen=True)
+class DownloadConfig:
+    chunk_rows: int = DEFAULT_CHUNK_ROWS
+    compression: str = "zstd"
+    compression_level: int = 3
+    #: refuse to start a part unless this much disk stays free afterwards
+    min_free_bytes: int = 2 * 1024**3
+    #: and unless free space covers this multiple of the estimated remaining bytes
+    free_factor: float = 2.0
+    #: bytes per row assumed before any part has been written (measured sample density is
+    #: about 30 B/row over all datasets; 64 is conservative)
+    prior_bytes_per_row: float = 64.0
+    #: stop (after the current part) if the process's peak resident memory exceeds this
+    max_rss_bytes: int = 6 * 1024**3
+    retry: RetryPolicy = RetryPolicy()
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.chunk_rows <= MAX_CHUNK_ROWS:
+            raise AcquisitionError(f"chunk_rows must be in [1, {MAX_CHUNK_ROWS}]")
+        if self.compression not in ("zstd", "snappy", "gzip"):
+            raise AcquisitionError("compression must be zstd, snappy or gzip")
+
+
+#: natural keys that must be unique within a part (a duplicate stops the part; nothing is
+#: dropped). Only keys documented by the vendor are enforced.
+UNIQUE_KEYS: dict[str, tuple[str, ...]] = {"option_price": ("optionid", "date")}
+#: peak bytes per row held for the uniqueness check: one packed int64 per row, plus the
+#: sorted copy made at the end of the part (8 + 8). Keys that cannot be packed losslessly
+#: fall back to the exact two-column check (12 B/row plus a hash table), with a message.
+UNIQUE_KEY_BYTES_PER_ROW = 16
+_DAY_BITS = 20  # dates as days since 1970-01-01 must lie in [0, 2**20): up to year 4840
+#: the column that a dated part's window applies to
+WINDOW_COLUMN: dict[str, str] = {
+    "option_price": "date", "security_price": "date", "zero_curve": "date",
+    "forward_price": "date", "index_dividend": "date", "volatility_surface": "date",
+    "historical_volatility": "date",
+}  # fmt: skip
+
+
+def _peak_rss_bytes() -> int:
+    """Peak resident set size of this process (ru_maxrss is KiB on Linux, bytes on macOS)."""
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(r if sys.platform == "darwin" else r * 1024)
+
+
+def _transient(e: BaseException) -> bool:
+    name = type(e).__name__
+    return isinstance(e, ConnectionError | TimeoutError) or name in (
+        "OperationalError", "InterfaceError", "DisconnectionError",
+    )  # fmt: skip
+
+
+def _chunks(conn: Connection, sql: str, chunk_rows: int) -> Iterator[pa.Table]:
+    it = getattr(conn, "iter_sql", None)
+    if it is not None:
+        yield from it(sql, chunk_rows)
+        return
+    t = conn.raw_sql(sql)  # a connection without streaming (tests, small tables)
+    if t.num_rows == 0:
+        yield t
+    for i in range(0, t.num_rows, chunk_rows):
+        yield t.slice(i, chunk_rows)
+
+
+def _window(part_sql: str) -> tuple[date, date] | None:
+    m = re.search(r"BETWEEN '([\d-]+)' AND '([\d-]+)'", part_sql)
+    return (date.fromisoformat(m.group(1)), date.fromisoformat(m.group(2))) if m else None
+
+
+def _write_part(conn: Connection, p: Part, tmp: Path, cfg: DownloadConfig) -> dict[str, Any]:
+    """Stream one part into ``tmp`` (row group per chunk); checks schema stability, the part's
+    date window and (where documented) key uniqueness. Returns its statistics."""
+    writer: pq.ParquetWriter | None = None
+    schema: pa.Schema | None = None
+    rows = chunks = 0
+    keys: list[Any] = []  # packed int64 arrays, or Arrow tables after a fallback
+    packed = True
+    win = _window(p.sql)
+    wcol = WINDOW_COLUMN.get(p.dataset)
+    t0 = time.monotonic()
+    try:
+        for tb in _chunks(conn, p.sql, cfg.chunk_rows):
+            if schema is None:
+                schema = tb.schema
+                writer = pq.ParquetWriter(tmp, schema, compression=cfg.compression,
+                                          compression_level=cfg.compression_level)  # fmt: skip
+            elif not tb.schema.equals(schema):
+                raise AcquisitionError(f"{p.key}: the result schema changed between chunks")
+            if tb.num_rows and win and wcol and wcol in tb.column_names:
+                col = tb.column(wcol)
+                lo, hi = pc.min(col).as_py(), pc.max(col).as_py()
+                if lo is None or lo < win[0] or hi > win[1]:
+                    raise AcquisitionError(
+                        f"{p.key}: rows dated {lo}..{hi} outside the part window {win[0]}..{win[1]}"
+                    )
+            ukey = UNIQUE_KEYS.get(p.dataset)
+            if ukey and tb.num_rows and all(c in tb.column_names for c in ukey):
+                k = _pack_keys(tb, ukey) if packed else None
+                if k is None and packed:  # convert what was collected so far, keep exact
+                    packed = False
+                    keys = [_unpack_table(a, ukey) for a in keys]
+                keys.append(k if k is not None else tb.select(list(ukey)))
+            assert writer is not None
+            writer.write_table(tb)
+            rows += tb.num_rows
+            chunks += 1
+    finally:
+        if writer is not None:
+            writer.close()
+    dup = 0
+    if keys and packed:
+        allk = np.sort(np.concatenate(keys))
+        del keys
+        dup = int(np.count_nonzero(allk[1:] == allk[:-1]))
+        del allk
+    elif keys:
+        kt = pa.concat_tables(keys)
+        dup = kt.num_rows - kt.group_by(list(kt.column_names)).aggregate([]).num_rows
+    if dup:
+        raise AcquisitionError(f"{p.key}: {dup} duplicate {UNIQUE_KEYS[p.dataset]} rows")
+    with tmp.open("rb") as fh:
+        os.fsync(fh.fileno())
+    meta = pq.read_metadata(tmp)
+    if meta.num_rows != rows:
+        raise AcquisitionError(f"{p.key}: the written file does not read back")
+    return {"rows": rows, "chunks": chunks, "row_groups": meta.num_row_groups,
+            "seconds": round(time.monotonic() - t0, 2),
+            "schema_sha256": _sha(str(meta.schema.to_arrow_schema()).encode())}  # fmt: skip
+
+
+def _pack_keys(tb: pa.Table, ukey: tuple[str, ...]) -> np.ndarray[Any, np.dtype[np.int64]] | None:
+    """(optionid, date) packed losslessly into one int64, or None if it cannot be."""
+    if ukey != ("optionid", "date"):
+        return None
+    oid, day = tb.column("optionid"), tb.column("date")
+    if oid.null_count or day.null_count or not pa.types.is_integer(oid.type):
+        return None
+    if not pa.types.is_date32(day.type):
+        return None
+    o = oid.to_numpy().astype(np.int64)
+    d = day.cast(pa.int32()).to_numpy().astype(np.int64)
+    if o.min() < 0 or o.max() >= 2 ** (63 - _DAY_BITS) or d.min() < 0 or d.max() >= 2**_DAY_BITS:
+        return None
+    return np.asarray((o << _DAY_BITS) | d, dtype=np.int64)
+
+
+def _unpack_table(a: Any, ukey: tuple[str, ...]) -> pa.Table:
+    if isinstance(a, pa.Table):
+        return a
+    o, d = a >> _DAY_BITS, a & (2**_DAY_BITS - 1)
+    return pa.table({ukey[0]: o, ukey[1]: pa.array(d.astype(np.int32)).cast(pa.date32())})
+
+
+class _Lock:
+    """An exclusive advisory lock (``flock``) on ``<dir>/<name>``. The kernel releases it when
+    the holder exits or is killed, so a lock is never mistaken for stale while its holder
+    lives (the file may be empty while the pid is being written) and is never held by a dead
+    process (pid reuse cannot keep it). The pid in the file is for messages only."""
+
+    def __init__(self, path: Path, fd: int) -> None:
+        self.path, self.fd = path, fd
+
+    def release(self) -> None:
+        if self.fd < 0:
+            return
+        try:
+            self.path.unlink(missing_ok=True)  # unlink while held: no one can take this inode
+        finally:
+            os.close(self.fd)
+            self.fd = -1
+
+
+def lock_holder(path: Path) -> str | None:
+    """'running (pid N)' if a live process holds the lock at ``path``, 'stale' if the file is
+    left over from a killed process, None if there is no lock file."""
+    import fcntl
+
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return None
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        pid = path.read_text().strip() if path.exists() else ""
+        return f"running (pid {pid or 'not yet written'})"
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return "stale"
+    finally:
+        os.close(fd)
+
+
+def _lock(base: Path, name: str = ".download.lock", what: str = "download") -> _Lock:
+    import fcntl
+
+    base.mkdir(parents=True, exist_ok=True)
+    lk = base / name
+    while True:
+        fd = os.open(lk, os.O_CREAT | os.O_RDWR, 0o644)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            pid = lk.read_text().strip() if lk.exists() else ""
+            raise AcquisitionError(
+                f"another {what} (pid {pid or 'not yet written'}) is running in {base}"
+            ) from None
+        try:
+            same = os.stat(lk).st_ino == os.fstat(fd).st_ino
+        except FileNotFoundError:
+            same = False
+        if same:  # else the previous holder unlinked it after we opened it: try again
+            break
+        os.close(fd)
+    os.ftruncate(fd, 0)
+    os.write(fd, str(os.getpid()).encode())
+    os.fsync(fd)
+    return _Lock(lk, fd)
+
+
+QUARANTINE = "quarantine"
+
+
+def _scan(base: Path) -> list[Path]:
+    """Parquet and temporary files of a download, outside its quarantine."""
+    q = base / QUARANTINE
+    return [f for f in base.rglob("*") if f.is_file() and q not in f.parents
+            and f.suffix in (".parquet", ".tmp")]  # fmt: skip
+
+
+def _quarantine(out: Path, base: Path, files: list[Path], stamp: str) -> list[str]:
+    moved = []
+    for f in files:
+        rel = f.relative_to(base)
+        dest = base / QUARANTINE / stamp / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(f, dest)
+        moved.append(str(rel))
+    if files:
+        _fsync_dir(base / QUARANTINE / stamp)
+    return moved
+
+
+def _settle_pending(
+    out: Path, base: Path, m: dict[str, Any], mode: str, say: Callable[[str], None]
+) -> bool:
+    """Resolve commits interrupted between finalizing a part (rename into place) and recording
+    it. A pending entry was written, with the sha256 of the fully checked temporary file,
+    BEFORE the rename. If the final file exists with exactly that sha256 and row count, the
+    commit is completed; if it differs it is quarantined (never trusted); if it is absent the
+    rename never happened and the part is simply downloaded again. Returns True if the
+    manifest changed."""
+    pend = m.get("pending", {})
+    if not pend:
+        return False
+    stamp = _now().strftime("%Y%m%dT%H%M%SZ")
+    for key, entry in sorted(pend.items()):
+        dest = base / f"{key}.parquet"
+        if not dest.exists():
+            say(f"{key}: an interrupted commit never reached its final file; downloading again")
+        elif _check_part(dest, entry) is None:
+            m["parts"][key] = entry
+            say(f"{key}: completed an interrupted commit (sha256 and rows match the journal)")
+        else:
+            moved = _quarantine(out, base, [dest], stamp)
+            m.setdefault("recoveries", []).append({
+                "utc": _now().isoformat(), "by": "download (automatic)",
+                "reason": f"{key}: file of an interrupted commit differs from its journal",
+                "quarantined": moved, "removed_entries": [], "dir": f"{QUARANTINE}/{stamp}",
+            })  # fmt: skip
+            say(f"{key}: the file of an interrupted commit differs from its journal; moved to "
+                f"{mode}/{QUARANTINE}/{stamp}/ and downloading again")  # fmt: skip
+    m["pending"] = {}
+    _write_json(_manifest_path(out, mode), m)
+    return True
+
+
+def recover(
+    out: Path,
+    spec: AcquisitionSpec,
+    discovery: Mapping[str, Any],
+    mode: str,
+    *,
+    by: str,
+    reason: str,
+) -> dict[str, Any]:
+    """Explicit recovery of a damaged download. Under the download lock, every file that the
+    manifest cannot vouch for is MOVED (never deleted) to ``<mode>/quarantine/<utc>/``:
+    leftover temporary files, files outside the plan, planned files without a manifest entry
+    (orphans), and recorded parts that fail their sha256, Parquet or row-count check (their
+    manifest entries are removed, so the next download fetches them again). Interrupted
+    commits are settled first. The action is recorded in the manifest (``recoveries``).
+    Verified parts are never touched."""
+    if not by.strip() or len(reason.strip()) < 10:
+        raise AcquisitionError("recover needs --by and a --reason of at least 10 characters")
+    disc = discovery_sha(discovery)
+    m = _load_manifest(out, mode, spec, disc)
+    if m.get("discovery_sha256") != disc:
+        raise AcquisitionError(f"{mode}/manifest.json was made under another discovery")
+    base = out / mode
+    lock = _lock(base)
+    try:
+        log: list[str] = []
+        _settle_pending(out, base, m, mode, log.append)
+        planned = {p.key for p in plan(spec, discovery, mode)}
+        bad: list[Path] = []
+        removed: list[str] = []
+        for f in _scan(base):
+            key = f"{f.relative_to(base).parent.as_posix()}/{f.name.split('.')[0]}"
+            if f.suffix == ".tmp" or key not in planned or key not in m["parts"]:
+                bad.append(f)
+            elif _check_part(f, m["parts"][key]) is not None:
+                bad.append(f)
+                del m["parts"][key]
+                removed.append(key)
+        for key in sorted(k for k in m["parts"] if not (base / f"{k}.parquet").exists()):
+            del m["parts"][key]  # recorded but missing: download again
+            removed.append(key)
+        stamp = _now().strftime("%Y%m%dT%H%M%SZ")
+        moved = _quarantine(out, base, sorted(bad), stamp)
+        rec = {"utc": _now().isoformat(), "by": by, "reason": reason, "quarantined": moved,
+               "removed_entries": sorted(removed), "dir": f"{QUARANTINE}/{stamp}"}  # fmt: skip
+        m.setdefault("recoveries", []).append(rec)
+        _write_json(_manifest_path(out, mode), m)
+        return rec | {"log": log}
+    finally:
+        lock.release()
+
+
+def _expected_rows(out: Path, spec: AcquisitionSpec) -> dict[str, int]:
+    p = out / "estimate.json"
+    if not p.exists():
+        return {}
+    est = _read_json(p)
+    if est.get("spec_sha256") != spec.sha256():
+        return {}
+    return {r["key"]: int(r["rows"]) for r in est.get("parts", [])}
+
+
 def download(
     conn: Connection,
     out: Path,
@@ -650,62 +1041,272 @@ def download(
     mode: str,
     *,
     log: list[str] | None = None,
+    config: DownloadConfig | None = None,
+    progress: Callable[[str], None] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    disk_free: Callable[[Path], int] | None = None,
 ) -> dict[str, Any]:
-    """Download the planned parts; resumable, never overwriting or duplicating a part."""
+    """Download the planned parts; resumable, never overwriting or duplicating a part.
+
+    Each part is streamed in ``config.chunk_rows`` chunks into a temporary file (one Parquet row
+    group per chunk), checked (schema stable across chunks, rows inside the part's window,
+    unique documented keys, rows read back), fsynced and renamed into place; only then is it
+    recorded in the manifest. Before each part the free disk must cover ``min_free_bytes``
+    plus ``free_factor`` times the estimated bytes still to come. Transient failures are
+    retried per ``config.retry``; the partial file is removed first."""
+    cfg = config or DownloadConfig()
     log = log if log is not None else []
+
+    def say(msg: str) -> None:
+        log.append(msg)
+        if progress is not None:
+            progress(msg)
+
+    free_of = disk_free or (lambda q: shutil.disk_usage(q).free)
     parts = plan(spec, discovery, mode)
     disc = discovery_sha(discovery)
     m = _load_manifest(out, mode, spec, disc)
     if m.get("discovery_sha256") != disc:
         raise AcquisitionError(f"{mode}/manifest.json was made under another discovery")
     base = out / mode
-    for tmp in base.rglob("*.tmp") if base.exists() else []:
-        tmp.unlink()
-        log.append(f"removed an incomplete temporary file {tmp.relative_to(out)}")
-    planned = {p.key for p in parts}
-    for f in base.rglob("*.parquet") if base.exists() else []:
-        key = f"{f.parent.name}/{f.stem}"
-        if key not in planned or key not in m["parts"]:
-            raise AcquisitionError(
-                f"unexpected file {f.relative_to(out)} (not in the plan or the manifest): "
-                "remove it or move it aside"
+    lock = _lock(base)
+    try:
+        _settle_pending(out, base, m, mode, say)
+        for tmp in [f for f in _scan(base) if f.suffix == ".tmp"]:
+            tmp.unlink()  # never renamed into place, so never recorded or trusted
+            say(f"removed an incomplete temporary file {tmp.relative_to(out)}")
+        planned = {p.key for p in parts}
+        for f in _scan(base):
+            key = f"{f.relative_to(base).parent.as_posix()}/{f.stem}"
+            if key not in planned or key not in m["parts"]:
+                raise AcquisitionError(
+                    f"unexpected file {f.relative_to(out)} (not in the plan or the manifest): "
+                    "run `optionmetrics_pull.py recover` to move it to quarantine"
+                )
+        expected = _expected_rows(out, spec)
+        total_expected = sum(expected.get(p.key, 0) for p in parts) or None
+        done_rows = sum(int(e["rows"]) for e in m["parts"].values())
+        done_bytes = sum(int(e["bytes"]) for e in m["parts"].values())
+        t_start = time.monotonic()
+        new_rows = 0
+        for i, p in enumerate(parts, 1):
+            dest = p.path(out)
+            entry = m["parts"].get(p.key)
+            if entry is not None:
+                if entry.get("sql_sha256") != _sha(p.sql.encode()):
+                    raise AcquisitionError(f"{p.key}: downloaded with another query; move it aside")
+                problem = _check_part(dest, entry)
+                if problem:
+                    raise AcquisitionError(
+                        f"{p.key}: {problem}; run `optionmetrics_pull.py recover` to move it to "
+                        "quarantine and download it again"
+                    )
+                say(f"{p.key}: already downloaded and verified; skipped")
+                continue
+            bpr = done_bytes / done_rows if done_rows > 1000 else cfg.prior_bytes_per_row
+            remaining = sum(expected.get(q.key, 0) for q in parts[i - 1:]
+                            if q.key not in m["parts"])  # fmt: skip
+            need = cfg.min_free_bytes + int(cfg.free_factor * bpr * remaining)
+            free = free_of(out)
+            if free < need:
+                raise AcquisitionError(
+                    f"{p.key}: {free / 2**30:.2f} GiB free, {need / 2**30:.2f} GiB needed "
+                    f"({remaining:,} estimated rows still to come at {bpr:.0f} B/row, x"
+                    f"{cfg.free_factor:g}, plus {cfg.min_free_bytes / 2**30:.1f} GiB reserve)"
+                )
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_name(dest.name + ".tmp")
+            stats: dict[str, Any] = {}
+            for attempt in range(1, cfg.retry.attempts + 1):
+                try:
+                    stats = _write_part(conn, p, tmp, cfg)
+                    break
+                except Exception as e:
+                    tmp.unlink(missing_ok=True)
+                    if not _transient(e) or attempt == cfg.retry.attempts:
+                        raise
+                    delay = cfg.retry.delays_s[min(attempt - 1, len(cfg.retry.delays_s) - 1)]
+                    say(f"{p.key}: transient failure ({type(e).__name__}: {e}); "
+                        f"retry {attempt}/{cfg.retry.attempts - 1} in {delay:g} s")  # fmt: skip
+                    sleep(delay)
+                    if hasattr(conn, "reconnect"):
+                        conn.reconnect()
+            size = tmp.stat().st_size
+            entry = {
+                "table": p.table,
+                "sql_sha256": _sha(p.sql.encode()),
+                "rows": stats["rows"],
+                "bytes": size,
+                "sha256": _file_sha(tmp),
+                "schema_sha256": stats["schema_sha256"],
+                "row_groups": stats["row_groups"],
+                "chunk_rows": cfg.chunk_rows,
+                "compression": cfg.compression,
+                "utc": _now().isoformat(),
+            }
+            # two-phase commit: journal the checked file's sha256, rename, then record
+            m.setdefault("pending", {})[p.key] = entry
+            _write_json(_manifest_path(out, mode), m)
+            os.replace(tmp, dest)
+            _fsync_dir(dest.parent)
+            m["parts"][p.key] = entry
+            del m["pending"][p.key]
+            m["format"] = {"partitioning": spec.partitioning, "compression": cfg.compression}
+            _write_json(_manifest_path(out, mode), m)
+            done_rows += stats["rows"]
+            done_bytes += size
+            new_rows += stats["rows"]
+            rss = _peak_rss_bytes()
+            exp = expected.get(p.key)
+            el = time.monotonic() - t_start
+            rate = new_rows / el if el > 0 else 0.0
+            pct = f"{100 * done_rows / total_expected:.1f}%" if total_expected else "n/a"
+            eta = (f"{(total_expected - done_rows) / rate / 60:.0f} min"
+                   if total_expected and rate > 0 else "n/a")  # fmt: skip
+            say(
+                f"[{i}/{len(parts)}] {p.key}: {stats['rows']:,} rows"
+                + (f" (estimate {exp:,})" if exp is not None else "")
+                + f", {size / 2**20:.1f} MiB, {stats['seconds']:.1f} s; total {pct}, "
+                f"{rate:,.0f} rows/s, ETA {eta}; peak RSS {rss / 2**20:.0f} MiB; "
+                f"free {free_of(out) / 2**30:.1f} GiB"
             )
-    for p in parts:
-        dest = p.path(out)
-        entry = m["parts"].get(p.key)
-        if entry is not None:
-            if entry.get("sql_sha256") != _sha(p.sql.encode()):
-                raise AcquisitionError(f"{p.key}: downloaded with another query; move it aside")
-            problem = _check_part(dest, entry)
-            if problem:
-                raise AcquisitionError(f"{p.key}: {problem}; delete it to download again")
-            log.append(f"{p.key}: already downloaded and verified; skipped")
-            continue
-        res = conn.raw_sql(p.sql)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dest.with_name(dest.name + ".tmp")
-        pq.write_table(res, tmp)
-        with tmp.open("rb") as fh:
-            os.fsync(fh.fileno())
-        if pq.read_metadata(tmp).num_rows != res.num_rows:
-            tmp.unlink()
-            raise AcquisitionError(f"{p.key}: the written file does not read back")
-        os.replace(tmp, dest)
-        m["parts"][p.key] = {
-            "table": p.table,
-            "sql_sha256": _sha(p.sql.encode()),
-            "rows": res.num_rows,
-            "bytes": dest.stat().st_size,
-            "sha256": _file_sha(dest),
-            "utc": _now().isoformat(),
-        }
-        _write_json(_manifest_path(out, mode), m)
-        log.append(f"{p.key}: {res.num_rows} rows from {p.table}")
+            if rss > cfg.max_rss_bytes:
+                raise AcquisitionError(
+                    f"peak memory {rss / 2**30:.2f} GiB exceeded the "
+                    f"{cfg.max_rss_bytes / 2**30:.1f} GiB limit: rerun with a smaller "
+                    "--chunk-rows (progress is kept)"
+                )
+    finally:
+        lock.release()
     return m
 
 
-def verify(out: Path, spec: AcquisitionSpec, discovery: Mapping[str, Any], mode: str) -> list[str]:
-    """Problems with a download (empty list: complete and intact)."""
+def _fsync_dir(d: Path) -> None:
+    try:
+        fd = os.open(d, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def reconcile(out: Path, spec: AcquisitionSpec, mode: str = "full") -> dict[str, Any]:
+    """Downloaded rows per part against ``estimate.json``. Any difference is listed; a
+    difference is a FINDING to explain (for example a vendor vintage change between the
+    estimate and the download), never silently accepted. ``status`` is MATCH, DIFFERENCES or
+    NO_ESTIMATE."""
+    expected = _expected_rows(out, spec)
+    man = _manifest_path(out, mode)
+    got = {k: int(v["rows"]) for k, v in _read_json(man).get("parts", {}).items()} \
+        if man.exists() else {}  # fmt: skip
+    if not expected:
+        return {"status": "NO_ESTIMATE", "differences": [], "downloaded_rows": sum(got.values())}
+    diffs = []
+    for k in sorted(set(expected) | set(got)):
+        e, g = expected.get(k), got.get(k)
+        if e != g:
+            diffs.append({"key": k, "estimate": e, "downloaded": g,
+                          "relative": None if not e or g is None else (g - e) / e})  # fmt: skip
+    rep = {
+        "status": "MATCH" if not diffs else "DIFFERENCES",
+        "estimate_rows": sum(expected.values()),
+        "downloaded_rows": sum(got.values()),
+        "differences": diffs,
+        "note": "differences must be explained (e.g. vendor vintage changes) and recorded with "
+        "`reconcile --accept REASON`; they are never accepted silently",
+    }
+    acc = out / mode / "reconciliation_acceptance.json"
+    if diffs and acc.exists():
+        a = _read_json(acc)
+        if a.get("differences_sha256") == _sha(_canon(diffs)):
+            rep["status"] = "DIFFERENCES_ACCEPTED"
+            rep["accepted"] = a
+    return rep
+
+
+def accept_reconciliation(out: Path, spec: AcquisitionSpec, reason: str, by: str) -> Path:
+    """Record a reviewed explanation of the current differences (bound to their hash)."""
+    rep = reconcile(out, spec)
+    if rep["status"] not in ("DIFFERENCES", "DIFFERENCES_ACCEPTED"):
+        raise AcquisitionError(f"nothing to accept (status {rep['status']})")
+    if len(reason.strip()) < 20 or not by.strip():
+        raise AcquisitionError("give a reason of at least 20 characters and your name")
+    p = out / "full" / "reconciliation_acceptance.json"
+    _write_json(p, {"differences_sha256": _sha(_canon(rep["differences"])),
+                    "n_differences": len(rep["differences"]), "reason": reason.strip(),
+                    "accepted_by": by.strip(), "utc": _now().isoformat()})  # fmt: skip
+    return p
+
+
+def migrate_sample_v1(out: Path, spec: AcquisitionSpec, discovery: Mapping[str, Any]) -> list[str]:
+    """Carry a sample downloaded under the v1 specification (no ``partitioning`` field) over
+    to the current specification WITHOUT re-downloading it, and WITHOUT carrying over any
+    approval-chain record:
+
+    * the old manifest must belong to ``spec.legacy_v1_sha256()`` and the current discovery,
+      every part must verify against it, and every part's SQL must be IDENTICAL under the new
+      plan (the sample window is unchanged; only the full plan changed);
+    * the old manifest is kept as ``manifest.v1.json``; the new one records the migration;
+    * ``estimate.json``, the validation record and any approval are moved aside with a
+      ``.v1`` suffix: they were bound to the old hash, so ``validate``, ``estimate`` and
+      ``approve`` must be run again (no gate is bypassed and the old hash is not reused)."""
+    man = _manifest_path(out, "sample")
+    if not man.exists():
+        raise AcquisitionError("no sample manifest to migrate")
+    m = _read_json(man)
+    if m.get("spec_sha256") == spec.sha256():
+        raise AcquisitionError("the sample already belongs to the current specification")
+    if m.get("spec_sha256") != spec.legacy_v1_sha256():
+        raise AcquisitionError(
+            "the sample manifest belongs neither to this specification's v1 form nor to it: "
+            "download the sample again"
+        )
+    if m.get("discovery_sha256") != discovery_sha(discovery):
+        raise AcquisitionError("the sample was made under another discovery: download it again")
+    notes: list[str] = []
+    for p in plan(spec, discovery, "sample"):
+        e = m["parts"].get(p.key)
+        if e is None:
+            raise AcquisitionError(f"{p.key}: missing from the old manifest")
+        if e.get("sql_sha256") != _sha(p.sql.encode()):
+            raise AcquisitionError(f"{p.key}: the query differs under the new plan; re-download")
+        prob = _check_part(p.path(out), e)
+        if prob:
+            raise AcquisitionError(f"{p.key}: {prob}")
+    shutil.copy2(man, man.with_name("manifest.v1.json"))
+    m2 = dict(m)
+    m2["spec_sha256"] = spec.sha256()
+    m2["migrated_from"] = {
+        "spec_sha256": m["spec_sha256"],
+        "manifest_sha256": _file_sha(man),
+        "utc": _now().isoformat(),
+        "reason": "partitioning added (v2); sample queries unchanged",
+    }
+    _write_json(man, m2)
+    notes.append(f"sample manifest migrated {m['spec_sha256'][:12]} -> {spec.sha256()[:12]}")
+    for rel in ("estimate.json", str(VALIDATION_RECORD), "APPROVED_FULL.json"):
+        f = out / rel
+        if f.exists():
+            os.replace(f, f.with_name(f.stem + ".v1" + f.suffix))
+            notes.append(f"{rel}: bound to the old hash; moved aside as {f.stem}.v1{f.suffix}")
+    notes.append("next: validate (local), estimate (WRDS), then approve the NEW hash")
+    return notes
+
+
+def verify(
+    out: Path,
+    spec: AcquisitionSpec,
+    discovery: Mapping[str, Any],
+    mode: str,
+    *,
+    deep: bool = False,
+) -> list[str]:
+    """Problems with a download (empty list: complete and intact). ``deep`` also reads every
+    row group of every file (the sha256 already detects any changed byte)."""
     problems: list[str] = []
     p = _manifest_path(out, mode)
     if not p.exists():
@@ -726,13 +1327,33 @@ def verify(out: Path, spec: AcquisitionSpec, discovery: Mapping[str, Any], mode:
         problem = _check_part(part.path(out), entry)
         if problem:
             problems.append(f"{part.key}: {problem}")
+        elif deep:
+            try:
+                pf = pq.ParquetFile(part.path(out))
+                n = sum(pf.read_row_group(g).num_rows for g in range(pf.num_row_groups))
+                if n != entry.get("rows"):
+                    problems.append(f"{part.key}: row groups hold {n} rows")
+            except Exception as e:
+                problems.append(f"{part.key}: unreadable row group ({type(e).__name__})")
     base = out / mode
     planned = {q.key for q in parts}
-    for f in base.rglob("*"):
+    held = lock_holder(base / ".download.lock")
+    if held is not None and held != "stale":
+        problems.append(f"{mode}: a download is {held} (.download.lock)")
+    elif held == "stale":
+        problems.append(
+            f"{mode}: .download.lock left by a killed download (the next run clears it)"
+        )
+    if m.get("pending"):
+        problems.append(f"{mode}: interrupted commit(s) {sorted(m['pending'])}: rerun the download")
+    for f in _scan(base):
+        key = f"{f.relative_to(base).parent.as_posix()}/{f.stem}"
         if f.suffix == ".tmp":
             problems.append(f"{f.relative_to(out)}: incomplete temporary file")
-        elif f.suffix == ".parquet" and f"{f.parent.name}/{f.stem}" not in planned:
+        elif key not in planned:
             problems.append(f"{f.relative_to(out)}: file outside the plan")
+        elif key not in m.get("parts", {}):
+            problems.append(f"{f.relative_to(out)}: file without a manifest entry (orphan)")
     return problems
 
 
