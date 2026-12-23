@@ -271,4 +271,17 @@ separate from listed prices.
 A PASS would need registered evaluation on real data under the same protocol, which is
 outside Phase 7 and waits for the owner's approval of the next phase.
 
-<!-- CI-SECTION -->
+## 10. CI and PR
+
+- **PR #10** (`phase-7` → `main`): open, **not merged**. Phase 8 has not started.
+- **CI on a476760.** Both runs succeeded. Each job ran on Python 3.12.3 and 3.13.14, and
+  each log shows:
+  - mypy: "no issues found in 158 source files";
+  - pytest: 1135 passed (default), 107 passed (`-m reference`), 27 passed (`-m benchmark`).
+
+  | event | run ID |
+  |---|---|
+  | push | 51256773550 |
+  | pull_request | 51256823979 |
+
+- The local gate gave the same counts before pushing.
