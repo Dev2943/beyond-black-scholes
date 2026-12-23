@@ -18,9 +18,19 @@ ALLOWED: dict[str, set[str]] = {
     "pricing": set(),
     "volsurface": {"pricing"},
     "calibration": {"pricing", "volsurface"},
-    "forecasting": {"data", "pricing", "volsurface", "calibration"},
-    "validation": {"data", "pricing", "volsurface", "calibration", "forecasting"},
-    "integration": {"data", "pricing", "volsurface", "calibration", "forecasting", "validation"},
+    # Phase 6: Q-measure models; they use the calibration data types, never the reverse
+    "models": {"pricing", "volsurface", "calibration"},
+    "forecasting": {"data", "pricing", "volsurface", "calibration", "models"},
+    "validation": {"data", "pricing", "volsurface", "calibration", "forecasting", "models"},
+    "integration": {
+        "data",
+        "pricing",
+        "volsurface",
+        "calibration",
+        "forecasting",
+        "validation",
+        "models",
+    },
 }
 # third-party modules pricing must never touch (vendors, references, I/O, web)
 PRICING_FORBIDDEN = {

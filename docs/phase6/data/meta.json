@@ -1,0 +1,27 @@
+{
+ "SYNTHETIC": "every number here comes from simulated data; none is market data",
+ "fingerprints": {
+  "s1_european": "fc52c1b1dbcca940536ebc1a87b25aa1165027e2ccfed89b5252c4089615b0bc",
+  "s2_mc": "aa3d9b0628e703b2f1e31b81e1c33668954c1c265f8315ddb5737b9c0720420c",
+  "s3_american": "fec111b3e27b7df2841f2a823e45bc31c4b430ad6069a2663f4cec6f60cad0fc",
+  "s4_calibration": "5649276a2a4bedd34c6319287bfa80975baad3649060d94981017c188fdf84be",
+  "s5_heldout_baselines": "3e9b1b1bd7ade18c26eee516a0b3ae84361f3f4d89dbe7a00541cae8d8b801b0"
+ },
+ "numpy": "2.5.5",
+ "python": "3.12.3",
+ "quantlib": "1.40",
+ "registrations": {
+  "EXP-6-SYN-001": "7a076a805c95331f964ba03191b2000f0fb0e2b96a87f025d8e5da862647695b",
+  "EXP-6-SYN-002": "fa4cabedfad4394428dbef2b80798194e2e156044f945a92e70c1e40ba6d007a",
+  "EXP-6-SYN-003": "db41c56f32b631f9945ca82a521e62e37af63ef47052dbdbfd38237c97984621",
+  "EXP-6-SYN-004": "9df12621596698ed681d633ce859e4f040f72429f8229c71d73a5fed29a9f77a",
+  "EXP-6-SYN-005": "de71c1451ae844f7e48732d78f96e484860d18fbde109fb275de564147d640c9"
+ },
+ "timing_s": {
+  "s1_european": 3.9,
+  "s2_mc": 9.4,
+  "s3_american": 95.7,
+  "s4_calibration": 78.4,
+  "s5_heldout_baselines": 137.9
+ }
+}

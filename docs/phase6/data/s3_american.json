@@ -1,0 +1,368 @@
+{
+ "deamericanization_model_dependence": [
+  {
+   "K": 90.0,
+   "error": 0.03041284951467782,
+   "error_share_of_eep": 0.3231821013467889,
+   "european_equivalent": 2.8688319460043257,
+   "european_true": 2.838419096489648,
+   "model": "merton",
+   "status": "ok"
+  },
+  {
+   "K": 90.0,
+   "error": 0.0014480057046548644,
+   "error_share_of_eep": 0.01955110686085117,
+   "european_equivalent": 3.5966219899490435,
+   "european_true": 3.5951739842443886,
+   "model": "heston",
+   "status": "ok"
+  },
+  {
+   "K": 90.0,
+   "error": 0.024288485392783166,
+   "error_share_of_eep": 0.23047282177891362,
+   "european_equivalent": 4.400449192778764,
+   "european_true": 4.3761607073859805,
+   "model": "bates",
+   "status": "ok"
+  },
+  {
+   "K": 90.0,
+   "error": -0.020674860327348554,
+   "error_share_of_eep": -0.34742659450865454,
+   "european_equivalent": 4.311015619559725,
+   "european_true": 4.331690479887073,
+   "model": "local_vol",
+   "status": "ok"
+  },
+  {
+   "K": 100.0,
+   "error": 0.05130075011178903,
+   "error_share_of_eep": 0.20749020712734875,
+   "european_equivalent": 6.415200619516462,
+   "european_true": 6.363899869404673,
+   "model": "merton",
+   "status": "ok"
+  },
+  {
+   "K": 100.0,
+   "error": 0.0009710435202201495,
+   "error_share_of_eep": 0.004927929396000451,
+   "european_equivalent": 6.634761747196318,
+   "european_true": 6.633790703676098,
+   "model": "heston",
+   "status": "ok"
+  },
+  {
+   "K": 100.0,
+   "error": 0.045036906594184245,
+   "error_share_of_eep": 0.18590398968302954,
+   "european_equivalent": 7.794313126189422,
+   "european_true": 7.749276219595238,
+   "model": "bates",
+   "status": "ok"
+  },
+  {
+   "K": 100.0,
+   "error": -0.05292487608448404,
+   "error_share_of_eep": -0.36798373046988153,
+   "european_equivalent": 7.392020766158712,
+   "european_true": 7.444945642243196,
+   "model": "local_vol",
+   "status": "ok"
+  },
+  {
+   "K": 110.0,
+   "error": 0.052872139593917566,
+   "error_share_of_eep": 0.09522973829505911,
+   "european_equivalent": 11.978636569396494,
+   "european_true": 11.925764429802577,
+   "model": "merton",
+   "status": "ok"
+  },
+  {
+   "K": 110.0,
+   "error": -0.004501797177027811,
+   "error_share_of_eep": -0.008540500341717204,
+   "european_equivalent": 11.553856122700015,
+   "european_true": 11.558357919877043,
+   "model": "heston",
+   "status": "ok"
+  },
+  {
+   "K": 110.0,
+   "error": 0.04617323679431351,
+   "error_share_of_eep": 0.09098903302826904,
+   "european_equivalent": 12.77833223087961,
+   "european_true": 12.732158994085296,
+   "model": "bates",
+   "status": "ok"
+  },
+  {
+   "K": 110.0,
+   "error": -0.12300375217317949,
+   "error_share_of_eep": -0.3353449213319795,
+   "european_equivalent": 12.194724642468305,
+   "european_true": 12.317728394641485,
+   "model": "local_vol",
+   "status": "ok"
+  }
+ ],
+ "lsm_dates_merton_atm": [
+  {
+   "dates": 10,
+   "in_sample": 6.596178533742868,
+   "lsm": 6.593388353938751,
+   "se": 0.0176344797907299
+  },
+  {
+   "dates": 50,
+   "in_sample": 6.6517152094170005,
+   "lsm": 6.5822174245191425,
+   "se": 0.017128529285007868
+  },
+  {
+   "dates": 200,
+   "in_sample": 6.578708333681913,
+   "lsm": 6.59777966312781,
+   "se": 0.01694445266127735
+  }
+ ],
+ "meta_ref": "meta.json",
+ "rows": [
+  {
+   "K": 90.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 1.1146119234126797,
+   "eep_reference": 0.08292044454861536,
+   "european": 4.569682821470746,
+   "lsm": 4.6621069376593125,
+   "lsm_dates": 50,
+   "lsm_in_sample": 4.6466410250621175,
+   "lsm_se": 0.012910283144336149,
+   "model": "bsm",
+   "reference_american": 4.652603266019361,
+   "reference_kind": "phase1d_fd"
+  },
+  {
+   "K": 90.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.8735701504946511,
+   "eep_reference": 0.09410437455520926,
+   "european": 2.838419096489648,
+   "lsm": 2.920625869132047,
+   "lsm_dates": 50,
+   "lsm_in_sample": 2.920959856436115,
+   "lsm_se": 0.012436508420056341,
+   "model": "merton",
+   "reference_american": 2.932523471044857,
+   "reference_kind": "own_fd1d_pide"
+  },
+  {
+   "K": 90.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.7576882640120045,
+   "eep_reference": 0.07406259476563593,
+   "european": 3.5951739842443886,
+   "lsm": 3.651290343100588,
+   "lsm_dates": 50,
+   "lsm_in_sample": 3.6735204051700294,
+   "lsm_se": 0.016294710587378528,
+   "model": "heston",
+   "reference_american": 3.6692365790100245,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 90.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.7844006476630476,
+   "eep_reference": 0.10538546456502562,
+   "european": 4.3761607073859805,
+   "lsm": 4.458825134045058,
+   "lsm_dates": 50,
+   "lsm_in_sample": 4.519626873774855,
+   "lsm_se": 0.018059920401969617,
+   "model": "bates",
+   "reference_american": 4.481546171951006,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 90.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.8523208084532448,
+   "eep_reference": 0.05950857146266486,
+   "european": 4.331690479887073,
+   "lsm": 4.382410873626029,
+   "lsm_dates": 50,
+   "lsm_in_sample": 4.384242454842122,
+   "lsm_se": 0.01816723956237205,
+   "model": "local_vol",
+   "reference_american": 4.391199051349738,
+   "reference_kind": "own_fd1d"
+  },
+  {
+   "K": 100.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.992676569093182,
+   "eep_reference": 0.19916215087597422,
+   "european": 8.801964606271142,
+   "lsm": 8.999668206895922,
+   "lsm_dates": 50,
+   "lsm_in_sample": 8.985787748806393,
+   "lsm_se": 0.012002755200011206,
+   "model": "bsm",
+   "reference_american": 9.001126757147116,
+   "reference_kind": "phase1d_fd"
+  },
+  {
+   "K": 100.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9885194922165433,
+   "eep_reference": 0.24724419924214924,
+   "european": 6.363899869404673,
+   "lsm": 6.608305579693008,
+   "lsm_dates": 50,
+   "lsm_in_sample": 6.593512414437947,
+   "lsm_se": 0.0172137497525578,
+   "model": "merton",
+   "reference_american": 6.611144068646822,
+   "reference_kind": "own_fd1d_pide"
+  },
+  {
+   "K": 100.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.850452643734208,
+   "eep_reference": 0.1970489920184848,
+   "european": 6.633790703676098,
+   "lsm": 6.801371539883379,
+   "lsm_dates": 50,
+   "lsm_in_sample": 6.800946699812153,
+   "lsm_se": 0.01888171812082038,
+   "model": "heston",
+   "reference_american": 6.830839695694583,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 100.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9168859455180112,
+   "eep_reference": 0.24225895673876163,
+   "european": 7.749276219595238,
+   "lsm": 7.9714000522048645,
+   "lsm_dates": 50,
+   "lsm_in_sample": 7.993074450351275,
+   "lsm_se": 0.022010286812911364,
+   "model": "bates",
+   "reference_american": 7.991535176334,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 100.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.8128168497046478,
+   "eep_reference": 0.1438239566105377,
+   "european": 7.444945642243196,
+   "lsm": 7.561848177567431,
+   "lsm_dates": 50,
+   "lsm_in_sample": 7.569681556994327,
+   "lsm_se": 0.019386399549726346,
+   "model": "local_vol",
+   "reference_american": 7.588769598853734,
+   "reference_kind": "own_fd1d"
+  },
+  {
+   "K": 110.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9765461388676437,
+   "eep_reference": 0.4057355587202842,
+   "european": 14.56404519328153,
+   "lsm": 14.96026468655113,
+   "lsm_dates": 50,
+   "lsm_in_sample": 14.941023690678866,
+   "lsm_se": 0.01208045072738597,
+   "model": "bsm",
+   "reference_american": 14.969780752001814,
+   "reference_kind": "phase1d_fd"
+  },
+  {
+   "K": 110.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9681712554059155,
+   "eep_reference": 0.5552061839138833,
+   "european": 11.925764429802577,
+   "lsm": 12.463299097891609,
+   "lsm_dates": 50,
+   "lsm_in_sample": 12.449776153377092,
+   "lsm_se": 0.01934350399603558,
+   "model": "merton",
+   "reference_american": 12.48097061371646,
+   "reference_kind": "own_fd1d_pide"
+  },
+  {
+   "K": 110.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9558172069913579,
+   "eep_reference": 0.5271116441548731,
+   "european": 11.558357919877043,
+   "lsm": 12.062180299365776,
+   "lsm_dates": 50,
+   "lsm_in_sample": 12.024692815141337,
+   "lsm_se": 0.019273428165653778,
+   "model": "heston",
+   "reference_american": 12.085469564031916,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 110.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9072943435181918,
+   "eep_reference": 0.5074593635913036,
+   "european": 12.732158994085296,
+   "lsm": 13.192574004237027,
+   "lsm_dates": 50,
+   "lsm_in_sample": 13.14602758236552,
+   "lsm_se": 0.02440342989768384,
+   "model": "bates",
+   "reference_american": 13.2396183576766,
+   "reference_kind": "quantlib_fd"
+  },
+  {
+   "K": 110.0,
+   "T": 1.0,
+   "bracket_ok": true,
+   "eep_captured_share": 0.9041622745545935,
+   "eep_reference": 0.36679771885201795,
+   "european": 12.317728394641485,
+   "lsm": 12.649373054420161,
+   "lsm_dates": 50,
+   "lsm_in_sample": 12.623620122519712,
+   "lsm_se": 0.015615430146833075,
+   "model": "local_vol",
+   "reference_american": 12.684526113493503,
+   "reference_kind": "own_fd1d"
+  }
+ ],
+ "summary": {
+  "H1_pass": true,
+  "deam_max_abs_error": 0.12300375217317949,
+  "eep_captured_share_range": [
+   0.7576882640120045,
+   1.1146119234126797
+  ]
+ }
+}

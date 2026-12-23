@@ -1,0 +1,96 @@
+# Phase 6: American prices by two methods per model, and model dependence of de-Americanization (SYNTHETIC).
+experiment_id = "EXP-6-SYN-003"
+title = "American puts under BSM, Merton, Heston, Bates and local volatility: reference vs LSM"
+evaluation_track = "theoretical_pricing"
+price_provenance = "synthetic_counterfactual"
+exercise_styles = ["american", "european"]
+success_criteria = [
+  "H1: for every case, European < LSM (out of sample) < reference American + 3 SE",
+]
+failure_criteria = ["any case outside H1 (reported, not removed)"]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "LSM is a valid lower bound: above the European price and below the reference American price plus 3 SE."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "secondary"
+statement = "Share of the reference early-exercise premium captured by LSM (exploratory)."
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "greater"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "Constant-sigma de-Americanization of each model's American price misstates that model's European price by more than the engine error (model dependence, exploratory)."
+metric = "M3"
+benchmark = "B2"
+test = "descriptive"
+direction = "greater"
+
+[[benchmarks]]
+id = "B1"
+description = "reference American price: own 1D FD (BSM, Merton, local vol) or QuantLib FD (Heston, Bates)"
+
+[[benchmarks]]
+id = "B2"
+description = "the model's own European price (COS, series or 1D FD)"
+
+[[metrics]]
+id = "M1"
+loss = "bracket_violation"
+normalisation = "standard error"
+aggregation = "per_case"
+
+[[metrics]]
+id = "M2"
+loss = "share"
+normalisation = "early-exercise premium"
+aggregation = "per_case"
+
+[[metrics]]
+id = "M3"
+loss = "absolute_error"
+normalisation = "dollar"
+aggregation = "per_case"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "none"
+
+[data]
+dataset = "synthetic-6-american"
+fingerprint = "computed by scripts/phase6/studies.py and written to docs/phase6/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261223

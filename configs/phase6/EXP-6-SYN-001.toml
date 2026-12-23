@@ -1,0 +1,89 @@
+# Phase 6: European pricing agreement across independent methods (SYNTHETIC).
+experiment_id = "EXP-6-SYN-001"
+title = "European prices of Merton, Heston and Bates by COS, Gil-Pelaez, series and QuantLib"
+evaluation_track = "theoretical_pricing"
+price_provenance = "synthetic_counterfactual"
+exercise_styles = ["european"]
+success_criteria = [
+  "H1: |COS - Gil-Pelaez| <= 1e-8 for every model, strike (K/S 0.6-1.4), maturity (0.05-10y) and right on the grid",
+  "H2: |COS - QuantLib analytic| <= 1e-8 for Heston and Bates on the grid (QuantLib day-count maturities)",
+]
+failure_criteria = ["any grid point outside H1 or H2 (reported with its parameters, not removed)"]
+
+[[hypotheses]]
+id = "H1"
+kind = "primary"
+statement = "COS and Gil-Pelaez agree to 1e-8 on the predefined grid for all three models."
+metric = "M1"
+benchmark = "B1"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H2"
+kind = "primary"
+statement = "COS agrees with QuantLib's analytic Heston and Bates engines to 1e-8."
+metric = "M1"
+benchmark = "B2"
+test = "descriptive_threshold"
+direction = "less"
+
+[[hypotheses]]
+id = "H3"
+kind = "secondary"
+statement = "Merton COS agrees with the Poisson series to 1e-9 (exploratory)."
+metric = "M1"
+benchmark = "B3"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "Gil-Pelaez probabilities by adaptive quadrature (own, independent algorithm)"
+
+[[benchmarks]]
+id = "B2"
+description = "QuantLib 1.40 AnalyticHestonEngine and BatesEngine"
+
+[[benchmarks]]
+id = "B3"
+description = "Merton (1976) Poisson series with a tail bound"
+
+[[metrics]]
+id = "M1"
+loss = "absolute_error"
+normalisation = "dollar (spot 100)"
+aggregation = "max"
+
+# Cross-sectional synthetic study: no time-series split or HAC inference is used; the fields
+# below satisfy the registration schema and are not consumed (stated, not hidden).
+[splits]
+scheme = "none (cross-sectional synthetic)"
+horizon = 1
+initial_window = 0
+test_size = 0
+embargo = 1
+holdout = 0
+
+[inference]
+alpha = 0.05
+holm_family = ["H1", "H2"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "not applicable (descriptive thresholds in the hypotheses)"
+
+[holdout]
+definition = "none: every grid point is reported"
+
+[data]
+dataset = "synthetic-6-european-grid"
+fingerprint = "computed by scripts/phase6/studies.py and written to docs/phase6/data/"
+vintage = "known (generated)"
+
+[seeds]
+root = 20261223
