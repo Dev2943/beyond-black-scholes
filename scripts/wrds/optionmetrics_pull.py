@@ -30,7 +30,13 @@ data/wrds/, which git ignores. The controls live in amopt.data.adapters.optionme
              re-downloading it; the old estimate, validation record and approval are moved
              aside, so validate, estimate and approve must run again for the NEW hash
   process    normalize the full download month by month into data/wrds/normalized/
-             (incremental: a month whose inputs are unchanged is skipped)
+             (incremental: a month is skipped only if every input part, the specification,
+             discovery, secids, settings, schemas, implementation and the previous month's
+             contract terms are unchanged; peak memory set by the largest trading day)
+  recover    move every file the manifest cannot vouch for (leftover temporary files, files
+             outside the plan, orphans, parts failing their checks) into
+             <mode>/quarantine/<utc>/ and drop their manifest entries, so the next download
+             fetches them again; never deletes; needs --mode, --name and --reason
 
 Options for sample/full: --chunk-rows N (default 100000, max 250000), --max-rss-gib G
 (default 6), --min-free-gib G (default 2). verify takes --deep.
@@ -139,7 +145,8 @@ def main() -> None:
     ap.add_argument(
         "step",
         choices=["discover", "authorize", "secids", "estimate", "sample", "verify",
-                 "validate", "approve", "full", "reconcile", "migrate-sample", "process"],
+                 "validate", "approve", "full", "reconcile", "migrate-sample", "process",
+                 "recover"],
     )  # fmt: skip
     ap.add_argument("--later", action="store_true", help="include QQQ and IWM in secids")
     ap.add_argument("--start", type=date.fromisoformat, default=date(2023, 3, 13))
@@ -154,6 +161,7 @@ def main() -> None:
     ap.add_argument("--min-free-gib", type=float, default=2.0)
     ap.add_argument("--deep", action="store_true", help="verify: read every row group")
     ap.add_argument("--accept", help="reconcile: reviewed reason for the differences")
+    ap.add_argument("--reason", help="recover: why (at least 10 characters; recorded)")
     a = ap.parse_args()
     try:
         run(a)
@@ -214,6 +222,14 @@ def run(a: argparse.Namespace) -> None:
         spec = _spec(a)
         for line in process_full(OUT, spec, disc):
             print(line, flush=True)
+        return
+    if a.step == "recover":
+        disc = acq.require_discovery(OUT, YEARS)
+        rec = acq.recover(OUT, _spec(a), disc, a.mode, by=a.name or "", reason=a.reason or "")
+        for line in rec.pop("log"):
+            print(line)
+        print(json.dumps(rec, indent=2))
+        print(f"now run: verify --mode {a.mode}, then the {a.mode} download to refetch")
         return
     if a.step == "approve":
         disc = acq.require_discovery(OUT, YEARS)

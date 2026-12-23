@@ -115,62 +115,99 @@ They are in `amopt.data.adapters.optionmetrics_acquire`, tested offline against 
 
 ## Mac Terminal commands
 
-> **Updated for the v2 pipeline** (`docs/data/wrds-pipeline.md`). Your sample was downloaded
-> and validated under the v1 specification (hash 669712…). The v2 partitioning changes the
-> hash, so migrate the sample, then validate, estimate and approve again. Run these from your
-> clone. The `wrds` package prompts for your password and Duo itself.
+> **Updated after the PR #9 review** (`docs/data/wrds-pipeline.md` §7). Your sample was
+> downloaded and validated under the v1 specification (hash `669712…`). The v2 partitioning
+> changes the specification hash, so: migrate the sample (no re-download), revalidate it,
+> make a NEW estimate and approve the NEW hash. The old hash cannot be reused. Run every
+> command from your clone. The `wrds` package asks for your password and Duo itself; no
+> command here reads, prints or stores a password.
 
-### A. Update the repository safely
+### A. Update the repository safely (no WRDS connection)
 
 ```bash
-cd ~/beyond-black-scholes                 # your clone; adjust the path
-git status                                # must show no tracked changes (data/ is ignored)
-cp -Rp data/wrds "data/wrds-backup-$(date +%Y%m%d)"   # 5.4 MiB: a copy of the validated sample
+cd ~/beyond-black-scholes                       # your clone; adjust the path
+git status --short                              # must print nothing tracked (data/ is ignored)
+cp -Rp data/wrds "data/wrds-backup-$(date +%Y%m%d)"   # a copy of the validated sample (5.4 MiB)
 git fetch origin
-git switch main && git pull --ff-only     # after the pipeline PR is merged
-#   (before it is merged: git switch -c wrds-pipeline origin/wrds-pipeline)
+git switch main
+git pull --ff-only                              # brings in the merged pipeline (PR #9)
+uv sync --frozen                                # the locked environment; no new dependencies
 export WRDS_USERNAME=<your WRDS username>
 ```
 
-### B. Migrate and revalidate the existing sample (no re-download, no WRDS connection)
+### B. Migrate and revalidate the existing sample (no download, no WRDS connection)
 
 ```bash
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode sample
-#   expected now: "sample: manifest belongs to another specification" (the v1 hash)
+#   expected: "sample: manifest belongs to another specification" (it is the v1 hash)
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py migrate-sample
+#   moves estimate.json, the validation record and approval.json aside as *.v1; keeps every
+#   sample file byte-for-byte and the old manifest as sample/manifest.v1.json
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode sample --deep
+#   expected: "sample: complete and intact"
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py validate --zero-unit percent
+#   expected: PASS (the same 186,058 option rows)
 ```
 
-If `migrate-sample` refuses (for example because the discovery is more than 30 days old, or a
-file changed), rerun `discover`, then `sample`, `verify --mode sample` and `validate`.
+If a step says the discovery is older than 30 days, refresh it and repeat step B:
 
-### C. New estimate and approval (WRDS)
+```bash
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py discover
+```
+
+This reads only WRDS's table list and column names. Its hash excludes the date, so if WRDS
+has not changed the tables, the existing sample stays valid and nothing is downloaded again.
+Only if `migrate-sample` then says "the sample was made under another discovery" (the vendor
+changed a table or a column) is a new sample technically necessary:
+`... sample`, then `verify --mode sample --deep` and `validate --zero-unit percent`.
+
+### C. New estimate and approval (WRDS; counts only, no option data)
 
 ```bash
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py estimate
-#   compare its total with your v1 estimate (80,628,011 rows): the same data cut into
-#   monthly option parts; a different total is a vendor update to explain. Note the NEW hash
+#   prints the NEW specification hash and the total; compare with the v1 total 80,628,011
+#   (the same data cut into monthly option parts; a different total is a vendor update
+#   to explain before approving)
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py authorize --name "Dev Golakiya" --retain-until YYYY-MM-DD
+#   type AUTHORIZE when asked; YYYY-MM-DD is the date by which you will delete the raw data
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py approve --name "Dev Golakiya" --spec-sha256 <NEW hash printed by estimate>
+#   refuses unless the hash you type equals the current specification, its estimate, the
+#   current discovery and a PASS sample validation
 ```
 
 ### D. Full acquisition, verification and processing (after your approval)
 
 ```bash
-df -h .                                    # about 12 GiB free needed at the start
+df -h .                                         # about 12 GiB free needed at the start
 uv run --with wrds python scripts/wrds/optionmetrics_pull.py full
-#   prints per part: rows (and the estimate), MiB, seconds, total %, rows/s, ETA, peak RSS,
-#   free disk. Interrupt it at any time (Ctrl-C, sleep, network loss) and rerun the same
-#   command: finished months are verified and skipped. Lower memory: --chunk-rows 50000
+#   per part: rows (and the estimate), MiB, seconds, total %, rows/s, ETA, peak RSS, free
+#   disk. Interrupt at any time (Ctrl-C, sleep, network loss) and rerun the same command:
+#   finished parts are verified and skipped; a part interrupted while being committed is
+#   completed if its checksum matches the journal, otherwise quarantined and fetched again.
+#   Lower memory: add --chunk-rows 50000
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode full --deep
+#   expected: "full: complete and intact"
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py reconcile
-#   MATCH, or DIFFERENCES per part; explain a difference before accepting it:
+#   MATCH, or DIFFERENCES per part. Explain a difference before accepting it:
 #   ... reconcile --accept "REASON (at least 20 characters)" --name "Dev Golakiya"
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py process
-#   normalizes month by month into data/wrds/normalized/ (about 5-6 h once; reruns skip
-#   unchanged months)
+#   normalizes month by month into data/wrds/normalized/ (several hours once; peak memory
+#   set by the largest trading day, see wrds-pipeline.md §5). A rerun skips a month only if
+#   every input, setting and the code are unchanged, and says what changed otherwise
 ```
+
+If `full` or `verify` reports a damaged, orphaned or unexpected file, do not delete anything
+by hand. Move what the manifest cannot vouch for into quarantine, then fetch it again:
+
+```bash
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py recover --mode full --name "Dev Golakiya" --reason "WHAT HAPPENED (at least 10 characters)"
+uv run --no-sync python scripts/wrds/optionmetrics_pull.py verify --mode full
+uv run --with wrds python scripts/wrds/optionmetrics_pull.py full
+```
+
+`recover` refuses while a download is running, never touches verified parts, never deletes
+(files go to `data/wrds/full/quarantine/<UTC time>/`) and records what it moved in the
+manifest.
 
 ### E. Real-data research on the validated sample (local; aggregates are shareable)
 

@@ -1,0 +1,15 @@
+# scripts/wrds/measure_processing.py, peak RSS of normalization (synthetic rows)
+## ad7cfbc (before)
+{"peak_rss_mib": 264, "seconds": 40.7, "month": ["2023-03: 100,015 rows -> 100,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 20000, "days": 5, "shuffled": false, "builder_peak_rss_mib": 149}
+{"peak_rss_mib": 468, "seconds": 140.0, "month": ["2023-03: 440,015 rows -> 440,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 20000, "days": 22, "shuffled": false, "builder_peak_rss_mib": 220}
+{"peak_rss_mib": 536, "seconds": 94.9, "month": ["2023-03: 300,015 rows -> 300,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 60000, "days": 5, "shuffled": false, "builder_peak_rss_mib": 199}
+{"peak_rss_mib": 1113, "seconds": 356.5, "month": ["2023-03: 1,320,015 rows -> 1,320,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 60000, "days": 22, "shuffled": false, "builder_peak_rss_mib": 406}
+## after the fix
+{"peak_rss_mib": 205, "seconds": 27.9, "month": ["2023-03: 100,015 rows -> 100,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 20000, "days": 5, "shuffled": false}
+{"peak_rss_mib": 207, "seconds": 117.6, "month": ["2023-03: 440,015 rows -> 440,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 20000, "days": 22, "shuffled": false}
+{"peak_rss_mib": 373, "seconds": 90.2, "month": ["2023-03: 300,015 rows -> 300,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 60000, "days": 5, "shuffled": false}
+{"peak_rss_mib": 373, "seconds": 399.8, "month": ["2023-03: 1,320,015 rows -> 1,320,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 60000, "days": 22, "shuffled": false}
+{"peak_rss_mib": 376, "seconds": 368.3, "month": ["2023-03: 1,320,015 rows -> 1,320,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 60000, "days": 22, "shuffled": true}
+{"peak_rss_mib": 559, "seconds": 679.0, "month": ["2023-03: 2,200,015 rows -> 2,200,015 quotes; excluded 0; boundary term changes 0"], "rows_per_day": 100000, "days": 22, "shuffled": false}
+## duplicate-key memory, 2M keys (/tmp probe)
+old 194 MiB extra; new 56 MiB extra (includes the module import); same duplicates found

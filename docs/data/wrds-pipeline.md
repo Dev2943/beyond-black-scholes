@@ -54,10 +54,10 @@ The adapter test also confirmed:
 | partitions | **option prices by calendar month** (132 parts); every other dated dataset by year (small: the largest, volatility surfaces, is about 100k rows a year). Parts tile each year exactly, contiguous with no overlap (tested) |
 | why monthly when memory no longer depends on part size | resume granularity and the cost of a failure: a monthly part is about 0.6M rows on average (1.5–2M in recent years), minutes to download |
 | compression | zstd level 3 (2.4× smaller than snappy on the test table, same speed) |
-| incremental and streaming queries | each part is one streamed query; `process` reads one month at a time and normalizes **one trading day at a time** |
+| incremental and streaming queries | each part is one streamed query. `process` reads only the `date` column of a month in full, then assembles each trade date from the row groups containing it, **one row group decoded at a time**, and writes that day as its own row group before reading the next (§7) |
 | retry and resume | transient errors (connection reset, timeout, `OperationalError`) retry a part from a clean temporary file (delays 10, 60, 300 s, reconnecting); other errors stop at once. A finished part is never downloaded again; an interrupted one restarts |
-| file integrity | temporary file → fsync → read back (row count) → atomic rename → directory fsync → manifest entry with sha256, rows, bytes, schema hash, row groups, compression. `verify` re-hashes every file, `--deep` also reads every row group |
-| no duplicate or incomplete parts | an exclusive `.download.lock` (a stale lock of a dead process is cleared, a live one refuses); leftover `.tmp` files are removed; unknown files are refused; within a part, (optionid, date) must be unique, every row must lie in the part's date window, and the schema may not change between chunks |
+| file integrity | temporary file → fsync → read back (row count) → the checked file's sha256 journalled in the manifest (`pending`) → atomic rename → directory fsync → manifest entry with sha256, rows, bytes, schema hash, SQL hash. A crash after the rename is completed on resume only if the file matches its journal; otherwise it is quarantined (§7) |
+| no duplicate or incomplete parts | an exclusive kernel `flock` on `.download.lock` (released by the OS when the holder exits or dies, so neither an empty pid file nor pid reuse can mislead it); `process` has its own lock. Leftover `.tmp` files are removed; any other file the manifest cannot vouch for stops the run until `recover` moves it to quarantine. `(optionid, date)` uniqueness is checked with one packed int64 per row (§7) |
 | progress, throughput, disk | per part: rows (and the estimate), MiB, seconds, total %, rows/s, ETA, peak RSS, free disk. Before each part, free disk must cover 2 GiB plus 2× the estimated bytes still to come (the measured bytes/row once known) |
 | resource monitoring | peak RSS after every part; above `--max-rss-gib` (default 6) the run stops after the part, with progress kept |
 | reconciliation | `reconcile` compares downloaded rows per part with `estimate.json`. `MATCH`, or `DIFFERENCES` listed per part. A difference (for example a vendor vintage change) is accepted only by `reconcile --accept "REASON" --name NAME`, bound to the hash of the differences: a later change invalidates it |
@@ -100,9 +100,9 @@ sample again. The 5.4 MiB sample takes minutes to re-download.
 | normalized quotes + screen rows + side files | **about 5–8 GiB** | normalized quotes are about 2.25× the raw part on the test month; rejections are a fraction |
 | free disk required at the start | about 11.5 GiB (falls as parts complete) | 2 GiB + 2 × 79M rows × 64 B/row (the prior), then measured density |
 | peak memory, download | **about 0.5–0.6 GiB** at 100k chunks | measured (§1) |
-| peak memory, `process` | **about 0.5–1.8 GiB** | measured 469 MiB at 20k rows per trading day and 1,117 MiB at 60k; about 150 MiB + 16 KiB per row of the largest trading day |
+| peak memory, `process` | **about 0.2–0.8 GiB** (0.56 GiB measured at 100k rows per day; about 0.8 GiB if the largest real day has 150k rows), set by the largest trading day, independent of the month's length and order | measured (§7): 205–207 MiB at 20k rows per day, 373–376 MiB at 60k (5 or 22 days, ordered or shuffled), 559 MiB at 100k |
 | download time | not measurable here | WRDS throughput is unknown; the run prints rows/s and the ETA after each part |
-| processing time | about 4,000 rows/s, so about 5–6 h for 79M rows, once; incremental afterwards | measured 112 s for 460k rows and 348 s for 1.38M rows |
+| processing time | about 3,300–3,600 rows/s here, so about 6–7 h for 79M rows, once; incremental afterwards | measured 118 s for 440k rows and 368–400 s for 1.32M rows (one core; the Mac is likely faster) |
 
 ## 6. Tests (simulated WRDS responses)
 
@@ -120,3 +120,88 @@ sample again. The 5.4 MiB sample takes minutes to re-download.
 - reconciliation, including a simulated vintage change and the acceptance rule;
 - the v1 → v2 migration with every gate re-required, and its refusals;
 - incremental, day-bounded `process`.
+
+`tests/integration/test_pr9_review.py` (the review corrections, §7): recomputation after a
+change of security prices, option info, dividends, settings, output schema or the previous
+month's terms; the implementation-file list; a live lock with an empty pid file; a dead
+holder's lock under pid reuse; a crash between finalizing a part and the manifest, resumed;
+a damaged interrupted commit quarantined; orphaned, corrupted and foreign files refused,
+then recovered; recovery refused during a download; duplicates across chunks with packed
+keys; contract identity across months; the dependency record.
+
+## 7. Corrections after the external review of PR #9 (at ad7cfbc)
+
+Each finding was reproduced on ad7cfbc before it was fixed
+(`docs/data/pr9-review/reproduction-on-ad7cfbc.txt`). The regression tests are in
+`tests/integration/test_pr9_review.py`; the memory numbers come from
+`scripts/wrds/measure_processing.py` (synthetic rows, fake WRDS, normalization in a fresh
+subprocess, so the numbers are processing alone; acquisition memory is §1).
+
+### A. Processing memory
+
+| rows per trading day | trading days in the month | ad7cfbc peak RSS | now | now, rows shuffled across row groups |
+|---|---|---|---|---|
+| 20,000 | 5 | 264 MiB | 205 MiB | – |
+| 20,000 | 22 | 468 MiB | 207 MiB | – |
+| 60,000 | 5 | 536 MiB | 373 MiB | – |
+| 60,000 | 22 | **1,113 MiB** | **373 MiB** | 376 MiB (368 s against 400 s ordered) |
+| 100,000 | 22 | not run | 559 MiB | – |
+
+At ad7cfbc, memory grew with the number of days in the month: the whole part was read, and
+every day's output was held until the month ended. The documentation then said "bounded by
+the trading day"; **that claim was wrong**. Now:
+- only the `date` column is read in full (4 bytes per row);
+- each day is assembled from its row groups, one row group decoded at a time;
+- each day is written at once.
+
+Memory depends on the largest trading day, not on the month or on row order. It is not
+constant in the size of a day: a day's rows become Python records during normalization
+(about 4–5 KiB per row of the largest day here, on top of about 120 MiB). The largest real trading day is unknown until the download;
+`process` prints rows per month, and the Mac's activity monitor shows the peak.
+
+### B. Cache invalidation
+
+A month is reused only if its recorded `dependencies` equal the current ones exactly:
+- the sha256 of every part it reads or may depend on: its option-price month, its year's
+  security prices, option info, security names, and every dividend part up to its year;
+- the specification and discovery hashes, the secids, the mode, dataset id and provenance;
+- the output schemas;
+- the implementation: every module that shapes the output, the two acquisition helpers it
+  calls, and pyarrow's version;
+- the previous month's `optionid_terms` sha256, because the boundary check reads it.
+
+Otherwise the month is recomputed, and the run says which dependency changed. Months processed
+by ad7cfbc have no dependency record, so they are all recomputed once. The regression tests
+show a legitimate replacement of each kind of input forcing recomputation:
+- security prices, option info, dividends, settings, schema;
+- the previous month's terms (a multiplier change in February re-checks March's boundary);
+- the implementation-file list.
+
+### C. Download integrity
+
+| issue | at ad7cfbc | now |
+|---|---|---|
+| duplicate detection memory | all keys of the part as an Arrow table, then a hash group-by: measured 194 MiB extra at 2M keys | one packed int64 per row (`optionid << 20 | days since 1970`), sorted once at the end: 16 bytes per row at peak, measured 56 MiB extra at 2M keys (with the module import); keys that cannot be packed losslessly use the exact method |
+| concurrent start | the lock file was created, THEN the pid written; a second run reading the empty file took the live lock as stale and also ran (reproduced) | kernel `flock`; the empty file is held by the kernel, so the second run refuses |
+| pid reuse | a dead holder's pid, reused by an unrelated process, kept the lock forever (reproduced) | `flock` dies with its holder |
+| crash between finalizing a part and the manifest update | the next run refused the finished file as "unexpected", with no recovery but manual deletion (reproduced) | two-phase commit: `pending` entry with the checked file's sha256 → rename → recorded. On resume the commit is completed if the file matches its journal, quarantined if it does not, and the part downloaded again if the rename never happened |
+| orphaned, incomplete, corrupted or foreign files | stop with "remove it or move it aside" | stop with a pointer to `recover`. Under the lock, `recover` moves every file the manifest cannot vouch for to `<mode>/quarantine/<UTC time>/`, drops the entries of failed parts and records the action (`recoveries`). It never deletes and never touches a verified part; the next download refetches |
+| contract identity across monthly boundaries | per-month maps; boundary term changes detected from side files | unchanged and now tested: unchanged terms keep the same contract id across months, a deliverable change (multiplier) gives a new id and is counted at the month start, and that count is recomputed when the previous month changes (B) |
+
+No protection was weakened:
+- every existing gate, check and test still applies;
+- the one behavioural change to an existing test is deliberate (a pid written into a file is
+  no longer a lock).
+
+`verify` now also reports interrupted commits and orphan files, and tells a running download
+from a lock file left by a killed one.
+
+### Recovery procedure
+
+1. Do not delete or move anything by hand.
+2. Run `verify --mode full` and read what it reports.
+3. Run `recover --mode full --name ... --reason ...`. Files go to quarantine; the manifest
+   records what moved and why.
+4. Run `verify --mode full` again; the only remaining problems should be "not downloaded".
+5. Run `full`: it refetches exactly those parts. Then run `verify --mode full --deep`.
+6. Keep the quarantine until the new parts verify; deleting it afterwards is your decision.

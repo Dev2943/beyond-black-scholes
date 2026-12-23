@@ -601,7 +601,6 @@ def test_shareable_reports_refuse_identifiers() -> None:
 # ===================================================== full-acquisition hardening (v2 pipeline)
 # Simulated WRDS responses only: chunked streaming, interruptions, low disk and memory limits,
 # corruption, duplicates, schema drift, reconciliation and the v1 -> v2 sample migration.
-import os  # noqa: E402
 from collections.abc import Iterator  # noqa: E402
 from decimal import Decimal  # noqa: E402
 
@@ -768,11 +767,16 @@ def test_a_killed_run_and_a_concurrent_run_are_handled(tmp_path: Path) -> None:
     acq.download(db, out, spec, disc, "sample", config=_cfg(), log=log)
     assert any("incomplete temporary" in x for x in log)
     assert acq.verify(out, spec, disc, "sample") == []
-    # a live lock (this very process) refuses a second concurrent download
-    (base / ".download.lock").write_text(str(os.getpid()))
-    with pytest.raises(acq.AcquisitionError, match="another download"):
-        acq.download(db, out, spec, disc, "sample", config=_cfg())
-    assert any(".download.lock" in p for p in acq.verify(out, spec, disc, "sample"))
+    # a live lock refuses a second concurrent download. Since the PR #9 review the lock is a
+    # kernel flock held by the running process (a pid written to a file is no longer a
+    # lock: see test_pr9_review.py for the empty-file and pid-reuse cases)
+    holder = acq._lock(base)
+    try:
+        with pytest.raises(acq.AcquisitionError, match="another download"):
+            acq.download(db, out, spec, disc, "sample", config=_cfg())
+        assert any(".download.lock" in p for p in acq.verify(out, spec, disc, "sample"))
+    finally:
+        holder.release()
 
 
 def test_low_disk_space_stops_before_a_part_is_written(tmp_path: Path) -> None:
