@@ -148,17 +148,21 @@ the stated method errors before the studies.
 
 ## Gates
 
-| gate | local (Python 3.12.3) | CI on 72fcfe7 (3.12.3 and 3.13.14, both runs) |
+| gate | local (Python 3.12.3) | CI on ae92797 (3.12.3 and 3.13.14, push and PR runs) |
 |---|---|---|
 | ruff check, ruff format --check | clean | clean |
-| mypy --strict (src and tests) | no issues, 145 files | no issues, 145 files |
-| layering | passes: `models` may import pricing, volsurface and calibration, and may be imported by forecasting, validation and integration | passes |
-| default suite | 1084 passed | 1084 passed |
-| `-m reference` | 105 passed | 105 passed |
+| mypy --strict (src and tests) | no issues, 148 files | no issues, 148 files |
+| layering | passes | passes |
+| default suite | 1122 passed | 1122 passed |
+| `-m reference` | 107 passed | 107 passed |
 | `-m property` | 36 passed | (included in default) |
 | `-m benchmark` | 27 passed | 27 passed |
 
-CI runs: push [51202300909](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51202300909) and pull request [51202346215](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51202346215), PR [#8](https://github.com/Dev2943/beyond-black-scholes/pull/8). The interpreter versions and test counts were read from the job logs.
+CI on the audit corrections (ae92797): push
+[51213115972](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51213115972) and pull
+request [51213127452](https://github.com/Dev2943/beyond-black-scholes/actions/runs/51213127452).
+The interpreter versions and test counts were read from the job logs. Before the audit (72fcfe7):
+runs 51202300909 and 51202346215, 1084 default tests.
 
 ## Not done, and why
 
