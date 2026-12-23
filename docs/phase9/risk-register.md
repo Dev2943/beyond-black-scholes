@@ -14,3 +14,4 @@
 | R-9-10 | **Neural networks not tested** | Low (a decision) | justified in specification §4; revisited only on the recorded condition |
 | R-9-11 | **Unread sources** (S9-2..S9-8) | Medium | no claim rests on them; verification tasks in `sources.md` |
 | R-9-12 | **Ensemble members are inner-training fits** (not refitted on all training rows) | Low | keeps the weights honest; documented in the specification |
+| R-9-13 | **No ML method promoted on synthetic data** | – (a finding) | reported as such; the platform keeps the benchmark forecasts; new candidates need new registrations, never re-tuning on EXP-9 |
