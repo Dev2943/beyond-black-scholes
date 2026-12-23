@@ -179,6 +179,11 @@ class Draws:
     iv: F64  # (n_targets, n_draws)
     numerical_failures: int = 0  # target-draws on a fallback or not converged (legacy count)
     status: NDArray[np.int8] | None = None  # (n_targets,) GENUINE / FALLBACK / MISSING_INPUT
+    #: (n_targets, n_draws) PRICE draws of a direct method (Phase 9); used as they are, never
+    #: repriced or clipped by the evaluator. None: the evaluator reprices (spot, iv).
+    price: F64 | None = None
+    #: target-draws outside the model-free price bounds (Phase 9 constraint reporting)
+    bound_violations: int = 0
 
 
 @dataclass

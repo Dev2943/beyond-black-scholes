@@ -63,6 +63,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from amopt.forecasting.arch_g import make_g_methods
+from amopt.forecasting.arch_ml import make_ml_methods
 from amopt.forecasting.engine import (
     ContractSpec,
     DayObs,
@@ -304,6 +305,15 @@ def _forecast_origin(
         fails[f"{name}:numerical"] += dr.numerical_failures
         if dr.status is not None:
             st = dr.status.astype(np.int8).copy()
+        if dr.price is not None:  # a direct price forecast (Phase 9): scored as drawn
+            fails[f"{name}:bound_violation_draws"] += dr.bound_violations
+            fails[f"{name}:price_draws"] += int(dr.price.size)
+            P = np.array(dr.price, float)
+            live = np.isin(st, (GENUINE, FALLBACK))
+            P[~live] = math.nan
+            st[live & ~np.all(np.isfinite(P), axis=1)] = NUMERICAL
+            out[name], status[name] = P, st
+            return
         P = np.full((len(tgt), n), math.nan)
         for k, (c, _, _) in enumerate(tgt):
             if st[k] not in (GENUINE, FALLBACK):
@@ -357,7 +367,11 @@ def _fit_all(
     panel = build_panel(h, obs, cut)
     fitted: dict[str, Any] = {}
     failed, diag, cost = {}, {}, {"panel": time.perf_counter() - t_p}
-    made = factory(names) if factory else make_methods(names, window_policy) | make_g_methods(names)
+    made = (
+        factory(names)
+        if factory
+        else make_methods(names, window_policy) | make_g_methods(names) | make_ml_methods(names)
+    )
     train_obs = {d: obs[d] for d in range(cut + 1)}  # nothing after the cutoff
     for name, m in made.items():
         require_p(m, "forecasting method")

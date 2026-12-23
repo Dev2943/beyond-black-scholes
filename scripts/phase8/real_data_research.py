@@ -158,7 +158,11 @@ def main() -> None:
             for k, v in o.failures.items():
                 fails[k] = fails.get(k, 0) + v
         print(f"observed {last + 1} sessions in {time.perf_counter() - t0:.0f} s; failures {fails}")
-        _, failed, _, cost = fe._fit_all(mk, obs, fe.METHODS_V2, last, 1)  # type: ignore[arg-type]
+        from amopt.forecasting.arch_ml import ML_METHODS
+
+        # Phase 9: the ML methods are fitted too (cost and failures only; nothing is scored)
+        names = (*fe.METHODS_V2, *ML_METHODS)
+        _, failed, _, cost = fe._fit_all(mk, obs, names, last, 1)  # type: ignore[arg-type]
         print("fit failures:", failed, "\nfit seconds:", {k: round(v, 2) for k, v in cost.items()})
         import resource
 

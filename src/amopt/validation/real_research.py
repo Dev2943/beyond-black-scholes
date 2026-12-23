@@ -32,10 +32,12 @@ from pathlib import Path
 from typing import Any
 
 from amopt.core.hashing import canonical_sha256
+from amopt.forecasting.arch_ml import ML_METHODS
 from amopt.forecasting.engine import TableCache
 from amopt.forecasting.real_data import RealMarket
 from amopt.validation import forecast_eval as fe
 from amopt.validation.governance import Preregistration, Registry
+from amopt.validation.ml_audit import ml_audit
 
 __all__ = ["RunSpec", "check_runtime", "fingerprint_inputs", "run_registered"]
 
@@ -169,13 +171,27 @@ def run_registered(
             style=None if st == "all" else st,
         )
     fe.holm_adjust(tests)
-    status = "VALID" if leak["all_pass"] else "INVALID"
+    # Phase 9: the ML audit (L3, L4, L5, L7, L8, L9) at the registered origins
+    ml = [m for m in spec.methods if m in ML_METHODS]
+    audit: dict[str, Any] = {"all_pass": True, "methods": ml}
+    for t in origins if ml else ():
+        cut = t - spec.horizon - 21
+        _, failed, diag, _ = fe._fit_all(market, obs, ml, cut, spec.horizon)  # type: ignore[arg-type]
+        listed = [
+            market.contracts[int(obs[t].cids[i])].listed
+            for i in fe.universe(market, obs, t, spec.horizon)  # type: ignore[arg-type]
+        ]
+        a = ml_audit(diag, methods=ml, cut=cut, origin=t, H=spec.horizon, listed=listed)
+        audit[str(t)] = a | {"fit_failures": failed}
+        audit["all_pass"] = audit["all_pass"] and a["all_pass"]
+    status = "VALID" if leak["all_pass"] and audit["all_pass"] else "INVALID"
     local = {
         "status": status,
         "experiment_id": prereg.experiment_id,
         "registration_sha256": prereg.sha256,
         "spec": spec.__dict__,
         "leakage": leak,
+        "ml_audit": audit,
         "summary": summ,
         "tests": tests,
         "rerun_reason": rerun_reason,
@@ -187,6 +203,7 @@ def run_registered(
         "status": status,
         "experiment_id": prereg.experiment_id,
         "leakage_all_pass": leak["all_pass"],
+        "ml_audit_all_pass": audit["all_pass"],
     }
     if status == "VALID":
         share |= {
@@ -211,7 +228,7 @@ def run_registered(
             ],
         }
     else:
-        share["note"] = "INVALID: a registered leakage check failed; results withdrawn"
+        share["note"] = "INVALID: a registered leakage check or ML audit failed; results withdrawn"
     assert_shareable(json.loads(json.dumps(share, default=str)))
     out_shareable.mkdir(parents=True, exist_ok=True)
     sp = out_shareable / f"{prereg.experiment_id}-{stamp}.json"
