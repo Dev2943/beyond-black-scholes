@@ -1,0 +1,12 @@
+A. a method that fails to fit in BOTH runs
+   leakage all_pass = True (the failed method is simply absent from both)
+B. the frozen-IV benchmark's training windows depend on surface availability
+   frozen_iv windows 254 of 254 return windows; days without a complete grid: 0
+   with ONE day lacking a surface: frozen_iv windows 252 (it never reads the surface, yet loses every window touching that day)
+C. a sticky rule on a day without a surface: no per-target label
+   Draws fields: ['iv', 'numerical_failures', 'spot'] ; numerical_failures = 740 (the frozen-IV values are returned as sticky-strike forecasts)
+D. Holm with an untestable member
+   p_holm = [0.02, 0.02, None] (family of 3 treated as 2)
+E. the summary scores every method only on targets ALL methods forecast
+   seed-7 sv h=1 (docs/phase7/data/sv.json): n_targets 44,353 of n_targets_all 44,866;
+   persistence and frozen_iv lose 513 targets because PCA/VAR had none

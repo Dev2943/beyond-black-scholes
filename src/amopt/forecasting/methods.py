@@ -54,12 +54,43 @@ from amopt.forecasting.timeseries import (
     fit_var,
 )
 
-__all__ = ["METHODS", "M_NODES", "TAU_DAYS", "Method", "Panel", "build_panel", "make_methods"]
+__all__ = [
+    "FALLBACK",
+    "GENUINE",
+    "METHODS",
+    "MISSING_INPUT",
+    "M_NODES",
+    "STATUS_NAMES",
+    "TAU_DAYS",
+    "WINDOW_POLICIES",
+    "Method",
+    "Panel",
+    "build_panel",
+    "make_methods",
+]
 
 F64 = NDArray[np.float64]
 M_NODES = (-1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5)
 TAU_DAYS = (10, 21, 42)
 ATM = (M_NODES.index(0.0), TAU_DAYS.index(21))
+
+#: per-target forecast status (Draws.status; the evaluator adds the last four)
+GENUINE, FALLBACK, MISSING_INPUT, NUMERICAL, ABSTAIN, ERROR, NOT_FITTED = range(7)
+STATUS_NAMES = (
+    "genuine",  # the method's own model produced the forecast
+    "fallback",  # an input of the model was missing; frozen IV was used in its place
+    "missing_input",  # a required input was missing; no forecast
+    "numerical",  # inputs present, but the forecast is not finite
+    "abstain",  # the method declines this target by design
+    "error",  # the method raised at this origin
+    "not_fitted",  # the method could not be fitted on this fold
+)
+#: which training windows a bootstrap may use. "grid_complete" (the Phase 7 registered runs):
+#: windows whose both ends have a complete surface grid for EVERY underlying, for every
+#: method. "returns_only": the frozen and sticky rules, GARCH and HAR-RV use every window of
+#: returns (they never read the grid at a window), so their training sample no longer
+#: depends on surface estimation; historical_joint, pca and var still need complete grids.
+WINDOW_POLICIES = ("grid_complete", "returns_only")
 
 
 @dataclass
@@ -128,7 +159,8 @@ def _interp_grid(dG: F64, m: F64, tau_days: F64) -> F64:
 class Draws:
     spot: dict[str, F64]
     iv: F64  # (n_targets, n_draws)
-    numerical_failures: int = 0
+    numerical_failures: int = 0  # target-draws on a fallback or not converged (legacy count)
+    status: NDArray[np.int8] | None = None  # (n_targets,) GENUINE / FALLBACK / MISSING_INPUT
 
 
 @dataclass
@@ -139,19 +171,26 @@ class Method:
     _windows: NDArray[np.int64] | None = None
     _panel: Panel | None = None
     H: int = 1
+    window_policy: str = "grid_complete"
+    #: True if the method reads the surface grid at the ends of its training windows
+    needs_grid = False
 
     # --------------------------------------------------------------- shared helpers
     def fit(self, h: History, panel: Panel, H: int) -> None:
         """Training: the bootstrap windows [i, i + H] inside the panel (ending <= cutoff)."""
+        if self.window_policy not in WINDOW_POLICIES:
+            raise ValueError(f"window_policy must be one of {WINDOW_POLICIES}")
         self.H, self._panel = H, panel
         ok = np.ones(panel.cutoff + 1, bool)
-        for g in panel.grid.values():
+        use_grid = self.window_policy == "grid_complete" or self.needs_grid
+        for g in panel.grid.values() if use_grid else ():
             ok &= np.all(np.isfinite(g), axis=1)
         starts = [i for i in range(22, panel.cutoff - H + 1) if ok[i] and ok[i + H]]
         if len(starts) < 30:
             raise ValueError(f"{self.name}: fewer than 30 complete training windows")
         self._windows = np.asarray(starts)
         self.diagnostics["training_windows"] = len(starts)
+        self.diagnostics["window_policy"] = self.window_policy
 
     def _boot_returns(
         self, n: int, rng: np.random.Generator
@@ -180,11 +219,16 @@ class Method:
     @staticmethod
     def _base_iv(
         rule: str, obs: DayObs, specs: Sequence[Any], tau2: F64, S2: Mapping[str, F64], dt: float
-    ) -> tuple[F64, int]:
-        """Today's-surface rule for every target and draw, vectorised per underlying."""
+    ) -> tuple[F64, int, NDArray[np.int8]]:
+        """Today's-surface rule for every target and draw, vectorised per underlying. Returns
+        the volatilities, the legacy failure count, and each target's status: FALLBACK where
+        a surface rule had no surface for that underlying today (frozen IV is used in its
+        place), MISSING_INPUT where frozen IV itself is unavailable (the contract's own IV
+        today is not identifiable; the volatilities are NaN)."""
         del dt
         n = next(iter(S2.values())).size
         out = np.empty((len(specs), n))
+        status = np.full(len(specs), GENUINE, np.int8)
         fails = 0
         by_u: dict[str, list[int]] = {}
         for k, (c, _) in enumerate(specs):
@@ -197,7 +241,11 @@ class Method:
             iv0 = np.array([specs[k][1] for k in ks])[:, None]
             if rule == "frozen" or s is None:
                 fails += 0 if rule == "frozen" else len(ks) * n
+                if rule != "frozen":
+                    status[idx] = FALLBACK
                 out[idx] = np.broadcast_to(iv0, (len(ks), n))
+                missing = ~np.isfinite(iv0[:, 0])
+                status[idx[missing]] = MISSING_INPUT
             elif rule == "sticky_strike":
                 out[idx] = np.broadcast_to(s.at_strike(K, T, obs.spot[u]), (len(ks), n))
             elif rule == "sticky_moneyness":
@@ -208,7 +256,7 @@ class Method:
                 fails += nc
             else:
                 raise ValueError(rule)
-        return out, fails
+        return out, fails, status
 
     def draw(
         self,
@@ -239,11 +287,13 @@ class SurfaceRule(Method):
         rule = {"frozen_iv": "frozen"}.get(self.name, self.name)
         _, lr = self._boot_returns(n, rng)
         S2 = self._spots(h, t, lr)
-        iv, f = self._base_iv(rule, obs(t), specs, tau2, S2, h.data.dt)
-        return Draws(S2, iv, f)
+        iv, f, st = self._base_iv(rule, obs(t), specs, tau2, S2, h.data.dt)
+        return Draws(S2, iv, f, st)
 
 
 class HistoricalJoint(Method):
+    needs_grid = True
+
     def draw(
         self,
         h: History,
@@ -257,13 +307,13 @@ class HistoricalJoint(Method):
         assert self._panel is not None
         w, lr = self._boot_returns(n, rng)
         S2 = self._spots(h, t, lr)
-        iv, f = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
+        iv, f, st = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
         for k, (c, _) in enumerate(specs):
             g = self._panel.grid[c.underlying]
             dG = g[w + self.H] - g[w]
             m = np.log(c.strike / S2[c.underlying]) / np.sqrt(max(tau2[k], 1e-6))
             iv[k] *= np.exp(_interp_grid(dG, m, np.full(n, tau2[k] / h.data.dt)))
-        return Draws(S2, iv, f)
+        return Draws(S2, iv, f, st)
 
 
 class GarchMethod(Method):
@@ -311,10 +361,10 @@ class GarchMethod(Method):
             lr[u] = cum
             dl[u] = 0.5 * (np.log(v_end) - math.log(g.next_var(float(r[t]), v)))
         S2 = self._spots(h, t, lr)
-        iv, f = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
+        iv, f, st = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
         for k, (c_, _) in enumerate(specs):
             iv[k] *= np.exp(self._beta[c_.underlying] * dl[c_.underlying])
-        return Draws(S2, iv, f)
+        return Draws(S2, iv, f, st)
 
 
 class FactorMethod(Method):
@@ -324,6 +374,7 @@ class FactorMethod(Method):
     _ar: dict[str, list[AR1]]
     _var: dict[str, VAR]
     _resid_days: NDArray[np.int64]
+    needs_grid = True
 
     def fit(self, h: History, panel: Panel, H: int) -> None:
         super().fit(h, panel, H)
@@ -394,11 +445,14 @@ class FactorMethod(Method):
                 s = path[:, -1, 1:]
             dsc[u] = (s - s_now) @ p.loadings.T  # (n, nodes) change of the log-IV grid
         S2 = self._spots(h, t, lr)
-        iv, f = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
+        iv, f, st = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
         for k, (c, _) in enumerate(specs):
+            if not np.all(np.isfinite(dsc[c.underlying])):
+                # the state (today's grid, or a VAR lag) is missing: no factor forecast
+                st[k] = MISSING_INPUT
             m = np.log(c.strike / S2[c.underlying]) / np.sqrt(max(tau2[k], 1e-6))
             iv[k] *= np.exp(_interp_grid(dsc[c.underlying], m, np.full(n, tau2[k] / h.data.dt)))
-        return Draws(S2, iv, f)
+        return Draws(S2, iv, f, st)
 
 
 class HarMethod(Method):
@@ -454,10 +508,10 @@ class HarMethod(Method):
             lr[u] = (np.sqrt(daily_var)[:, None] * z).sum(axis=1)
             dl[u] = 0.5 * (mu + e - lrv[-1])
         S2 = self._spots(h, t, lr)
-        iv, f = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
+        iv, f, st = self._base_iv("sticky_moneyness", obs(t), specs, tau2, S2, h.data.dt)
         for k, (c, _) in enumerate(specs):
             iv[k] *= np.exp(self._beta[c.underlying] * dl[c.underlying])
-        return Draws(S2, iv, f)
+        return Draws(S2, iv, f, st)
 
 
 METHODS = (
@@ -474,7 +528,9 @@ METHODS = (
 )
 
 
-def make_methods(names: Sequence[str] = METHODS) -> dict[str, Method]:
+def make_methods(
+    names: Sequence[str] = METHODS, window_policy: str = "grid_complete"
+) -> dict[str, Method]:
     cls: dict[str, type[Method]] = {
         "frozen_iv": SurfaceRule,
         "sticky_strike": SurfaceRule,
@@ -486,4 +542,7 @@ def make_methods(names: Sequence[str] = METHODS) -> dict[str, Method]:
         "var": FactorMethod,
         "har_rv": HarMethod,
     }
-    return {n: cls[n](n) for n in names if n != "persistence"}
+    out = {n: cls[n](n) for n in names if n not in ("persistence", "persistence_dist")}
+    for m in out.values():
+        m.window_policy = window_policy
+    return out

@@ -25,33 +25,36 @@ def market() -> tuple[Any, Any, Any]:
 
 def test_every_method_runs_on_identical_targets_outside_the_holdout(market: Any) -> None:
     mk, tables, obs = market
-    cfg = fe.EvalConfig(horizon=5, n_draws=60, origin_step=2)
+    cfg = fe.EvalConfig(horizon=5, n_draws=60, origin_step=2, methods=tuple(METHODS))
     res = fe.evaluate(mk, tables, obs, cfg)
     assert res["max_target_day"] < mk.holdout_start
     assert res["fit_failures"] == {}
     s = fe.summarize(res, list(METHODS))
-    assert s["n_targets"] > 100
-    assert set(s["overall"]) == set(METHODS)
-    for m, v in s["overall"].items():
-        assert v["n"] == s["n_targets"], m  # identical observations for every method
-        assert 0 <= v["coverage95"] <= 1
-    # persistence is a point mass: its CRPS equals its absolute error
-    p = s["overall"]["persistence"]
-    assert p["crps_hs"] == pytest.approx(p["mae_hs"], rel=1e-12)
-    pairs = [("frozen_iv", "persistence"), ("sticky_strike", "frozen_iv")]
-    tests = fe.dm_family(res, pairs, 5, origin_step=2)
+    assert s["n_common"] > 100
+    assert set(s["common"]) == set(METHODS)
+    for m, v in s["common"].items():
+        assert v["n"] == s["n_common"], m  # identical observations for every method
+        if m != "persistence":
+            assert 0 <= v["coverage95"] <= 1
+    # persistence is a point forecast: point losses only (protocol v2)
+    assert "crps_hs" not in s["common"]["persistence"]
+    pairs = [("frozen_iv", "persistence_dist"), ("sticky_strike", "frozen_iv")]
+    cfg2 = fe.EvalConfig(horizon=5, n_draws=60, origin_step=2,
+                         methods=("persistence_dist", "frozen_iv", "sticky_strike"))  # fmt: skip
+    res2 = fe.evaluate(mk, tables, obs, cfg2)
+    tests = fe.dm_family(res2, pairs, 5, origin_step=2)
     fe.holm_adjust(tests)
     for t in tests:
         # origins 2 days apart: 5-day targets overlap for ceil(5 / 2) - 1 = 2 neighbours
         assert t["lag"] == 2
         assert 0 <= t["p_holm"] <= 1
-    few = fe.dm_family(res, pairs, 5, origin_step=1)  # pretend daily: lag 4 needs more dates
+    few = fe.dm_family(res2, pairs, 5, origin_step=1)  # pretend daily: lag 4 needs more dates
     assert all(t.get("lag") == 4 or "too few" in t.get("note", "") for t in few)
 
 
 def test_leakage_checks_pass_for_the_methods(market: Any) -> None:
     mk, tables, obs = market
-    cfg = fe.EvalConfig(horizon=5, n_draws=60)
+    cfg = fe.EvalConfig(horizon=5, n_draws=60, methods=fe.METHODS_V2)
     lk = fe.leakage_checks(mk, tables, obs, cfg, [290])
     assert lk["all_pass"], lk
 
@@ -64,7 +67,7 @@ class _Leaky(SurfaceRule):
         fut = {
             u: np.full(n, float(h.data.spot(u)[min(t + self.H, h.data.n_days - 1)])) for u in d.spot
         }
-        return Draws(fut, d.iv, d.numerical_failures)
+        return Draws(fut, d.iv, d.numerical_failures, d.status)
 
 
 def test_a_leaky_method_is_detected(market: Any) -> None:
@@ -74,16 +77,16 @@ def test_a_leaky_method_is_detected(market: Any) -> None:
     fitted, *_ = fe._fit_all(mk, obs, ["sticky_moneyness"], cut, H)
     leaky = _Leaky("sticky_moneyness")
     leaky.fit(*_history_panel(mk, obs, cut), H)
-    _, base, _ = fe._forecast_origin(mk, obs, tables, {"leaky": leaky}, t, H, 30, 1)
+    _, base, _, _ = fe._forecast_origin(mk, obs, tables, {"leaky": leaky}, t, H, 30, 1)
     alt = mk.perturbed(t, 3)
     o2 = fe.observe_all(alt, tables, t)
     leaky2 = _Leaky("sticky_moneyness")
     leaky2.fit(*_history_panel(alt, o2, cut), H)
-    _, pert, _ = fe._forecast_origin(alt, o2, tables, {"leaky": leaky2}, t, H, 30, 1)
+    _, pert, _, _ = fe._forecast_origin(alt, o2, tables, {"leaky": leaky2}, t, H, 30, 1)
     assert not np.array_equal(base["leaky"], pert["leaky"])  # L2 flags it
-    _, ok1, _ = fe._forecast_origin(mk, obs, tables, fitted, t, H, 30, 1)
+    _, ok1, _, _ = fe._forecast_origin(mk, obs, tables, fitted, t, H, 30, 1)
     f2, *_ = fe._fit_all(alt, o2, ["sticky_moneyness"], cut, H)
-    _, ok2, _ = fe._forecast_origin(alt, o2, tables, f2, t, H, 30, 1)
+    _, ok2, _, _ = fe._forecast_origin(alt, o2, tables, f2, t, H, 30, 1)
     assert np.array_equal(ok1["sticky_moneyness"], ok2["sticky_moneyness"])  # the real one passes
 
 
