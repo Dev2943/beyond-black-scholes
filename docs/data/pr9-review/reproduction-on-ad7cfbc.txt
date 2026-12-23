@@ -1,0 +1,35 @@
+# PR #9 review: reproduction on ad7cfbc (before any fix)
+# tests/integration/test_pr9_review.py run against the unchanged code; reasons from --tb=line
+PASSED tests/integration/test_pr9_review.py::test_contract_identity_is_continuous_across_months_and_breaks_on_a_term_change
+FAILED tests/integration/test_pr9_review.py::test_a_changed_security_price_part_recomputes_its_months
+FAILED tests/integration/test_pr9_review.py::test_a_changed_option_info_part_recomputes_every_month
+FAILED tests/integration/test_pr9_review.py::test_a_changed_dividend_part_recomputes_its_months
+FAILED tests/integration/test_pr9_review.py::test_a_changed_normalization_configuration_recomputes
+FAILED tests/integration/test_pr9_review.py::test_a_changed_output_schema_recomputes
+FAILED tests/integration/test_pr9_review.py::test_the_implementation_hash_covers_every_module_that_shapes_the_output
+FAILED tests/integration/test_pr9_review.py::test_reprocessing_the_previous_month_invalidates_the_next_boundary_check
+FAILED tests/integration/test_pr9_review.py::test_a_live_lock_whose_pid_is_not_yet_written_is_not_taken_as_stale
+FAILED tests/integration/test_pr9_review.py::test_a_dead_holders_lock_with_a_reused_pid_is_recovered
+FAILED tests/integration/test_pr9_review.py::test_a_crash_between_finalizing_a_part_and_the_manifest_update_resumes
+FAILED tests/integration/test_pr9_review.py::test_an_interrupted_commit_whose_file_changed_is_quarantined_not_trusted
+FAILED tests/integration/test_pr9_review.py::test_orphaned_and_corrupted_parts_are_refused_then_recovered_explicitly
+FAILED tests/integration/test_pr9_review.py::test_recovery_refuses_while_a_download_holds_the_lock
+FAILED tests/integration/test_pr9_review.py::test_duplicate_keys_are_found_across_chunks_with_bounded_key_storage
+FAILED tests/integration/test_pr9_review.py::test_processing_records_every_input_it_depends_on
+15 failed, 1 passed in 5.20s
+
+E   AssertionError: assert {'2023-01', '...2023-06', ...} <= set()
+E   AssertionError: assert 0 == 24
+E   AssertionError: assert {'2023-01', '...2023-06', ...} <= set()
+E   AssertionError: assert 0 == 24
+E   AssertionError: assert 0 == 24
+E   AttributeError: module 'amopt.data.adapters.optionmetrics_process' has no attribute 'implementation_files'
+E   AssertionError: assert '2023-03' in {'2023-02'}
+E   Failed: DID NOT RAISE AcquisitionError
+E   amopt.data.adapters.optionmetrics_acquire.AcquisitionError: another download (pid 822) is running in /tmp/pytest-of-root/pytest-91/test_a_dead_holders_lock_with_0/wrds/sample
+E   amopt.data.adapters.optionmetrics_acquire.AcquisitionError: unexpected file full/security_name/all.parquet (not in the plan or the manifest): remove it or move it aside
+E   ValueError: not enough values to unpack (expected 1, got 0)
+E   AssertionError: Regex pattern did not match.
+E   AttributeError: module 'amopt.data.adapters.optionmetrics_acquire' has no attribute 'recover'
+E   AttributeError: module 'amopt.data.adapters.optionmetrics_acquire' has no attribute 'UNIQUE_KEY_BYTES_PER_ROW'
+E   KeyError: 'dependencies'
