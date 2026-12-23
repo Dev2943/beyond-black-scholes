@@ -1,0 +1,189 @@
+{
+ "all_pass": true,
+ "comparator": "same_forecast: np.array_equal(equal_nan=True) with equal shapes",
+ "note": "Leakage checks only, rerun with the NaN-aware comparator; the registered results and their FAIL records are unchanged in sv.json / sticky_strike.json.",
+ "results": {
+  "sticky_strike": {
+   "by_horizon": {
+    "1": {
+     "original": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    },
+    "20": {
+     "original": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    },
+    "5": {
+     "original": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    }
+   },
+   "dgp": "sticky_strike",
+   "fingerprint": "a129a3cb4f64235aa364411dfc078e967066824a384ea6cefdf82b00fa95fc1b",
+   "seconds": 2072.3
+  },
+  "sv": {
+   "by_horizon": {
+    "1": {
+     "original": {
+      "600": {
+       "L1_truncated": false,
+       "L2_perturbed": false,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": false
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    },
+    "20": {
+     "original": {
+      "600": {
+       "L1_truncated": false,
+       "L2_perturbed": false,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": false
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    },
+    "5": {
+     "original": {
+      "600": {
+       "L1_truncated": false,
+       "L2_perturbed": false,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": false
+     },
+     "recheck": {
+      "600": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "900": {
+       "L1_truncated": true,
+       "L2_perturbed": true,
+       "L6_fit_on_training_only": true
+      },
+      "all_pass": true
+     }
+    }
+   },
+   "dgp": "sv",
+   "fingerprint": "c9ae0f76fe3ad30a929a58b5e1775ff9496bff4dbcf9d40359441a8f6507084c",
+   "seconds": 2073.4
+  }
+ }
+}

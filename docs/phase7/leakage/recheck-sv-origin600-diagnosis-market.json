@@ -1,0 +1,29 @@
+{
+ "1": {
+  "600": {
+   "L1_truncated": true,
+   "L2_perturbed": true,
+   "L6_fit_on_training_only": true
+  },
+  "all_pass": true
+ },
+ "20": {
+  "600": {
+   "L1_truncated": true,
+   "L2_perturbed": true,
+   "L6_fit_on_training_only": true
+  },
+  "all_pass": true
+ },
+ "5": {
+  "600": {
+   "L1_truncated": true,
+   "L2_perturbed": true,
+   "L6_fit_on_training_only": true
+  },
+  "all_pass": true
+ },
+ "comparator": "same_forecast (NaN-aware, positions must match)",
+ "market": "DGP sv, seed 7, n_days 1250 (identical draws), quoted to day 625 (generate(quote_upto=625))",
+ "origin": 600
+}

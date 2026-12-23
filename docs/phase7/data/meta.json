@@ -1,0 +1,27 @@
+{
+ "SYNTHETIC": "every number comes from simulated markets; none is market data",
+ "fingerprints": {
+  "sticky_strike": "a129a3cb4f64235aa364411dfc078e967066824a384ea6cefdf82b00fa95fc1b",
+  "sv": "c9ae0f76fe3ad30a929a58b5e1775ff9496bff4dbcf9d40359441a8f6507084c"
+ },
+ "numpy": "2.5.5",
+ "python": "3.12.3",
+ "registrations": {
+  "EXP-7-SYN-H1": "286f54c9ddbd34cb1e05d9f3d676423a40f4efde5c77096b6ecc82e528a809cd",
+  "EXP-7-SYN-H20": "469c144957211d845e31aff338e462a3ce23c514469a407cabe63c46ea15ba3c",
+  "EXP-7-SYN-H5": "5263ee86bbc958a3c8984602e39bcffafff1062d77792906aa2d9e00ea84db96"
+ },
+ "results_sha256": "7697a2672595b0d74b327badeb8285d65a3c7c30fb779a2eb587fdc0bf1e9130",
+ "timing_s": {
+  "sticky_strike": {
+   "generate": 1884.6,
+   "observe": 34.5,
+   "total": 2755.8
+  },
+  "sv": {
+   "generate": 1898.3,
+   "observe": 32.6,
+   "total": 2772.6
+  }
+ }
+}

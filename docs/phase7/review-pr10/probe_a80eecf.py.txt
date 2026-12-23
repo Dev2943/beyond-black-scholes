@@ -1,0 +1,69 @@
+"""Reproduce the PR #10 review findings on a80eecf (run with that commit's src first on the path).
+
+    python probe_a80eecf.py.txt /path/to/checkout-of-a80eecf/src
+"""
+import math
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import numpy as np  # noqa: E402
+
+from amopt.forecasting import methods as mm  # noqa: E402
+from amopt.validation import forecast_eval as fe  # noqa: E402
+from amopt.validation.synthetic_market import generate  # noqa: E402
+
+mk, tables = generate("sticky_strike", n_days=340, holdout=40, seed=11, include_etf=False)
+obs = fe.observe_all(mk, tables, mk.holdout_start - 1)
+
+print("A. a method that fails to fit in BOTH runs")
+class Fails(mm.SurfaceRule):
+    def fit(self, h, panel, H):
+        raise ValueError("cannot be fitted")
+real = fe.make_methods
+fe.make_methods = lambda names: {**real([n for n in names if n != "evil"]),
+                                 **({"evil": Fails("evil")} if "evil" in names else {})}
+cfg = fe.EvalConfig(horizon=5, n_draws=30, methods=("persistence", "frozen_iv", "evil"))
+lk = fe.leakage_checks(mk, tables, obs, cfg, [290])
+print("   leakage all_pass =", lk["all_pass"], "(the failed method is simply absent from both)")
+fe.make_methods = real
+
+print("B. the frozen-IV benchmark's training windows depend on surface availability")
+from amopt.forecasting.engine import History  # noqa: E402
+cut = 280
+h = History(mk, cut)
+panel = mm.build_panel(h, obs, cut)
+m = mm.make_methods(["frozen_iv"])["frozen_iv"]
+m.fit(h, panel, 5)
+ok_grid = np.ones(cut + 1, bool)
+for g in panel.grid.values():
+    ok_grid &= np.all(np.isfinite(g), axis=1)
+all_w = [i for i in range(22, cut - 5 + 1)]
+print(f"   frozen_iv windows {m.diagnostics['training_windows']} of {len(all_w)} return windows;"
+      f" days without a complete grid: {int((~ok_grid).sum())}")
+panel.grid["IDX"][150] = np.nan  # one day on which the surface could not be fitted
+m2 = mm.make_methods(["frozen_iv"])["frozen_iv"]
+m2.fit(h, panel, 5)
+print(f"   with ONE day lacking a surface: frozen_iv windows {m2.diagnostics['training_windows']}"
+      " (it never reads the surface, yet loses every window touching that day)")
+
+print("C. a sticky rule on a day without a surface: no per-target label")
+t = 290
+surf = obs[t].surface.pop("IDX")
+specs = [(mk.contracts[int(c)], float(obs[t].iv[i])) for i, c in enumerate(obs[t].cids)
+         if mk.contracts[int(c)].expiry > t + 5 and obs[t].bid[i] > 0 and math.isfinite(obs[t].iv[i])]
+ss = mm.make_methods(["sticky_strike"])["sticky_strike"]
+ss.fit(h, panel, 5)
+tau2 = np.array([(c.expiry - t - 5) * mk.dt for c, _ in specs])
+d = ss.draw(History(mk, t), t, lambda x: obs[x], specs, tau2, 20, np.random.default_rng(0))
+obs[t].surface["IDX"] = surf
+print("   Draws fields:", sorted(vars(d)), "; numerical_failures =", d.numerical_failures,
+      "(the frozen-IV values are returned as sticky-strike forecasts)")
+
+print("D. Holm with an untestable member")
+tests = [{"p": 0.01}, {"p": 0.02}, {"p": math.nan}]
+fe.holm_adjust(tests)
+print("   p_holm =", [x.get("p_holm") for x in tests], "(family of 3 treated as 2)")
+
+print("E. the summary scores every method only on targets ALL methods forecast")
+print("   seed-7 sv h=1 (docs/phase7/data/sv.json): n_targets 44,353 of n_targets_all 44,866;")
+print("   persistence and frozen_iv lose 513 targets because PCA/VAR had none")
