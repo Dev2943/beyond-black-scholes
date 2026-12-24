@@ -116,4 +116,9 @@ that falls on one is unquoted and excluded (counted as `excluded_target_not_quot
 
 ## Gates
 
-Filled in below from the final local run and the genuine CI job logs.
+- **Local** (8263f29, the code merged; later commits are this report only): ruff, format
+  and mypy --strict clean (188 files); 1332 passed (default), 107 (`-m reference`), 27
+  (`-m benchmark`).
+- **The hotfix tests:** 18, all failing on de57cfd for the reason reported, and passing now.
+- **Genuine CI** on Python 3.12 and 3.13, on the merged head: recorded from the job logs in
+  the PR #14 merge comment.
