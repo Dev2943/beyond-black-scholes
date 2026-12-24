@@ -152,5 +152,17 @@ only add keys.
 **No new download or normalization.** None of the defects is in the downloaded or
 normalized data.
 
-**Gates at the corrected head:** filled in from the final local run and the genuine CI job
-logs below.
+**Gates at the corrected head 623d4a7:**
+- local: ruff, format and mypy --strict clean (187 files); 1314 passed (default), 107
+  (`-m reference`), 27 (`-m benchmark`);
+- genuine CI, from the job logs:
+
+| run | event | Python | default | reference | benchmark | mypy |
+|---|---|---|---|---|---|---|
+| 51647970928 | push | 3.12.3 | 1314 passed | 107 | 27 | 187 files clean |
+| 51647970928 | push | 3.13.14 | 1314 passed | 107 | 27 | 187 files clean |
+| 51647978027 | pull_request | 3.12.3 | 1314 passed | 107 | 27 | 187 files clean |
+| 51647978027 | pull_request | 3.13.14 | 1314 passed | 107 | 27 | 187 files clean |
+
+The only later change is this report (documentation only). Its own CI run is recorded in
+the PR #13 merge comment.
