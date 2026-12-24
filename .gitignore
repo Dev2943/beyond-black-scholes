@@ -6,6 +6,8 @@ data/*
 data/synthetic/*
 !data/synthetic/.gitkeep
 artifacts/
+# generated real-data registration drafts: private until the owner chooses (PR #13 F6)
+configs/real/drafts/
 results/
 *.parquet
 *.duckdb

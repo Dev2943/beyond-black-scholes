@@ -1,0 +1,12 @@
+"""F3b on 803de59: real underlyings collapse into one chain in the DM date-level weighting."""
+import numpy as np
+from amopt.validation import forecast_eval as fe
+rows = []
+for t in range(200):
+    for k in range(40):   # 40 SPX contracts per date, loss difference -0.5
+        rows.append({"t": t, "u": "SPX", "style": "european", "status": {"c": 0, "b": 0}, "c": {"crps": 1.0}, "b": {"crps": 1.5}})
+    for k in range(4):    # 4 SPY contracts per date, loss difference +0.5
+        rows.append({"t": t, "u": "SPY", "style": "american", "status": {"c": 0, "b": 0}, "c": {"crps": 2.0}, "b": {"crps": 1.5}})
+r = fe.dm_family({"rows": rows}, [("c", "b")], 1)[0]
+print("mean date-level difference:", round(r["mean_diff"], 4), "(equal weight per underlying would give 0.0)")
+print("DEFECT REPRODUCED" if abs(r["mean_diff"]) > 0.1 else "not reproduced")

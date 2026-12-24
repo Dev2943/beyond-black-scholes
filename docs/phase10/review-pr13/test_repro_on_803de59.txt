@@ -1,0 +1,63 @@
+"""PR #13 review F4-F6 reproduced on 803de59. Each test PASSES when the defect is present."""
+# ruff: noqa
+from __future__ import annotations
+import json, os
+from pathlib import Path
+from typing import Any
+import pytest
+from test_pr12_review import BIND, FakeMarket, _registered, _run, _stub, _draft  # type: ignore
+from amopt.validation import real_research as rr
+from amopt.validation.governance import Preregistration, Registry
+
+
+def test_f4_results_json_lacks_the_selection_counters(tmp_path: Path, monkeypatch: Any) -> None:
+    _stub(monkeypatch)
+    p, reg = _registered(tmp_path)
+    out = _run(p, reg, tmp_path)
+    res = json.loads((Path(out["run_dir"]) / "results.json").read_text())
+    assert out["status"] == "VALID"
+    assert "numerical" not in res and "horizon" not in res
+    print("F4 DEFECT REPRODUCED: a VALID results.json without numerical counters or horizon")
+
+
+def test_f5_the_documented_relative_resume_path_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    _stub(monkeypatch)
+    p, reg = _registered(tmp_path)
+    eid = "REAL-TEST-H1"
+    run_dir = tmp_path / "local" / eid / "20261224T000000000000Z"
+    run_dir.mkdir(parents=True)
+    pre = Preregistration.from_toml(p)
+    seeds = dict(pre.content["seeds"])
+    started = {"registration_sha256": pre.sha256, "binding": rr._canon(dict(BIND | {"seeds": seeds}))}
+    (run_dir / "binding.json").write_text(json.dumps(started))
+    monkeypatch.chdir(tmp_path)  # the Mac command passes a path relative to the clone
+    with pytest.raises(SystemExit, match="is not a run directory"):
+        _run(p, reg, tmp_path, resume=Path("local") / eid / run_dir.name)
+    print("F5 DEFECT REPRODUCED: a correct relative --resume path is refused")
+
+
+def test_f6_an_authorization_survives_an_amendment(tmp_path: Path, monkeypatch: Any) -> None:
+    _stub(monkeypatch)
+    p, reg = _registered(tmp_path)            # authorized as registered
+    s = p.read_text()
+    q = tmp_path / "amended.toml"
+    q.write_text(s.replace("n_draws = 200", "n_draws = 300"))
+    assert q.read_text() != s
+    Registry(reg).amend(Preregistration.from_toml(q), "a later change the owner never reviewed")
+    out = _run(q, reg, tmp_path)
+    assert out["status"] == "VALID"
+    print("F6 DEFECT REPRODUCED: the amended, unreviewed registration ran on the old authorization")
+
+
+def test_f6_selection_accepts_runs_from_the_wrong_horizon(tmp_path: Path) -> None:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("real_select", Path.cwd() / "scripts" / "real" / "select.py")
+    sel = importlib.util.module_from_spec(spec); spec.loader.exec_module(sel)  # type: ignore[union-attr]
+    d1, d5 = tmp_path / "a", tmp_path / "b"
+    for d, H, code in ((d1, 5, "codeA"), (d5, 5, "codeB")):   # both are h = 5 runs, different code
+        d.mkdir()
+        (d / "results.json").write_text(json.dumps({"status": "VALID", "rows": [], "tests": [], "binding": {"code": code},
+                                                   "experiment_id": f"X-H{H}"}))
+    r1, r5 = sel._load(d1), sel._load(d5)
+    assert r1["binding"]["code"] != r5["binding"]["code"]
+    print("F6 DEFECT REPRODUCED: select.py loads an h = 5 run as --h1, and runs with different code, unchecked")

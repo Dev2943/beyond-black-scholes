@@ -1,0 +1,27 @@
+PR #13 corrective review: reproductions on 803de59ab878603230f983cf42cff0260d43ce95
+(clean detached checkout, PYTHONPATH=<checkout>/src; synthetic fixtures only; generated 2026-12-24T18:12Z)
+
+== F1 (repro_f1.py)
+partition files: 132
+holdout months reported: 24 2024-01 .. 2025-12
+last planned holdout session: 2025-12-31
+DEFECT REPRODUCED
+
+== F2, F3, F4 selection (repro_f2_f4.py)
+F2 30% fallback: availability True | selected: cand -> DEFECT REPRODUCED
+F3 easier subset: improvement 0.752 vs threshold 0.250 economic True | selected: None -> DEFECT REPRODUCED
+F4 no counters: cost True reliability True | selected: cand -> DEFECT REPRODUCED
+
+== F3b chain weighting (repro_f3b.py)
+mean date-level difference: -0.4091 (equal weight per underlying would give 0.0)
+DEFECT REPRODUCED
+
+== F4 persistence, F5 resume, F6 authorization and selection inputs (test_repro_on_803de59.py)
+F4 DEFECT REPRODUCED: a VALID results.json without numerical counters or horizon
+.F5 DEFECT REPRODUCED: a correct relative --resume path is refused
+.F6 DEFECT REPRODUCED: the amended, unreviewed registration ran on the old authorization
+.F6 DEFECT REPRODUCED: select.py loads an h = 5 run as --h1, and runs with different code, unchecked
+4 passed in 1.44s
+
+== F6c private drafts
+configs/real/drafts/REAL-10A-DEV-H1.toml is NOT git-ignored: DEFECT REPRODUCED

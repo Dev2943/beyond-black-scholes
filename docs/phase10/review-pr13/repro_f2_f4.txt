@@ -1,0 +1,49 @@
+"""PR #13 review F2-F4, reproduced on 803de59 (synthetic fixtures only)."""
+import numpy as np
+from amopt.validation.model_selection import select
+
+def rows(n_days, *, cand_status, cand_gain, hard_share=0.0, hard_status=None, seed=0):
+    rng = np.random.default_rng(seed); out = []
+    for t in range(n_days):
+        for k in range(5):
+            base = 1.5 + 0.3 * rng.normal(); hard = rng.uniform() < hard_share
+            if hard: base = 20.0
+            pit = float(rng.uniform())
+            r = {"t": t, "u": "IDX", "style": "european", "status": {}}
+            for m, c in (("persistence_dist", base + 0.1), ("frozen_iv", base), ("cand", base - cand_gain)):
+                s = 0 if m != "cand" else (hard_status if hard else cand_status(rng))
+                r["status"][m] = s
+                if s in (0, 1):
+                    r[m] = {"crps": c, "c80": bool(0.1 < pit < 0.9), "pit": pit}
+            out.append(r)
+    return out
+
+def run(rs, numerical):
+    tests = [{"candidate": "cand", "benchmark": b, "style": "european", "mean_diff": -0.5, "stat": -12.0,
+              "reject_holm": True, "n_eff_dates": 600} for b in ("persistence_dist", "frozen_iv")]
+    return {"status": "VALID", "rows": rs, "tests": tests, "numerical": numerical}
+
+yr = lambda t: 2018 + t // 100
+timing = {"cand:forecast_ms": 10, "frozen_iv:forecast_ms": 10, "cand:lookahead": 0}
+
+# F2: 30% of the candidate's forecasts are FALLBACK (status 1), the rest genuine
+r = run(rows(600, cand_status=lambda g: 1 if g.uniform() < 0.3 else 0, cand_gain=0.5), timing)
+c = select({1: r, 5: r}, candidates=["cand"], styles=["european"], year_of=yr)["styles"]["european"]
+print("F2 30% fallback: availability", c["candidates"]["cand"]["conditions"]["h1"]["availability"],
+      "| selected:", c["selected"], "->", "DEFECT REPRODUCED" if c["selected"] == "cand" else "not reproduced")
+
+# F3: NO gain where both forecast; the candidate ABSTAINS (status 4, not a bad status) on the
+# hardest 4% of targets, which only the benchmarks are scored on
+r = run(rows(600, cand_status=lambda g: 0, cand_gain=0.0, hard_share=0.04, hard_status=4), timing)
+c = select({1: r, 5: r}, candidates=["cand"], styles=["european"], year_of=yr)["styles"]["european"]
+h = c["candidates"]["cand"]["conditions"]["h1"]
+print(f"F3 easier subset: improvement {h['improvement_over_best_benchmark']:.3f} vs threshold {h['economic_threshold']:.3f}"
+      f" economic {h['economic']} | selected: {c['selected']} ->",
+      "DEFECT REPRODUCED" if h["economic"] else "not reproduced")
+
+# F4: results.json persisted no counters ("numerical" absent): cost and reliability pass anyway
+r = run(rows(600, cand_status=lambda g: 0, cand_gain=0.5), {}); del r["numerical"]
+c = select({1: r, 5: r}, candidates=["cand"], styles=["european"], year_of=yr)["styles"]["european"]
+h = c["candidates"]["cand"]["conditions"]["h1"]
+print("F4 no counters: cost", h["cost"], "reliability", h["reliability"], "| selected:", c["selected"], "->",
+      "DEFECT REPRODUCED" if h["cost"] and c["selected"] == "cand" else "not reproduced")

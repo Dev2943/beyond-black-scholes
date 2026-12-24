@@ -5,7 +5,9 @@ REFUSED unless:
 1. its registration is in the hash-chained registry, unchanged, and passes
    ``runtime_spec.validate_runtime``: every primary hypothesis maps to exactly one
    comparison; benchmark ids resolve; methods are supported; styles and horizons agree;
-2. the owner has recorded an explicit authorization for it (``authorize``);
+2. the owner has recorded an explicit authorization for THIS registration (``authorize``): the
+   authorization names the registration's sha256 and is recorded after its latest
+   registration or amendment, so an amended registration needs a new authorization;
 3. the leakage audit configuration is sufficient: at least two distinct registered
    origins, each an exchange session of the market that lies in the evaluation period (after
    the initial window plus h plus the 21-day fold gap, at least h sessions before the
@@ -24,8 +26,16 @@ The run executes:
 
 **VALID requires every mandatory check to have RUN and PASSED.** That means leakage at every
 origin; the fold audit of every fold for every ML method; and a complete inference family
-of the registered size. Otherwise the run is INVALID: it is recorded, and its shareable
-summary carries no performance number.
+of the registered size; and the selection evidence (every method's ``forecast_ms`` and
+``lookahead`` counters, persisted with the rows in ``results.json``). Otherwise the run is
+INVALID: it is recorded, and its shareable summary carries no performance number.
+
+``check_selection_runs`` verifies that the runs given to model selection belong together:
+each is the recorded, VALID, authorized run of a current registration at the horizon it is
+given for, and the runs share code, lock, dataset vintage, inputs and protocol settings.
+
+Paths (``resume``, the selection run directories) may be relative: they are resolved against
+the current directory and must lie under the run's ``out_local/<experiment>/``.
 """
 
 from __future__ import annotations
@@ -33,6 +43,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -53,10 +64,15 @@ __all__ = [
     "RealRun",
     "authorize",
     "check_leakage_origins",
+    "check_selection_runs",
     "fingerprint_inputs",
+    "resolve_run_dir",
     "run_registered",
     "supported_methods",
 ]
+
+#: the counters every evaluated method must have in a VALID run (model selection needs them)
+SELECTION_COUNTERS = ("forecast_ms", "lookahead")
 
 MIN_LEAKAGE_ORIGINS = 2
 FOLD_GAP = 21  # forecast_eval.leakage_checks fits at t - h - 21
@@ -142,14 +158,159 @@ def check_leakage_origins(
     return errs
 
 
-def authorize(registry: Path, experiment_id: str, *, by: str, statement: str) -> dict[str, Any]:
-    """The owner's explicit authorization to evaluate a registered real-data experiment."""
+def authorize(
+    registry: Path, experiment_id: str, *, registration: Path, by: str, statement: str
+) -> dict[str, Any]:
+    """The owner's explicit authorization to evaluate one registered real-data experiment, as
+    registered NOW: it records the registration file's sha256, which must equal the
+    registry's current registration of ``experiment_id``."""
     if len(statement.strip()) < 20 or not by.strip():
         raise ValueError("an authorization needs the owner's name and a statement (>= 20 chars)")
+    prereg = Preregistration.from_toml(registration)
+    if prereg.experiment_id != experiment_id:
+        raise ValueError(f"{registration} registers {prereg.experiment_id}, not {experiment_id}")
     reg = Registry(registry)
     if experiment_id not in {e["experiment_id"] for e in reg.verify() if e["kind"] == "register"}:
         raise ValueError(f"{experiment_id} is not registered")
-    return reg.log("authorization", experiment_id, {"by": by, "statement": statement})
+    reg.check_unchanged(prereg)
+    return reg.log(
+        "authorization",
+        experiment_id,
+        {"by": by, "statement": statement, "registration_sha256": prereg.sha256},
+    )
+
+
+def _authorized(entries: Sequence[Mapping[str, Any]], eid: str, sha: str) -> bool:
+    """An authorization of registration ``sha`` recorded after its latest register/amend."""
+    last = max((e["seq"] for e in entries if e["experiment_id"] == eid
+                and e["kind"] in ("register", "amend")), default=None)  # fmt: skip
+    return last is not None and any(
+        e["kind"] == "authorization"
+        and e["experiment_id"] == eid
+        and e["seq"] > last
+        and (e.get("data") or {}).get("registration_sha256") == sha
+        for e in entries
+    )
+
+
+def resolve_run_dir(path: Path, out_local: Path, experiment_id: str | None = None) -> Path:
+    """``path`` (relative to the current directory, or absolute) resolved, checked to be a
+    directory directly under ``out_local/<experiment>/``. ``experiment_id`` None: any."""
+    p = (path if path.is_absolute() else Path.cwd() / path).resolve()
+    base = out_local.resolve()
+    parent = p.parent
+    if not p.is_dir():
+        raise SystemExit(f"STOP: {path} (resolved: {p}) is not a directory")
+    if parent.parent != base or (experiment_id is not None and parent.name != experiment_id):
+        where = base / (experiment_id or "<experiment>")
+        raise SystemExit(f"STOP: {path} (resolved: {p}) is not a run directory under {where}/")
+    return p
+
+
+#: registration fields that legitimately differ between horizons of one experiment family
+_PER_HORIZON = re.compile(
+    r"^\.(experiment_id|title|hypotheses\[\d+\]\.statement|inference\.(hac_lag|bootstrap_block)"
+    r"|splits\.(embargo|horizon)|runtime\.horizons|runtime\.real\.leakage_origins)$"
+)
+
+
+def _flat(x: Any, path: str = "") -> dict[str, Any]:
+    if isinstance(x, Mapping):
+        out: dict[str, Any] = {}
+        for k, v in x.items():
+            out |= _flat(v, f"{path}.{k}")
+        return out
+    if isinstance(x, list) and x and all(isinstance(v, Mapping) for v in x):
+        out = {}
+        for i, v in enumerate(x):
+            out |= _flat(v, f"{path}[{i}]")
+        return out
+    return {path: x}
+
+
+def check_selection_runs(
+    runs: Mapping[int, Path], *, registry: Path, out_local: Path
+) -> dict[int, dict[str, Any]]:
+    """The ``results.json`` of each run given to model selection, after checking that they
+    belong together (PR #13 F6). Each run must be:
+
+    * a run directory under ``out_local/<experiment>/`` (relative paths: current directory);
+    * VALID, evaluated at the horizon it is given for, and complete in its selection evidence;
+    * the run the registry recorded (a VALID ``results`` entry for that directory), of the
+      experiment's CURRENT registration (not amended since), authorized for that registration
+      before the run was recorded; that registration's horizon is the one given.
+
+    Across the runs: the same code, lock, dataset vintage and inputs (panel, supporting
+    inputs, protocol), and registrations that agree on every field except the per-horizon
+    ones (ids, wording, HAC lag, bootstrap block, embargo, horizon, leakage origins).
+    Raises ``SystemExit`` listing every problem."""
+    reg = Registry(registry)
+    entries = reg.verify()
+    base = out_local.resolve()
+    problems: list[str] = []
+    loaded: dict[int, dict[str, Any]] = {}
+    contents: dict[int, Mapping[str, Any]] = {}
+    for H, path in sorted(runs.items()):
+        d = resolve_run_dir(path, out_local)
+        eid, rel = d.parent.name, str(d.relative_to(base))
+        f = d / "results.json"
+        if not f.exists():
+            problems.append(f"h = {H}: {rel} has no results.json (incomplete run)")
+            continue
+        r: dict[str, Any] = json.loads(f.read_text())
+        loaded[H] = r
+        if r.get("status") != "VALID":
+            problems.append(f"h = {H}: {rel} is {r.get('status')}, not VALID")
+        if r.get("experiment_id") != eid:
+            problems.append(f"h = {H}: {rel} belongs to {r.get('experiment_id')}, not {eid}")
+        if r.get("horizon") != H:
+            problems.append(f"h = {H}: {rel} was evaluated at horizon {r.get('horizon')!r}")
+        if not isinstance(r.get("numerical"), Mapping) or r.get("missing_selection_evidence"):
+            problems.append(f"h = {H}: {rel} lacks recorded selection evidence (counters)")
+        sha = r.get("registration_sha256")
+        mine = [e for e in entries if e["experiment_id"] == eid]
+        regs = [e for e in mine if e["kind"] in ("register", "amend")]
+        if not regs:
+            problems.append(f"h = {H}: {eid} is not registered")
+            continue
+        cur = regs[-1]
+        contents[H] = cur["data"]["content"]
+        now = str(cur["data"]["prereg_sha256"])
+        if now != sha:
+            problems.append(f"h = {H}: {rel} ran under registration {str(sha)[:12]}, but {eid} "
+                            f"is now {now[:12]} (amended since)")  # fmt: skip
+        if contents[H].get("runtime", {}).get("horizons") != [H]:
+            problems.append(f"h = {H}: {eid} is registered for horizons "
+                            f"{contents[H].get('runtime', {}).get('horizons')}")  # fmt: skip
+        rec = [e for e in mine if e["kind"] == "results" and e["data"].get("run_dir") == rel]
+        if not rec or rec[-1]["data"].get("status") != "VALID":
+            problems.append(f"h = {H}: the registry records no VALID result for {rel}")
+            continue
+        if not any(e["kind"] == "authorization" and cur["seq"] < e["seq"] < rec[-1]["seq"]
+                   and (e.get("data") or {}).get("registration_sha256") == sha
+                   for e in mine):  # fmt: skip
+            problems.append(f"h = {H}: no authorization of registration {str(sha)[:12]} "
+                            f"preceded the recorded run {rel}")  # fmt: skip
+    if len(loaded) == len(runs) and len(runs) > 1:
+        first, *rest = sorted(loaded)
+        for H in rest:
+            for k in ("code", "lock", "vintage", "inputs"):
+                a_, b_ = (loaded[x].get("binding", {}).get(k) for x in (first, H))
+                if a_ is None or a_ != b_:
+                    problems.append(f"h = {first} and h = {H} differ in {k} (or it is missing)")
+        if len(contents) == len(runs):
+            fa = {k: v for k, v in _flat(contents[first]).items() if not _PER_HORIZON.match(k)}
+            for H in rest:
+                fb = {k: v for k, v in _flat(contents[H]).items() if not _PER_HORIZON.match(k)}
+                diff = sorted(k for k in set(fa) | set(fb) if fa.get(k) != fb.get(k))
+                if diff:
+                    more = " ..." if len(diff) > 8 else ""
+                    problems.append(f"h = {first} and h = {H} registrations differ in "
+                                    f"{', '.join(diff[:8])}{more}")  # fmt: skip
+    if problems:
+        raise SystemExit("STOP: the selection inputs do not belong together:\n  "
+                         + "\n  ".join(problems))  # fmt: skip
+    return loaded
 
 
 def run_registered(
@@ -163,9 +324,12 @@ def run_registered(
     assert_shareable: Callable[[Any], None],
     rerun_reason: str | None = None,
     progress: Callable[[str], None] | None = None,
+    resume: Path | None = None,
 ) -> dict[str, Any]:
     """``actual_binding``: code, lock, vintage, seeds, inputs (panel_sha256, inputs_sha256,
-    protocol_sha256) as computed for THIS run."""
+    protocol_sha256) as computed for THIS run. ``resume``: an INCOMPLETE run directory of the
+    same experiment, started with the identical binding (Phase 10A); its completed folds are
+    reused, and the resumption is logged."""
     prereg = Preregistration.from_toml(registration)
     reg = Registry(registry)
     entries = reg.verify()
@@ -179,9 +343,11 @@ def run_registered(
     if bad:
         raise SystemExit("STOP: the registration is not runnable:\n  " + "\n  ".join(bad))
     rs, rr = RuntimeSpec.from_prereg(prereg), RealRun.from_prereg(prereg)
-    if not any(e["kind"] == "authorization" and e["experiment_id"] == prereg.experiment_id
-               for e in entries):  # fmt: skip
-        raise SystemExit(f"STOP: {prereg.experiment_id} has no recorded owner authorization")
+    if not _authorized(entries, prereg.experiment_id, prereg.sha256):
+        raise SystemExit(
+            f"STOP: {prereg.experiment_id} has no owner authorization of its current "
+            f"registration {prereg.sha256[:12]} (an amended registration needs a new one)"
+        )
     H = rs.horizons[0]
     bad = check_leakage_origins(rr.leakage_origins, market.days, initial_window=rr.initial_window,
                                 H=H, holdout_start=market.holdout_start)  # fmt: skip
@@ -190,6 +356,18 @@ def run_registered(
                          inputs=actual_binding["inputs"])  # fmt: skip
     if bad:
         raise SystemExit("STOP: the run differs from its registration:\n  " + "\n  ".join(bad))
+    out_local = out_local.resolve()
+    started = {"registration_sha256": prereg.sha256, "binding": _canon(dict(actual_binding))}
+    if resume is not None:
+        resume = resolve_run_dir(resume, out_local, prereg.experiment_id)
+        if (resume / "results.json").exists():
+            raise SystemExit(f"STOP: {resume} is complete; a completed run is never resumed")
+        bf = resume / "binding.json"
+        if not bf.exists() or json.loads(bf.read_text()) != started:
+            raise SystemExit("STOP: the run to resume was started with a different binding")
+        reg.log("resume", prereg.experiment_id, {"run_dir": str(resume.relative_to(out_local))})
+        args = (out_local, out_shareable, assert_shareable, rerun_reason, progress)
+        return _execute(prereg, reg, market, rs, rr, H, actual_binding, resume, resume.name, *args)
     done = [
         e for e in entries if e["experiment_id"] == prereg.experiment_id and e["kind"] == "results"
     ]
@@ -201,12 +379,37 @@ def run_registered(
     if run_dir.exists():
         raise SystemExit(f"STOP: {run_dir} exists; refusing to overwrite")
     run_dir.mkdir(parents=True)
+    (run_dir / "binding.json").write_text(json.dumps(started))
+    return _execute(prereg, reg, market, rs, rr, H, actual_binding, run_dir, stamp, out_local,
+                    out_shareable, assert_shareable, rerun_reason, progress)  # fmt: skip
+
+
+def _execute(
+    prereg: Preregistration,
+    reg: Registry,
+    market: RealMarket,
+    rs: RuntimeSpec,
+    rr: RealRun,
+    H: int,
+    actual_binding: Mapping[str, Any],
+    run_dir: Path,
+    stamp: str,
+    out_local: Path,
+    out_shareable: Path,
+    assert_shareable: Callable[[Any], None],
+    rerun_reason: str | None,
+    progress: Callable[[str], None] | None,
+) -> dict[str, Any]:
     tables = TableCache(rate=math.nan)  # every rate is explicit (rate_on / frozen at origins)
     obs = fe.observe_all(market, tables, market.holdout_start - 1)  # type: ignore[arg-type]
     cfg = fe.EvalConfig(horizon=H, n_draws=rs.n_draws, initial_window=rr.initial_window,
                         test_size=rr.test_size, origin_step=rr.origin_step, methods=rs.methods,
                         seed=int(rs.seeds.get("draws", 0)))  # fmt: skip
-    res = fe.evaluate(market, tables, obs, cfg, progress=progress)  # type: ignore[arg-type]
+    run_key = canonical_sha256(
+        {"registration": prereg.sha256, "binding": _canon(dict(actual_binding))}
+    )
+    res = fe.evaluate(market, tables, obs, cfg, progress=progress,  # type: ignore[arg-type]
+                      checkpoint=run_dir / "folds", run_key=run_key)  # fmt: skip
     summ = fe.summarize(res, cfg.methods)
     origins = [market.days.index(date.fromisoformat(d)) for d in rr.leakage_origins]
     leak = fe.leakage_checks(market, tables, obs, cfg, origins)  # type: ignore[arg-type]
@@ -228,12 +431,17 @@ def run_registered(
         audit["origins"][str(t)] = ml_audit(diag, methods=ml, cut=cut, origin=t, H=H,
                                             listed=listed, failed=failed)  # fmt: skip
     fold = res.get("fold_audit", {})
+    num = res.get("numerical")
+    num = num if isinstance(num, Mapping) else {}
+    absent = [f"{m}:{k}" for m in rs.methods for k in SELECTION_COUNTERS
+              if not isinstance(num.get(f"{m}:{k}"), (int, float))]  # fmt: skip
     ran = {
         "leakage_at_every_origin": len(origins) >= MIN_LEAKAGE_ORIGINS
         and all(f"{t}:detail" in leak for t in origins),
         "ml_origin_audit": (not ml) or len(audit["origins"]) == len(origins),
         "ml_fold_audit": (not ml) or fold.get("folds_audited") == res.get("folds"),
         "inference_family_complete": len(tests) == len(prim) and len(prim) > 0,
+        "selection_evidence_recorded": isinstance(res.get("rows"), list) and not absent,
     }
     passed = {
         "leakage": bool(leak.get("all_pass")),
@@ -245,6 +453,10 @@ def run_registered(
              "registration_sha256": prereg.sha256, "binding": dict(actual_binding),
              "checks_ran": ran, "checks_passed": passed, "leakage": leak, "ml_audit": audit,
              "fold_audit": fold, "summary": summ, "tests": tests, "rerun_reason": rerun_reason,
+             "horizon": H, "methods": list(rs.methods), "numerical": dict(num),
+             "missing_selection_evidence": absent, "fit_failures": res.get("fit_failures"),
+             "cost_s": res.get("cost_s"), "folds": res.get("folds"),
+             "excluded_target_not_quoted": res.get("excluded_target_not_quoted"),
              "rows": res["rows"], "market_params": market.params}  # fmt: skip
     (run_dir / "results.json").write_text(json.dumps(local, default=str))
     share: dict[str, Any] = {"status": status, "experiment_id": prereg.experiment_id,
