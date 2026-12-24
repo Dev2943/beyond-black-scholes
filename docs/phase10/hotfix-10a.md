@@ -6,8 +6,8 @@ was corrected**:
 - outputs: `hotfix-10a/reproduction-on-de57cfd.txt`;
 - scripts: `hotfix-10a/*.txt`.
 
-Each correction has regression tests in `tests/integration/test_hotfix_10a.py`, which fail
-on de57cfd and pass now. Everything uses synthetic fixtures only:
+Each correction has regression tests in `tests/integration/test_hotfix_10a.py`: 14 of the
+18 fail on de57cfd, and all pass now (see Gates). Everything uses synthetic fixtures only:
 - no download, normalization or WRDS access;
 - the real holdout was not opened;
 - no forecasting model was added, and Phase 11 has not started.
@@ -119,6 +119,12 @@ that falls on one is unquoted and excluded (counted as `excluded_target_not_quot
 - **Local** (8263f29, the code merged; later commits are this report only): ruff, format
   and mypy --strict clean (188 files); 1332 passed (default), 107 (`-m reference`), 27
   (`-m benchmark`).
-- **The hotfix tests:** 18, all failing on de57cfd for the reason reported, and passing now.
+- **The hotfix tests:** 18, all passing now. On de57cfd, 14 fail. The 4 that pass there do
+  so by design:
+  - the three plain-subprocess starts: on Linux `select` is compiled in, so they guard the
+    documented command on every platform rather than reproduce the macOS failure, which
+    the macOS-order tests do;
+  - the control that shows the macOS-order check detects a shadow, which does not depend
+    on the repository's code.
 - **Genuine CI** on Python 3.12 and 3.13, on the merged head: recorded from the job logs in
   the PR #14 merge comment.
