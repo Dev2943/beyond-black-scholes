@@ -57,7 +57,7 @@ def test_f1_empty_partitions_are_not_holdout_coverage(
     cov = verified_coverage(tmp_path)
     assert (cov.first_month, cov.last_month, len(cov.covered)) == ("2015-01", "2025-08", 128)
     assert cov.empty == ("2025-09", "2025-10", "2025-11", "2025-12")
-    assert cov.last_month_complete
+    assert not cov.last_month_short
     assert cov.end == date(2025, 8, 31)
     hm = holdout_months(tmp_path / "normalized", p)
     assert (hm[0], hm[-1], len(hm)) == ("2024-01", "2025-08", 20)
@@ -94,7 +94,7 @@ def test_f1_a_partial_last_month_is_reported_not_hidden(
     mp.write_text(json.dumps(m))
     cov = verified_coverage(tmp_path)
     assert cov.last_month == "2025-08"
-    assert not cov.last_month_complete
+    assert cov.last_month_short
     assert cov.short_months() == {"2025-08": (15, 21)}
 
 
@@ -688,7 +688,7 @@ def _select_cli(monkeypatch: pytest.MonkeyPatch, tmp: Path, reg: Path) -> Any:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "real_select_cli", ROOT / "scripts/real/select.py"
+        "real_select_cli", ROOT / "scripts/real/select_models.py"
     )
     mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(mod)  # type: ignore[union-attr]
@@ -700,7 +700,7 @@ def _select_cli(monkeypatch: pytest.MonkeyPatch, tmp: Path, reg: Path) -> Any:
 def test_f6_the_selection_script_checks_its_inputs_end_to_end(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """scripts/real/select.py with relative run directories: accepted when they belong
+    """scripts/real/select_models.py with relative run directories: accepted when they belong
     together (the stubbed runs have no rows, so nothing can be selected), refused when swapped."""
     import shutil
 

@@ -1,6 +1,6 @@
 """Phase 10A model-selection report (LOCAL ONLY) from two VALID governed runs.
 
-    uv run --no-sync python scripts/real/select.py \
+    uv run --no-sync python scripts/real/select_models.py \
         --h1 data/wrds/reports/local/REAL-10A-DEV-H1/<stamp> \
         --h5 data/wrds/reports/local/REAL-10A-DEV-H5/<stamp>
 

@@ -640,6 +640,28 @@ class DistributionBatch:
     dividends: list[DividendRow]
     issues: list[str]  # LOCAL diagnostics (carry dates and tickers)
     excluded: dict[str, int]  # shareable counts by reason
+    #: shareable counts of rows KEPT with a noted condition, by reason
+    flagged: dict[str, int] = field(default_factory=dict)
+    #: shareable exclusion counts per underlying and reason
+    excluded_by_underlying: dict[str, dict[str, int]] = field(default_factory=dict)
+
+
+#: a declaration this long before its ex-date is not a plausible declaration of that dividend
+#: (quarterly ETF dividends are declared days to weeks ahead); it is treated as missing
+MAX_DECLARATION_LEAD_DAYS = 366
+_NO_DECLARATION = "no declare date or amount"
+_BAD_DECLARATION = "declaration date invalid (placeholder or outside the calendar range)"
+_EARLY_DECLARATION = (
+    f"declaration date implausible (more than {MAX_DECLARATION_LEAD_DAYS} days before the ex-date)"
+)
+
+
+def _in_calendar(x: Any, calendar: TradingCalendar) -> date | None:
+    """The date of a vendor date field, or None when it is outside the calendar's range: the
+    IvyDB manual documents no missing-date value, and a placeholder such as 1900-01-01 is not
+    a date of the period (it would crash the calendar or, worse, make data public too early)."""
+    d = _date(x)
+    return d if calendar.start <= d <= calendar.end else None
 
 
 def normalize_distributions(
@@ -653,50 +675,84 @@ def normalize_distributions(
     """Distribution -> declared cash dividends.
 
     ``declare_date`` has no time of day, so an amount is available from the open of the
-    session AFTER the declaration date (conservative; no time is invented). Projected (``%``)
-    dividends are vendor estimates, not dividends; cancelled ones, non-USD amounts, rows with an
-    ``approx_flag`` set (meaning not confirmed in the manual read) and non-cash types are not
-    ingested. ``seq_num`` keeps several distributions on one ex-date apart."""
+    session AFTER the declaration date (conservative; no time is invented). The manual gives
+    the declaration date "if available" and documents no missing-date value. A declaration
+    date outside the calendar range (a placeholder such as 1900-01-01) or more than
+    ``MAX_DECLARATION_LEAD_DAYS`` before the ex-date is treated as MISSING, so the row is
+    excluded and counted, never given another date: an early placeholder would otherwise make
+    the amount public too early (lookahead). A declaration after the ex-date is kept, public
+    only after it, and counted in ``flagged``. Out-of-range record or payment dates (recorded
+    only) become unknown and are counted; an out-of-range ex-date excludes the row.
+    Projected (``%``) dividends are vendor estimates, not dividends; cancelled ones, non-USD
+    amounts, rows with an ``approx_flag`` set (meaning not confirmed in the manual read) and
+    non-cash types are not ingested. ``seq_num`` keeps distributions on one ex-date apart."""
     out: list[DividendRow] = []
     issues: list[str] = []
     excluded: Counter[str] = Counter()
+    flagged: Counter[str] = Counter()
+    by_und: dict[str, Counter[str]] = {}
     c = "distribution"
+
+    def drop(und: str, reason: str, note: str | None = None) -> None:
+        excluded[reason] += 1
+        by_und.setdefault(und, Counter())[reason] += 1
+        if note:
+            issues.append(note)
+
     for row in rows:
         und = ticker_by_secid.get(int(_col(row, c, "secid")))
         if und is None:
             excluded["secid not in the confirmed universe"] += 1
             continue
         typ = _flag(_col(row, c, "distr_type")) or ""
-        ex = _date(_col(row, c, "ex_date"))
+        ex_raw = _col(row, c, "ex_date")
+        ex_ok = _in_calendar(ex_raw, calendar) if ex_raw is not None else None
+        if ex_ok is None:
+            drop(und, "ex-date missing or outside the calendar range",
+                 f"{und}: ex-date {ex_raw!r} missing or outside the calendar range")  # fmt: skip
+            continue
+        ex = ex_ok
         if _flag(_col(row, c, "cancel_flag")) not in (None, "0"):
-            excluded["cancelled"] += 1
-            issues.append(f"{und} {ex}: cancelled distribution dropped")
+            drop(und, "cancelled", f"{und} {ex}: cancelled distribution dropped")
             continue
         if typ == "%":
-            excluded["projected (vendor estimate)"] += 1
+            drop(und, "projected (vendor estimate)")
             continue
         if typ not in ("1", "5"):
-            excluded[f"distribution type {typ or 'blank'} (corporate-action review)"] += 1
-            issues.append(f"{und} {ex}: distribution type {typ} -> corporate-action review")
+            drop(und, f"distribution type {typ or 'blank'} (corporate-action review)",
+                 f"{und} {ex}: distribution type {typ} -> corporate-action review")  # fmt: skip
             continue
         if _flag(_col(row, c, "approx_flag")) not in (None, "0"):
-            excluded["approx_flag set (meaning unconfirmed)"] += 1
+            drop(und, "approx_flag set (meaning unconfirmed)")
             continue
         cur = _flag(_col(row, c, "currency")) or ""
         if cur != "USD":
-            excluded["currency not USD"] += 1
+            drop(und, "currency not USD")
             continue
         decl_raw = _col(row, c, "declare_date")
         amount = _plain(_col(row, c, "amount"))
         if decl_raw is None or amount is None or amount < 0:
-            excluded["no declare date or amount"] += 1
+            drop(und, _NO_DECLARATION)
+            continue
+        decl = _in_calendar(decl_raw, calendar)
+        if decl is None:  # never replaced by another date: the amount's publication is unknown
+            drop(und, _BAD_DECLARATION, f"{und} {ex}: declare_date {decl_raw!r} -> excluded")
+            continue
+        if (ex - decl).days > MAX_DECLARATION_LEAD_DAYS:
+            drop(und, _EARLY_DECLARATION, f"{und} {ex}: declare_date {decl} -> excluded")
             continue
         if not calendar.is_session(ex):
-            excluded["ex-date is not a session"] += 1
+            drop(und, "ex-date is not a session")
             continue
+        if decl > ex:  # kept: public only from the session after the (late) declaration
+            flagged["declaration after the ex-date (kept; public after the declaration)"] += 1
         seq = _flag(_col(row, c, "seq_num")) or "0"
-        rd = _col(row, c, "record_date")
-        pd_ = _col(row, c, "payment_date")
+        rd, pd_ = (_col(row, c, k) for k in ("record_date", "payment_date"))
+        for k, v in (("record", rd), ("payment", pd_)):
+            if v is not None and _in_calendar(v, calendar) is None:
+                flagged[f"{k} date placeholder or outside the calendar range (set unknown)"] += 1
+        rd = rd if rd is not None and _in_calendar(rd, calendar) else None
+        pd_ = pd_ if pd_ is not None and _in_calendar(pd_, calendar) else None
         out.append(
             DividendRow(
                 dataset_id,
@@ -711,12 +767,18 @@ def normalize_distributions(
                 _date(rd) if rd else None,
                 _date(pd_) if pd_ else None,
                 None,
-                calendar.open_utc(calendar.next_session(_date(decl_raw))),
+                calendar.open_utc(calendar.next_session(decl)),
                 "OptionMetrics Distribution (declare_date; available next open)",
                 vintage_known=False,
             )
         )
-    return DistributionBatch(out, issues, dict(sorted(excluded.items())))
+    return DistributionBatch(
+        out,
+        issues,
+        dict(sorted(excluded.items())),
+        dict(sorted(flagged.items())),
+        {u: dict(sorted(v.items())) for u, v in sorted(by_und.items())},
+    )
 
 
 def normalize_zero_curve(

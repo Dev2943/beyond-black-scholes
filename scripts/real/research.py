@@ -172,7 +172,9 @@ def main(argv: list[str] | None = None) -> None:
             f"coverage {cov.first_month} to {cov.last_month} from the verified acquisition and "
             f"normalization manifests; empty partitions {', '.join(cov.empty) or 'none'} are "
             f"not coverage; the last month is "
-            f"{'complete' if cov.last_month_complete else 'PARTIAL'}; coverage fingerprint "
+            f"{'SHORT in the download' if cov.last_month_short else 'not short in the download'}"
+            f"; {cov.sessions_excluded_by_rule()} early-close sessions have no quotes by rule; "
+            f"coverage fingerprint "
             f"{cov.fingerprint()[:16]}); never read by the development workflow; "
             f"the development evaluation ends {proto.validation_end}"
         )

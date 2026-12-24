@@ -1,5 +1,9 @@
 # PR #13 corrective review (owner's review of 2026-12-24)
 
+> `scripts/real/select.py` named below was renamed `scripts/real/select_models.py` by the
+> Phase 10A hotfix (`docs/phase10/hotfix-10a.md`): the old name shadowed the standard
+> library's `select` module.
+
 The owner's targeted review of PR #13 at `803de59` raised six findings. The completed
 synthetic research is accepted, and no forecasting model or experiment was added or
 repeated.

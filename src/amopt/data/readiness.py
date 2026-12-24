@@ -9,8 +9,10 @@
   a time, with a few columns only, and never opens a month at or after the holdout start.
   Per month and root it counts rows, sessions, two-sided quotes, adjusted contracts,
   non-standard multipliers, unknown settlement timings and exercise styles. It lists
-  sessions without quotes against the XNYS calendar, and rejection and flag reasons from
-  the screens. The shareable view holds counts only (no prices, no contract identifiers).
+  sessions without quotes against the XNYS calendar, split into early-close sessions (every
+  quote excluded by the approved rule, because the quote time is undocumented) and
+  unexplained ones, and rejection and flag reasons from the screens. The shareable view
+  holds counts only (no prices, no contract identifiers).
 * ``verified_coverage`` gives the months that actually contain quotes, from the two verified
   manifests only (acquisition ``full/manifest.json`` and normalization
   ``normalized/manifest.json``). It never opens a quote file: partition files are listed by
@@ -27,7 +29,7 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -197,9 +199,12 @@ def quality_report(
             for item in vc.to_pylist():
                 rej[str(item["values"])] += int(item["counts"])
     missing: list[str] = []
+    early: list[str] = []
     if first and last:
         expected = set(cal.sessions(first, last))
-        missing = sorted(d.isoformat() for d in expected - sessions_seen)
+        gone = sorted(expected - sessions_seen)
+        missing = [d.isoformat() for d in gone]
+        early = [d.isoformat() for d in gone if cal.is_early_close(d)]
     return {
         "months_opened": opened,
         "months_sealed_not_opened": sealed,
@@ -207,6 +212,9 @@ def quality_report(
         "last_session": last.isoformat() if last else None,
         "sessions_with_quotes": len(sessions_seen),
         "sessions_without_quotes": missing,
+        # early-close sessions: every quote excluded by the approved rule (quote time undocumented)
+        "sessions_without_quotes_early_close": early,
+        "sessions_without_quotes_unexplained": [d for d in missing if d not in early],
         "by_month_root": {m: {r: dict(c) for r, c in v.items()} for m, v in sorted(per.items())},
         "screen_reasons": dict(sorted(rej.items())),
     }
@@ -226,6 +234,8 @@ def shareable(rep: Mapping[str, Any]) -> dict[str, Any]:
         "months_sealed_not_opened": len(rep["months_sealed_not_opened"]),
         "sessions_with_quotes": rep["sessions_with_quotes"],
         "sessions_without_quotes": len(rep["sessions_without_quotes"]),
+        "sessions_without_quotes_early_close": len(rep["sessions_without_quotes_early_close"]),
+        "sessions_without_quotes_unexplained": len(rep["sessions_without_quotes_unexplained"]),
         "totals_by_year_root": {k: dict(v) for k, v in sorted(tot.items())},
         "screen_reasons": rep["screen_reasons"],
     }
@@ -243,7 +253,16 @@ def _month_label_end(label: str) -> date:
 
 @dataclass(frozen=True)
 class Coverage:
-    """The months that contain quotes, from the verified manifests (no quote file opened)."""
+    """The months that contain quotes, from the verified manifests (no quote file opened).
+
+    ``trade_dates`` is the manifest's count of distinct dates in the DOWNLOADED month,
+    including dates whose rows normalization excluded entirely and any non-session date. So
+    counts can show a month SHORT (fewer downloaded dates than sessions) but can never prove
+    every session has a quote. ``early_close`` counts the XNYS early-close sessions of months
+    where the manifest records early-close exclusions: on those sessions every quote is
+    excluded by the approved rule (the quote time is undocumented), so they have no quotes.
+    Session-level completeness is checked by the quality report on the development months,
+    and at the single opening for the holdout (PR #13 hotfix H3)."""
 
     covered: tuple[str, ...]
     empty: tuple[str, ...]
@@ -252,6 +271,7 @@ class Coverage:
     quotes: Mapping[str, int]
     normalized_manifest_sha256: str
     acquisition_manifest_sha256: str
+    early_close: Mapping[str, int] = field(default_factory=dict)
 
     @property
     def first_month(self) -> str:
@@ -262,10 +282,9 @@ class Coverage:
         return self.covered[-1]
 
     @property
-    def last_month_complete(self) -> bool:
-        """True when the last covered month has a trade date for every XNYS session."""
-        m = self.last_month
-        return self.trade_dates[m] == self.sessions[m]
+    def last_month_short(self) -> bool:
+        """True when the last covered month has fewer downloaded dates than XNYS sessions."""
+        return self.last_month in self.short_months()
 
     @property
     def end(self) -> date:
@@ -273,9 +292,16 @@ class Coverage:
         return _month_label_end(self.last_month)
 
     def short_months(self) -> dict[str, tuple[int, int]]:
-        """Covered months with fewer trade dates than XNYS sessions: month -> (dates, sessions)."""
+        """Covered months with fewer DOWNLOADED dates than XNYS sessions: month -> (dates,
+        sessions). An empty result does not mean every session has quotes (see the class)."""
         return {m: (self.trade_dates[m], self.sessions[m]) for m in self.covered
                 if self.trade_dates[m] < self.sessions[m]}  # fmt: skip
+
+    def sessions_excluded_by_rule(self, before: str | None = None) -> int:
+        """Early-close sessions (all quotes excluded by the approved rule) in covered months,
+        optionally only months before ``before`` (``YYYY-MM``)."""
+        return sum(n for m, n in self.early_close.items()
+                   if m in self.covered and (before is None or m < before))  # fmt: skip
 
     def fingerprint(self) -> str:
         return hashlib.sha256(json.dumps(self.record(), sort_keys=True).encode()).hexdigest()
@@ -287,12 +313,20 @@ class Coverage:
             "last_month": self.last_month,
             "covered_months": len(self.covered),
             "empty_months": list(self.empty),
-            "last_month_complete": self.last_month_complete,
+            "xnys_sessions": sum(self.sessions[m] for m in self.covered),
+            "downloaded_dates": sum(self.trade_dates[m] for m in self.covered),
+            "early_close_sessions_excluded_by_rule": self.sessions_excluded_by_rule(),
             "short_months": {k: list(v) for k, v in self.short_months().items()},
+            "last_month_short": self.last_month_short,
+            "session_check": "counts show short months only; sessions are checked by `quality`",
             "quotes": sum(self.quotes[m] for m in self.covered),
             "normalized_manifest_sha256": self.normalized_manifest_sha256,
             "acquisition_manifest_sha256": self.acquisition_manifest_sha256,
         }
+
+
+#: the approved Phase 4 rule's exclusion reason (normalize_option_prices)
+EARLY_CLOSE_REASON = "early-close session (quote time undocumented)"
 
 
 def verified_coverage(
@@ -324,6 +358,7 @@ def verified_coverage(
     td: dict[str, int] = {}
     ss: dict[str, int] = {}
     qq: dict[str, int] = {}
+    ec: dict[str, int] = {}
     for label in sorted(months):
         ent = months[label]
         key = f"option_price/{label}"
@@ -344,7 +379,10 @@ def verified_coverage(
             )
         y, m = (int(x) for x in label.split("-"))
         td[label], qq[label] = ent["trade_dates"], ent["quotes"]
-        ss[label] = len(cal.sessions(date(y, m, 1), _month_label_end(label)))
+        month_sessions = cal.sessions(date(y, m, 1), _month_label_end(label))
+        ss[label] = len(month_sessions)
+        if (ent.get("excluded_by_reason") or {}).get(EARLY_CLOSE_REASON, 0) > 0:
+            ec[label] = sum(1 for d in month_sessions if cal.is_early_close(d))
         (covered if ent["quotes"] > 0 and ent["trade_dates"] > 0 else empty).append(label)
     if not covered:
         raise CoverageError("no month contains quotes")
@@ -359,4 +397,5 @@ def verified_coverage(
         quotes=qq,
         normalized_manifest_sha256=hashlib.sha256(nraw).hexdigest(),
         acquisition_manifest_sha256=hashlib.sha256(araw).hexdigest(),
+        early_close=ec,
     )
