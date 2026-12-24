@@ -100,6 +100,12 @@ def config(H: int) -> str:
         "S8": "interpretability: the ten largest standardized ridge coefficients or GBDT split counts, ensemble weights and selected penalties per fold (last fold reported)",
         "S9": "the registered promotion rule: an ML method is promoted on synthetic data only if it beats persistence_dist, frozen_iv AND garch (Holm-rejected, negative mean difference) at h = 1 AND h = 5 in BOTH worlds; its genuine coverage is at least 95% of frozen_iv's; its 80% interval coverage lies in [0.75, 0.85] in both worlds; numerical and error statuses are at most 1% of eligible targets; and its forecast time per origin is at most 20 times frozen_iv's. Promotion on synthetic data is necessary, never sufficient, for any real-data claim",
     }
+    if REPL:  # PR #12 audit E: the bounds are partial, not model-free
+        secondary["S6"] = secondary["S6"].replace(
+            "the model-free bounds (below zero; a put above its known upper bound)",
+            "the PARTIAL bounds known at the origin (below zero; a put above its upper bound "
+            "under the frozen origin curve; the scenario-dependent bounds are not imposed)",
+        )
     for sid, st in secondary.items():
         L += ["[[hypotheses]]", f"id = {q(sid)}", 'kind = "secondary"', f"statement = {q(st)}",
               'metric = "M2"' if sid not in ("S1", "S2", "S3") else 'metric = "M1"',

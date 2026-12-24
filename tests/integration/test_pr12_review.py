@@ -532,3 +532,21 @@ def test_a_a_quote_published_after_its_origin_is_excluded(tmp_path: Path) -> Non
     assert any("rows published after their origin: 1" in x for x in lines), lines
     kept = pq.read_table(tmp_path / "panel.parquet").column("contract_id").to_pylist()
     assert "c0" not in kept
+
+
+def test_every_tracked_registry_copy_verifies_and_matches_its_registrations() -> None:
+    """A tracked registry copy is evidence: its hash chain must verify and every registered
+    config it names must be unchanged (a text edit to either is caught here)."""
+    import tomllib
+
+    for reg in sorted(ROOT.glob("docs/phase*/registry.jsonl")):
+        entries = Registry(reg).verify()
+        phase = reg.parent.name
+        for e in entries:
+            if e["kind"] != "register":
+                continue
+            eid = e["experiment_id"]
+            hits = [p for p in (ROOT / "configs" / phase).glob("*.toml")
+                    if tomllib.loads(p.read_text()).get("experiment_id") == eid]  # fmt: skip
+            if hits:
+                Registry(reg).check_unchanged(Preregistration.from_toml(hits[0]))
