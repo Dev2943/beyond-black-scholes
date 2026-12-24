@@ -41,7 +41,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from amopt.forecasting.engine import DayObs, History, years
+from amopt.forecasting.engine import DayObs, History, LookaheadError, years
 from amopt.forecasting.features import (
     audit_features,
     feature_names,
@@ -106,6 +106,14 @@ def _crps_rows(D: F64, y: F64) -> F64:
     return np.asarray(a - b)
 
 
+def partial_put_bound(strike: float, *, american: bool, r: float, tau: float) -> float:
+    """A put's upper price bound at t + h known at t, under the frozen origin curve:
+    European K e^{-r tau'} (above K when r < 0, where a European put can be worth more than
+    K); American K (immediate exercise caps it at K whatever the rate). Conditional on the
+    frozen-rate convention: if rates move, the true European bound moves with them."""
+    return float(strike) if american else float(strike) * math.exp(-r * tau)
+
+
 def _max_abs_corr(X: F64, y: F64) -> float:
     """Largest |correlation| between a feature column and the training target (L7: a value
     near 1 would mean the target, or an affine copy of it, is among the features)."""
@@ -118,24 +126,49 @@ def _max_abs_corr(X: F64, y: F64) -> float:
     return best
 
 
+class _AtOrBefore:
+    """The observations a feature computation for origin s may read: days <= s only. Any
+    later day raises ``LookaheadError``; the latest day read is recorded as evidence."""
+
+    def __init__(self, obs: Callable[[int], DayObs], s: int) -> None:
+        self._obs, self.s, self.max_read = obs, s, s
+
+    def __call__(self, d: int) -> DayObs:
+        if d > self.s:
+            raise LookaheadError(f"a feature for origin {self.s} read day {d}")
+        self.max_read = max(self.max_read, d)
+        return self._obs(d)
+
+
 def _features_at(h: History, obs: Callable[[int], DayObs], s: int, H: int) -> tuple[list[int], F64]:
     """Universe and feature matrix of origin s, cached on the observation of day s (the
-    features use information at s only, so a cache entry is valid for every fold)."""
+    features use information at s only, so a cache entry is valid for every fold). The
+    computation runs on a guarded accessor; its latest read minus s (<= 0) is cached with it."""
     o = obs(s)
     key = f"ml_feat:{H}"
     idx = target_universe(h, o, s, H)
     if key not in o.grids:
-        o.grids[key] = origin_features(h, obs, s, H, idx)
+        g = _AtOrBefore(obs, s)
+        # History(data, s): spot, rate and dividend reads after s raise LookaheadError too
+        o.grids[key] = origin_features(History(h.data, s), g, s, H, idx)
+        o.grids[f"ml_feat_offset:{H}"] = np.array([float(g.max_read - s)])
     return idx, o.grids[key]
 
 
+def _feature_offset(o: DayObs, H: int) -> float:
+    v = o.grids.get(f"ml_feat_offset:{H}")
+    return float(v[0]) if v is not None else math.nan
+
+
 def _ublock(h: History, obs: Callable[[int], DayObs], s: int, u: str, names: Sequence[str]) -> F64:
-    """The underlying's features at day s (cached on that day's observation)."""
+    """The underlying's features at day s (cached on that day's observation; guarded)."""
     o = obs(s)
     key = f"ml_ublock:{u}"
     if key not in o.grids:
-        b = underlying_block(h, obs, s, u)
+        g = _AtOrBefore(obs, s)
+        b = underlying_block(History(h.data, s), g, s, u)
         o.grids[key] = np.array([b[n] for n in STATE_FEATURES])
+        o.grids[f"ml_ublock_offset:{u}"] = np.array([float(g.max_read - s)])
     v = o.grids[key]
     return np.asarray(v[[STATE_FEATURES.index(n) for n in names]])
 
@@ -148,6 +181,7 @@ class MLMethod(Method):
     constrained: bool = False
     seed: int = 20261223
     names: list[str] = field(default_factory=list)
+    _offset: float = -math.inf
     pp: Preprocessor | None = None  # fitted on all training rows (mean model)
     pp_in: Preprocessor | None = None  # fitted on inner-training rows (scale model)
     coef: tuple[float, F64] | None = None
@@ -167,8 +201,10 @@ class MLMethod(Method):
             return train_obs[d]
 
         X, y, days = [], [], []
+        self._offset = -math.inf
         for s in range(FIRST_DAY, cut - H + 1):
             idx, F = _features_at(h, obs, s, H)
+            self._offset = max(self._offset, _feature_offset(obs(s), H))
             o, o2 = obs(s), obs(s + H)
             pos = {int(c): j for j, c in enumerate(o2.cids)}
             for r, i in enumerate(idx):
@@ -244,6 +280,9 @@ class MLMethod(Method):
             else:
                 self.coef = ridge_fit(self._design(Z), y, self.lam)
         self.diagnostics |= {
+            "kind": self.kind,
+            # runtime evidence: the latest feature read minus its row's origin (<= 0)
+            "feature_max_offset": self._offset if math.isfinite(self._offset) else None,
             "training_rows": int(y.size),
             "inner_train_rows": int(tr.sum()),
             "inner_validation_rows": int(va.sum()),
@@ -321,6 +360,7 @@ class MLMethod(Method):
         self.names = names
         cut = panel.cutoff
         out: dict[str, Any] = {}
+        state_off = -math.inf
         for u in h.data.underlyings:
             X, Y, R, days = [], [], [], []
             lsc = panel.lsc[u]
@@ -329,6 +369,8 @@ class MLMethod(Method):
                 if not (np.all(np.isfinite(x0)) and np.all(np.isfinite(x1))):
                     continue
                 X.append(_ublock(h, lambda d: train_obs[d], s, u, names))
+                off = train_obs[s].grids.get(f"ml_ublock_offset:{u}")
+                state_off = max(state_off, float(off[0]) if off is not None else math.inf)
                 Y.append(x1 - x0)
                 R.append(float(panel.ret[u][s + 1 : s + H + 1].sum()))
                 days.append(s)
@@ -350,6 +392,8 @@ class MLMethod(Method):
                       "joint": np.column_stack([Ra[va], res])}  # fmt: skip
         self.state = out
         self.diagnostics |= {
+            "kind": self.kind,
+            "feature_max_offset": state_off if math.isfinite(state_off) else None,
             "training_last_target_day": int(cut),  # every state row has s + H <= cut
             "state_rows": {u: int(v["joint"].shape[0]) for u, v in out.items()},
             "lambda": {u: v["lam"] for u, v in out.items()},
@@ -404,12 +448,16 @@ class MLMethod(Method):
         half = np.array([max(0.5 * (o.ask[pos[c.cid]] - o.bid[pos[c.cid]]), 0.005)
                          for c, _ in specs])  # fmt: skip
         P = mid[:, None] + half[:, None] * Y
+        # PARTIAL bounds known at t (PR #12 audit E): non-negativity and a put's upper bound
+        # from the origin's frozen curve; the scenario-dependent bounds (call <= S_{t+h},
+        # intrinsic value at t+h) are unknown at t and are NOT imposed. Not arbitrage
+        # enforcement.
         lo = np.zeros(len(specs))
         hi = np.full(len(specs), np.inf)
         for k, (c, _) in enumerate(specs):
             if not c.call:
-                r = h.rate(t, max(float(tau2[k]), 1e-6))
-                hi[k] = c.strike if c.american else c.strike * math.exp(-r * float(tau2[k]))
+                tau = max(float(tau2[k]), 1e-6)
+                hi[k] = partial_put_bound(c.strike, american=c.american, r=h.rate(t, tau), tau=tau)
         bad = (lo[:, None] > P) | (hi[:, None] < P)
         if self.constrained:  # the registered constrained variant: projection, reported
             P = np.clip(P, lo[:, None], hi[:, None])

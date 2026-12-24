@@ -182,7 +182,7 @@ class Draws:
     #: (n_targets, n_draws) PRICE draws of a direct method (Phase 9); used as they are, never
     #: repriced or clipped by the evaluator. None: the evaluator reprices (spot, iv).
     price: F64 | None = None
-    #: target-draws outside the model-free price bounds (Phase 9 constraint reporting)
+    #: target-draws outside the partial price bounds known at the origin (Phase 9 constraints)
     bound_violations: int = 0
 
 

@@ -67,8 +67,15 @@ PROMOTION = {"coverage_vs_frozen": 0.95, "cov80": (0.75, 0.85), "bad_status_shar
              "time_vs_frozen": 20.0}  # fmt: skip
 
 SMOKE = "--smoke" in sys.argv
-SEED = 98 if SMOKE else 29
-PATTERN = "EXP-9-SYN-H*.toml"
+#: ``--replication R1``: the prospective replication after the PR #12 audit (seed 31): the
+#: registration's [runtime] section decides the comparisons and binds code, lock and seeds
+REPL = sys.argv[sys.argv.index("--replication") + 1] if "--replication" in sys.argv else ""
+if REPL not in ("", "R1"):
+    raise SystemExit(f"unknown replication {REPL!r}")
+SEED = 98 if SMOKE else (31 if REPL == "R1" else 29)
+PATTERN = f"EXP-9-SYN-{REPL}-H*.toml" if REPL else "EXP-9-SYN-H[0-9]*.toml"
+if REPL:
+    OUT = OUT / REPL.lower()
 
 
 def _fingerprint(mk: Any) -> str:
@@ -133,6 +140,14 @@ def run_dgp(dgp: str) -> dict[str, Any]:
         b: dict[str, Any] = {
             "leakage": leak,
             "ml_audit": audit,
+            # the audit of EVERY evaluated fold (PR #12 audit A)
+            "fold_audit": res.get("fold_audit"),
+            "valid": bool(
+                leak["all_pass"]
+                and audit["all_pass"]
+                and res.get("fold_audit", {}).get("all_pass")
+                and res.get("fold_audit", {}).get("folds_audited") == res["folds"]
+            ),
             "fit_failures": res["fit_failures"],
             "numerical": res["numerical"],
             "cost_s": {k: round(v, 2) for k, v in res["cost_s"].items()},
@@ -173,6 +188,29 @@ def main() -> None:
         if p.experiment_id not in known:
             raise SystemExit(f"{p.experiment_id} is not registered: register it before running")
         reg.check_unchanged(p)
+    if REPL:  # registration-to-runtime consistency and binding (PR #12 audit B)
+        from amopt.validation.real_research import supported_methods
+        from amopt.validation.runtime_spec import (
+            RuntimeSpec,
+            check_binding,
+            code_sha256,
+            lock_sha256,
+            validate_runtime,
+        )
+
+        for p in regs:
+            errs = validate_runtime(p, supported_methods())
+            rs = RuntimeSpec.from_prereg(p)
+            used = {"markets": SEED, "draws_rng": fe.EvalConfig().seed}
+            errs += check_binding(rs, code=code_sha256(ROOT), lock=lock_sha256(ROOT),
+                                  vintage=f"generated: seed {SEED}", seeds=used)  # fmt: skip
+            if set(rs.methods) != set(METHODS):
+                errs.append("registered methods differ from the runner's")
+            for d in DGPS:
+                if rs.pairs(p, world=d) != PAIRS:
+                    errs.append(f"{p.experiment_id}: comparisons for {d} differ from PAIRS")
+            if errs:
+                raise SystemExit("STOP:\n  " + "\n  ".join(errs))
     out_dir = Path("/tmp/phase9-smoke") if SMOKE else OUT
     out_dir.mkdir(parents=True, exist_ok=True)
     with mp.get_context("fork").Pool(len(DGPS)) as pool:

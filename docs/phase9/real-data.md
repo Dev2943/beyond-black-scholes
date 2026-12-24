@@ -1,5 +1,11 @@
 # Phase 9 real-data workflow (prepared, not run on real data)
 
+> **Superseded (PR #12 audit C, 2026-12-24).** The real-data commands, paths and
+> registration instructions on this page are replaced by `docs/real-data/workflow.md`
+> (`scripts/real/research.py`; registry `artifacts/real/registry.jsonl`; reports under
+> `data/wrds/reports/{local,shareable}/<experiment>/`). The page is kept as the Phase 9 record.
+
+
 **Nothing here has run on real data.** No WRDS connection was made and no licensed data was
 read. The workflow reuses the governed Phase 8 entry point (`docs/phase8/real-data.md`).
 Phase 9 adds the ML methods to it, and an ML audit that every registered run must pass.
@@ -53,7 +59,7 @@ scored**, so no real-market outcome is examined.
 
 1. `fingerprints`: the sha256 of the panel, its inputs and the protocol.
 2. Write `configs/phase9/REAL-9-H1.toml` (and H5): copy `EXP-9-SYN-H1.toml` and set:
-   - `evaluation_track = "future_forecast"` and `price_provenance = "observed"`;
+   - `evaluation_track = "future_forecast"` and `price_provenance = "observed_market"`;
    - no synthetic disclaimer;
    - the initial window (756) and test size (63) of the real protocol;
    - a `[real_data]` section, for example:

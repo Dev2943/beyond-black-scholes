@@ -175,7 +175,9 @@ def test_d_missing_sessions_do_not_shorten_horizons_and_settlements_stay_apart()
 def test_e_ivydb_zero_rates_are_continuous_percent_interpolated_at_the_maturity() -> None:
     from amopt.forecasting import real_data as rd
 
-    curve = [(10, 4.0), (30, 5.0)]  # days, percent (continuously compounded, Actual/365)
+    # days, DECIMAL continuously compounded rate (Actual/365): the percent -> decimal
+    # conversion now happens once, in optionmetrics.normalize_zero_curve (PR #12 audit D)
+    curve = [(10, 0.04), (30, 0.05)]
     assert rd.zero_rate(curve, 20 / 365) == pytest.approx(0.045)
     assert rd.zero_rate(curve, 5 / 365) == pytest.approx(0.04)  # flat beyond the first point
     assert rd.zero_rate(curve, 90 / 365) == pytest.approx(0.05)
@@ -265,90 +267,10 @@ def test_e_the_variance_filter_never_scores_a_partial_candidate(monkeypatch: Any
 
 
 # --------------------------------------------------------------- F. governance
-def _spec(**kw: Any) -> Any:
-    from amopt.validation.real_research import RunSpec
-
-    base: dict[str, Any] = dict(horizon=1, n_draws=50, initial_window=756, test_size=63,
-                origin_step=1,
-                methods=("persistence", "frozen_iv"), leakage_origins=("2019-06-03",),
-                pairs=(("frozen_iv", "persistence_dist"),), styles=("all", "european", "american"),
-                panel_sha256="p" * 64, inputs_sha256="i" * 64,
-                protocol_sha256="q" * 64)  # fmt: skip
-    return RunSpec(**(base | kw))
-
-
-def test_f_runtime_parameters_and_fingerprints_must_equal_the_registration() -> None:
-    from amopt.validation.real_research import check_runtime
-
-    assert check_runtime(_spec(), _spec()) == []
-    bad = check_runtime(_spec(), _spec(n_draws=40, panel_sha256="x" * 64))
-    assert any(b.startswith("n_draws") for b in bad)
-    assert any(b.startswith("panel_sha256") for b in bad)
-
-
-def _reg_file(tmp: Path, spec: Any) -> Path:
-    import json as _j
-
-    src = Path("configs/phase8/EXP-8-SYN-H1.toml").read_text()
-    src = src.replace('experiment_id = "EXP-8-SYN-H1"', 'experiment_id = "REAL-8-TEST-H1"')
-    rd = spec.__dict__
-
-    def toml(k: str, v: Any) -> str:
-        if k == "pairs":
-            return _j.dumps([list(x) for x in v])
-        return _j.dumps(list(v) if isinstance(v, tuple) else v)
-
-    extra = "\n[real_data]\n" + "\n".join(f"{k} = {toml(k, v)}" for k, v in rd.items())
-    p = tmp / "REAL-8-TEST-H1.toml"
-    p.write_text(src + extra + "\n")
-    return p
-
-
-def test_f_registered_runs_refuse_mismatch_and_reruns_and_never_report_failure_as_success(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
-    from amopt.validation import real_research as rr
-    from amopt.validation.governance import Preregistration, Registry
-
-    spec = _spec()
-    regf = _reg_file(tmp_path, spec)
-    registry = tmp_path / "registry.jsonl"
-    common = dict(registration=regf, registry=registry, market=type("M", (), {
-        "holdout_start": 10, "days": [date(2019, 6, 3)], "params": {}})(),
-        out_local=tmp_path / "local", out_shareable=tmp_path / "share",
-        assert_shareable=lambda x: None)  # fmt: skip
-    with pytest.raises(SystemExit, match="not registered"):
-        rr.run_registered(actual=spec, **common)
-    Registry(registry).register(Preregistration.from_toml(regf))
-    with pytest.raises(SystemExit, match="differs from its registration"):
-        rr.run_registered(actual=_spec(inputs_sha256="z" * 64), **common)
-    # stub the heavy evaluation: one row, a FAILING leakage check
-    monkeypatch.setattr(fe, "observe_all", lambda *a, **k: {})
-    monkeypatch.setattr(fe, "evaluate", lambda *a, **k: {"rows": []})
-    monkeypatch.setattr(fe, "summarize", lambda *a, **k: {"availability": {}, "own_genuine": {}})
-    monkeypatch.setattr(fe, "leakage_checks", lambda *a, **k: {"all_pass": False})
-    styles: list[Any] = []
-
-    def fake_dm(res: Any, pairs: Any, H: int, origin_step: int, style: Any) -> list[Any]:
-        styles.append(style)
-        return [{"candidate": "a", "benchmark": "b", "p": 0.01}]
-
-    monkeypatch.setattr(fe, "dm_family", fake_dm)
-    out = rr.run_registered(actual=spec, **common)
-    assert out["status"] == "INVALID"
-    import json as _j
-
-    share = _j.loads(Path(out["shareable"]).read_text())
-    assert share["status"] == "INVALID"
-    assert "tests" not in share
-    assert "own_genuine" not in share  # no performance numbers
-    assert styles == [None, "european", "american"]  # all, then each style separately
-    with pytest.raises(SystemExit, match="rerun-reason"):
-        rr.run_registered(actual=spec, **common)
-    out2 = rr.run_registered(
-        actual=spec, rerun_reason="the first run's leakage check failed", **common
-    )
-    assert out2["run_dir"] != out["run_dir"]  # a new directory; nothing overwritten
+# The PR #11 governance tests of run_registered (runtime mismatch, no overwrite, re-run
+# reasons, INVALID on a failed leakage check) and the dry run of the real-data script moved
+# to tests/integration/test_pr12_review.py when the PR #12 audit replaced that interface;
+# their assertions are kept there against the corrected interface.
 
 
 def test_f_pairwise_tests_can_be_separated_by_exercise_style() -> None:
@@ -365,65 +287,6 @@ def test_f_pairwise_tests_can_be_separated_by_exercise_style() -> None:
     assert eu[0]["n_targets"] == am[0]["n_targets"] == 60
     assert al[0]["n_targets"] == 120
     assert eu[0]["style"] == "european"
-
-
-def test_f_the_real_data_script_dry_runs_on_fixtures(
-    tmp_path: Path, monkeypatch: Any, capsys: Any
-) -> None:
-    """prepare, fingerprints and smoke of scripts/phase8/real_data_research.py on the FAKE
-    WRDS fixtures (no connection, no licensed data): the holdout month is never opened, the
-    licence is checked for research use, and smoke scores no target."""
-    import importlib.util
-    import json as _j
-    import sys as _sys
-
-    import test_optionmetrics_acquisition as t
-
-    from amopt.data.adapters import optionmetrics_acquire as acq
-    from amopt.data.adapters import optionmetrics_process as proc
-    from amopt.data.licensing import Purpose
-    from amopt.data.schema import Provenance
-
-    db = t.StreamingFake(t._big_db())
-    out, disc, spec = t._setup(tmp_path, db)
-    acq.download(db, out, spec, disc, "full", config=t._cfg())
-    list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE, dataset_id="sample_fixtures"))
-    root = Path(__file__).resolve().parents[2]
-    proto = (root / "configs" / "phase8" / "REAL-8-protocol.toml").read_text()
-    for a, b in (("start = 2015-01-02", "start = 2022-01-03"),
-                 ("yield_window_end = 2017-12-29", "yield_window_end = 2022-12-30"),
-                 ("validation_end = 2023-12-29", "validation_end = 2023-06-30"),
-                 ("holdout_start = 2024-01-01", "holdout_start = 2023-07-01")):  # fmt: skip
-        assert a in proto
-        proto = proto.replace(a, b)
-    (tmp_path / "protocol.toml").write_text(proto)
-    sp = importlib.util.spec_from_file_location(
-        "rdr", root / "scripts" / "phase8" / "real_data_research.py"
-    )
-    assert sp is not None
-    assert sp.loader is not None
-    mod = importlib.util.module_from_spec(sp)
-    sp.loader.exec_module(mod)
-    monkeypatch.setattr(mod, "OUT", out)
-    monkeypatch.setattr(mod, "PROTOCOL", tmp_path / "protocol.toml")
-    monkeypatch.setattr(mod, "PANEL", out / "research" / "phase8" / "panel.parquet")
-    calls: list[Any] = []
-    monkeypatch.setattr(mod.acq, "require_licence", lambda path, purpose: calls.append(purpose))
-    for step in (["prepare"], ["fingerprints"], ["smoke", "--sessions", "400"]):
-        monkeypatch.setattr(_sys, "argv", ["real_data_research.py", *step])
-        mod.main()
-    text = capsys.readouterr().out
-    assert calls == [Purpose.RESEARCH] * 3
-    assert "2023-07: sealed" in text
-    fp = _j.loads(text[text.index("{\n") : text.index("}\n") + 1])
-    assert set(fp) == {"panel_sha256", "inputs_sha256", "protocol_sha256"}
-    assert all(len(v) == 64 for v in fp.values())
-    assert "no target was scored" in text
-    assert "peak memory" in text
-    # the zero curve is percent, continuously compounded: 4.4% at 10 days -> 0.044
-    inp = mod.inputs(mod.RealProtocol.from_toml(tmp_path / "protocol.toml"), date(2022, 12, 30))
-    assert inp["curves"]
-    assert all(0 < r < 20 for c in inp["curves"].values() for _, r in c)  # still percent here
 
 
 def test_f_input_fingerprints_handle_dates_and_see_every_change() -> None:

@@ -10,6 +10,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(sys.argv[1])
+#: ``--replication R1``: EXP-9-SYN-R1-H*.toml (seed 31, PR #12 audit): the same design plus
+#: a [runtime] section (structured comparisons; code, lock, seed and vintage binding)
+REPL = sys.argv[sys.argv.index("--replication") + 1] if "--replication" in sys.argv else ""
+SEED = 31 if REPL == "R1" else 29
 DGPS = ("sv", "sticky_strike")
 CANDIDATES = ("ml_direct_ridge", "ml_direct_quad", "ml_direct_gbdt", "ml_resid_ridge",
               "ml_resid_gbdt", "ml_state_ridge", "ml_ens")  # fmt: skip
@@ -24,10 +28,20 @@ def config(H: int) -> str:
     step = 5 if H == 20 else 1
     L = [
         "# Phase 9: machine-learning and hybrid forecasts against the strongest simple benchmarks.",
-        "# SYNTHETIC markets only (seed 29). Registered BEFORE any seed-29 market or result existed.",
+        *(
+            [
+                "# Replication R1 after the PR #12 audit: same design, hypotheses, thresholds and",
+                "# benchmarks as EXP-9-SYN-H* (preserved unchanged); needed because the ML audit now runs",
+                "# on every evaluated fold with runtime access evidence. Forecasts are unchanged",
+                "# (docs/phase9/review-pr12.md).",
+            ]
+            if REPL
+            else []
+        ),
+        f"# SYNTHETIC markets only (seed {SEED}). Registered BEFORE any seed-{SEED} market or result existed.",
         "# Protocol v2 (docs/phase7/review-pr10.md); specification docs/phase9/specification.md.",
         "# Run: scripts/phase9/experiments.py",
-        f'experiment_id = "EXP-9-SYN-H{H}"',
+        f'experiment_id = "EXP-9-SYN{"-" + REPL if REPL else ""}-H{H}"',
         f'title = "Machine-learning and hybrid option-price forecasts (direct, residual on frozen IV, '
         f"state then repricing, ensemble) against probabilistic persistence, frozen IV and GARCH for "
         f'European and American options at {H} trading days, two synthetic P-worlds"',
@@ -55,6 +69,7 @@ def config(H: int) -> str:
         "",
     ]
     family = []
+    comps: list[tuple[str, str, str, str]] = []
     k = 0
     for d in DGPS:
         for c in CANDIDATES:
@@ -62,6 +77,7 @@ def config(H: int) -> str:
                 k += 1
                 hid = f"P{k:02d}-{d}"
                 family.append(hid)
+                comps.append((hid, c, b, d))
                 L += [
                     "[[hypotheses]]",
                     f"id = {q(hid)}",
@@ -141,21 +157,39 @@ def config(H: int) -> str:
         'definition = "the last 250 trading days of each synthetic market: generated, sealed, never an origin or a target; not opened in Phase 9"',
         "",
         "[data]",
-        'dataset = "synthetic-9-markets-seed-29"',
+        f'dataset = "synthetic-9-markets-seed-{SEED}"',
         'fingerprint = "computed by scripts/phase9/experiments.py and written to docs/phase9/data/meta.json"',
         'vintage = "known (generated)"',
         "",
         "[seeds]",
-        "root = 20261225",
-        "markets = 29",
-        "draws = 200",
+        *(
+            ["root = 20261225", "markets = 29", "draws = 200"]
+            if not REPL
+            else [f"markets = {SEED}", "draws_rng = 20261223"]
+        ),
         "",
     ]
+    if REPL:
+        sys.path.insert(0, str(ROOT / "src"))
+        from amopt.validation.runtime_spec import code_sha256, lock_sha256
+
+        methods = ["persistence", "persistence_dist", "frozen_iv", "garch", "g_lsc_boot",
+                   "ml_direct_ridge", "ml_direct_quad", "ml_direct_gbdt", "ml_direct_gbdt_c",
+                   "ml_direct_gbdt_noscale", "ml_resid_ridge", "ml_resid_gbdt", "ml_state_ridge",
+                   "ml_ens"]  # fmt: skip
+        L += ["[runtime]", f'code_sha256 = "{code_sha256(ROOT)}"', f'lock_sha256 = "{lock_sha256(ROOT)}"',
+              f'dataset_vintage = "generated: seed {SEED}"', "methods = [" + ", ".join(q(m) for m in methods) + "]",
+              f"horizons = [{H}]", 'styles = ["all", "european", "american"]', "n_draws = 200",
+              'benchmark_methods = { B1 = "frozen_iv", B2 = "persistence_dist", B7 = "garch" }', ""]  # fmt: skip
+        for hid, c, b, d in comps:
+            L += ["[[runtime.comparisons]]", f"hypothesis = {q(hid)}", f"candidate = {q(c)}",
+                  f"benchmark = {q(b)}", f"world = {q(d)}", 'style = "all"', ""]  # fmt: skip
     return "\n".join(L)
 
 
 out = ROOT / "configs" / "phase9"
 out.mkdir(parents=True, exist_ok=True)
 for H in (1, 5, 20):
-    (out / f"EXP-9-SYN-H{H}.toml").write_text(config(H))
-    print("wrote", out / f"EXP-9-SYN-H{H}.toml")
+    name = f"EXP-9-SYN{'-' + REPL if REPL else ''}-H{H}.toml"
+    (out / name).write_text(config(H))
+    print("wrote", out / name)

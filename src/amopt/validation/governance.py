@@ -167,6 +167,14 @@ class Preregistration:
                 errs.append(f"hypothesis {h.get('id')} uses an undefined benchmark")
             if h.get("metric") not in mets:
                 errs.append(f"hypothesis {h.get('id')} uses an undefined metric")
+        # PR #12 audit B: ids are unique (a set comparison alone hid duplicates)
+        for what, xs in (("hypothesis", [h.get("id") for h in hyps]),
+                         ("benchmark", [b_["id"] for b_ in c["benchmarks"]]),
+                         ("metric", [m["id"] for m in c["metrics"]]),
+                         ("Holm family", list(c["inference"].get("holm_family", [])))):  # fmt: skip
+            dup = sorted({x for x in xs if xs.count(x) > 1})
+            if dup:
+                errs.append(f"duplicate {what} id(s) {dup}")
         fam = set(c["inference"].get("holm_family", []))
         if fam != {h["id"] for h in prim}:
             errs.append("the Holm family must be exactly the primary hypotheses")

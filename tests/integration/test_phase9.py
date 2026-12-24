@@ -206,9 +206,10 @@ def test_the_ml_audit_passes_clean_fits_and_catches_injected_leaks(
     fa["vendor_iv_or_greeks"] = ["vendor_delta"]
     bad["ml_direct_gbdt"]["feature_audit"] = fa
     a = ml_audit(bad, **kw)
-    assert a["L7"]["fails"] == ["ml_direct_ridge"]
-    assert a["L8"]["fails"] == ["ml_resid_ridge"]
-    assert a["L9"]["fails"] == ["ml_direct_gbdt"]
+    # the audit now names the method AND the reason (PR #12 audit A)
+    assert [x.split(":")[0] for x in a["L7"]["fails"]] == ["ml_direct_ridge"]
+    assert [x.split(":")[0] for x in a["L8"]["fails"]] == ["ml_resid_ridge"]
+    assert [x.split(":")[0] for x in a["L9"]["fails"]] == ["ml_direct_gbdt"]
     assert not ml_audit(diag, **(kw | {"listed": [*listed, T0 + 1]}))["L5"]["pass"]
 
 

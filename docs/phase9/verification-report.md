@@ -79,7 +79,7 @@ residual models, beat 3 of the 12 required comparisons, all against persistence.
     supply. In `sticky_strike` this costs a great deal.
 - **Calibration:** the direct models are under-dispersed at h = 5 (80% coverage 0.69–0.73)
   and fail S9 on calibration as well. The state model's coverage is 0.75–0.80.
-- **Constraints (S6):** unconstrained direct draws violate the model-free bounds in 1.6–1.8%
+- **Constraints (S6):** unconstrained direct draws violate the partial (origin-known) bounds in 1.6–1.8%
   of draws at h = 1 and 4.7–8.7% at h = 5 (counted, not clipped). The registered
   projection (`ml_direct_gbdt_c`) improves CRPS slightly (−0.02 to −0.12, Holm-rejected at
   h = 1 in both worlds and at h = 5 in `sv`), so where a direct model is shown at all, a

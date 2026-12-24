@@ -1,0 +1,19 @@
+PR #12 audit findings reproduced on fc35d1f (clean checkout), 2026-12-24, script /tmp/p12/repro.py (copied to docs/phase9/review-pr12/repro_script.txt)
+
+A1: REPRODUCED: leakage_origins=() with an ML method configured -> status VALID
+A2: REPRODUCED: no l7_max_abs_corr and no training_last_target_day -> all_pass True
+A2b: REPRODUCED: feature audit without its feature list or vendor field -> all_pass True
+A3: REPRODUCED: training feature = spot at s + h (future) -> ML audit all_pass True, L7 max |corr| 0.195
+A5: REPRODUCED: optional=True builds volume and OI columns with no as-of date check
+B1: REPRODUCED: a duplicate hypothesis id (P41 twice, P42 missing) is accepted by the validator
+B1b: REPRODUCED: runtime pairs are defined in code, not read from the registration
+B2: REPRODUCED: RunSpec fields ['horizon', 'initial_window', 'inputs_sha256', 'leakage_origins', 'methods', 'n_draws', 'origin_step', 'pairs', 'panel_sha256', 'protocol_sha256', 'styles', 'test_size']: no code version, lock, seeds or vintage
+C1: REPRODUCED (at validation): price_provenance = "observed" (as documented) loads, then validate() and Registry.register refuse it: "unknown price_provenance 'observed'" (accepted value: observed_market)
+C2: REPRODUCED: the script writes artifacts/phase8 and reports/*/phase8; the Phase 9 doc promises reports/shareable/phase9
+C3: REPRODUCED: smoke fits METHODS_V2 + ML (no G method); the doc says it fits the G methods
+D1: REPRODUCED: entry point keeps 3 of 4 dividends (no declare date, approx, CAD; drops the special); adapter keeps 1 ({'approx_flag set (meaning unconfirmed)': 1, 'currency not USD': 1, 'no declare date or amount': 1})
+D2: REPRODUCED: negative close read as abs(close); the adapter uses bid/ask from negative low/high, else missing
+D3: REPRODUCED: the panel never reads `adjusted`: non-standard deliverables (corporate-action adjusted contracts) can enter
+D4: REPRODUCED (by inspection): real_data.py reads the `exercise` column (line 82) and its docstring says exercise style comes from the rows, but the panel sets american from the protocol and never checks the row
+E1: REPRODUCED: the put bound K exp(-r tau') uses the FROZEN origin rate, yet is described as model-free and 'known'
+B1 (exact): REPRODUCED: hypothesis id P41 twice, P42 removed from the Holm family -> validate() []; 42 primary entries, 41 distinct ids

@@ -174,6 +174,11 @@ def origin_features(
     """(len(idx), F) features of the targets ``idx`` (indices into obs(t)) at origin t, in
     the order of ``feature_names(optional)``. NaN marks a value that is not identified at t;
     preprocessing imputes it from training data and adds a missing indicator."""
+    if optional or extra is not None:
+        # PR #12 audit A: volume and open interest stay disabled until an availability
+        # contract (open interest only with an as-of date before the trade date, L3) is
+        # enforced end to end; no registered experiment uses them
+        raise ValueError("optional volume/open-interest features are disabled")
     o = obs(t)
     names = feature_names(optional)
     out = np.full((len(idx), len(names)), math.nan)
@@ -255,10 +260,6 @@ def origin_features(
         for k, val in vals.items():
             if k in col:
                 out[r_, col[k]] = val
-        if optional and extra is not None:
-            ex = extra("liquidity", int(c.cid))
-            out[r_, col["log_volume"]] = ex[0]
-            out[r_, col["log_open_interest"]] = ex[1]
     return out
 
 

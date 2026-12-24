@@ -45,13 +45,25 @@ Residuals come from rows the mean model did not see (split-conformal in spirit).
 prices: mid[t] + half[t] · y. The evaluator scores them as drawn (`Draws.price`): no
 repricing and no clipping.
 
-**Constraints (§6).** The model-free bounds known at t are: a price is non-negative; a put is
-at most K e^{−rτ'} (European) or K (American), with τ' the maturity left at t + h. The
-evaluator counts unconstrained draws outside them (`bound_violation_draws`). The
-registered constrained variant `ml_direct_gbdt_c` projects draws onto the bounds, and its
-ablation against `ml_direct_gbdt` (S2) measures what the projection does. The call upper
-bound (S at t + h) and American intrinsic value are not known at t, so they are not
-imposed.
+**Constraints (§6; corrected after the PR #12 audit E).** The direct models use only
+**partial bounds**: the part of the option's price bounds that is known at the origin.
+- **Non-negativity:** a price is at least 0.
+- **A put's upper bound under the frozen origin curve:** K e^{−rτ'} for a European put and K
+  for an American put, with τ' the maturity left at t + h. When r < 0 the European bound is
+  ABOVE K, because a European put can then be worth more than its strike; the American
+  bound stays K, since immediate exercise caps it. The European bound is conditional on the
+  frozen-rate convention: if rates move, the true bound moves with them.
+
+The **full, scenario-dependent bounds** are NOT imposed, because they depend on S at t + h
+and the discount factor at t + h, which are unknown at t. These include a call at most S,
+a call at least S − K·DF, and American values at least the intrinsic value.
+
+The evaluator counts unconstrained draws outside the partial bounds
+(`bound_violation_draws`). The registered constrained variant `ml_direct_gbdt_c` projects
+draws onto the partial bounds; this projection is **not arbitrage enforcement** and is not
+described as such. Its ablation against `ml_direct_gbdt` (S2) measures what the projection
+does. The repricing architectures (§2.2, §2.3) obtain every bound from the validated
+engines instead. No registered result is clipped or tuned retrospectively.
 
 ### 2.2 State forecasting, then risk-neutral repricing
 `ml_state_ridge` forecasts the h-day change of each underlying's LSC surface state (level,
