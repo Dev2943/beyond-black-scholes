@@ -172,8 +172,10 @@ def select(
                     h_ok[f"beats_{b}"] = bool(t.get("reject_holm") and md is not None and md < 0)
                     h_ok[f"powered_vs_{b}"] = bool(
                         (t.get("n_eff_dates") or 0) >= cr.min_eff_dates
-                        and m_ <= max(cr.economic_threshold,
-                                      cr.economic_relative * stats[best_b]["crps_hs"])
+                        and m_
+                        <= max(
+                            cr.economic_threshold, cr.economic_relative * stats[best_b]["crps_hs"]
+                        )
                     )
                     h_ok[f"mde_vs_{b}"] = m_
                 improvement = stats[best_b]["crps_hs"] - stats[c]["crps_hs"]
