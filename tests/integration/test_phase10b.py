@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -153,25 +154,24 @@ def test_the_development_workflow_never_reads_holdout_months(tmp_path: Path) -> 
     assert rep["months_sealed_not_opened"] == ["2024-03"]
 
 
-def test_the_partial_2025_holdout_is_derived_from_file_names_only(tmp_path: Path) -> None:
-    """The owner's download covers 2015-01 to 2025-08: the holdout is 2024-01 to 2025-08
-    (20 months). It is read from FILE NAMES; the files themselves are never opened."""
+def test_the_partial_2025_holdout_is_derived_from_the_verified_manifests(
+    tmp_path: Path, owner_layout: Callable[..., None], forbid_holdout_reads: list[str]
+) -> None:
+    """The owner's data covers 2015-01 to 2025-08 in 132 partitions (the last four empty): the
+    holdout is 2024-01 to 2025-08 (20 months). Coverage comes from the verified manifests;
+    the quote files themselves are never opened (PR #13 review F1)."""
     from datetime import date
 
     from amopt.forecasting.real_data import RealProtocol, holdout_months, holdout_sessions
 
     p = RealProtocol.from_toml(ROOT / "configs/real/protocol.toml")
-    q = tmp_path / "option_quotes"
-    q.mkdir()
-    for y in (2023, 2024, 2025):
-        for m in range(1, 13):
-            if (y, m) <= (2025, 8):
-                (q / f"{y}-{m:02d}.parquet").write_bytes(b"unreadable: must never be opened")
-    hm = holdout_months(tmp_path, p)
+    owner_layout(tmp_path)
+    hm = holdout_months(tmp_path / "normalized", p)
     assert hm[0] == "2024-01"
     assert hm[-1] == "2025-08"
     assert len(hm) == 20
-    s = holdout_sessions(tmp_path, p)
+    s = holdout_sessions(tmp_path / "normalized", p)
     assert s[0] == date(2024, 1, 2)
     assert s[-1] == date(2025, 8, 29)
     assert all(d >= date(2024, 1, 1) for d in s)
+    assert forbid_holdout_reads == []

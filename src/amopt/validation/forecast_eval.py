@@ -288,6 +288,7 @@ def _forecast_origin(
         return obs[d]
 
     def one(name: str) -> None:
+        fails[f"{name}:lookahead"] += 0  # explicit zero: an absent counter is missing evidence
         st = np.full(len(tgt), GENUINE, np.int8)
         rng = np.random.default_rng([seed, H, t])  # identical streams for every method
         if name == "persistence":
@@ -766,6 +767,17 @@ def effective_n(dl: F64, lag: int) -> float:
     return float(n * g0 / lrv) if lrv > 0 and g0 > 0 else float(n)
 
 
+def chain_codes(underlyings: Sequence[str]) -> NDArray[np.int64]:
+    """The chain of each target for date-level weighting (``inference.date_level``): one chain
+    per underlying, so every underlying weighs equally within a date. IDX is chain 0 and the
+    others follow by name. On the synthetic markets (IDX, ETF) this equals the earlier rule
+    ``0 if u == "IDX" else 1``. On real data it keeps SPX, XSP and SPY apart, where that
+    rule pooled them, so the date-level loss was weighted by contract count (PR #13 F3b)."""
+    names = sorted(set(underlyings), key=lambda u: (u != "IDX", u))
+    code = {u: i for i, u in enumerate(names)}
+    return np.array([code[u] for u in underlyings], dtype=np.int64)
+
+
 def dm_family(
     res: Mapping[str, Any],
     pairs: Sequence[tuple[str, str]],
@@ -801,9 +813,7 @@ def dm_family(
             out.append(base | {"n_dates": 0, "p": math.nan, "note": "too few matched targets"})
             continue
         d = np.array([r[cand][loss] - r[bench][loss] for r in rs])
-        dates, dl = date_level(
-            np.array([r["t"] for r in rs]), d, np.array([0 if r["u"] == "IDX" else 1 for r in rs])
-        )
+        dates, dl = date_level(np.array([r["t"] for r in rs]), d, chain_codes([r["u"] for r in rs]))
         if dates.size < h_eff + 10:
             out.append(
                 base

@@ -24,7 +24,7 @@ def _rows(n_days: int, gain: float, *, style: str = "european", noise: float = 0
         for _k in range(5):
             base = 1.5 + noise * rng.normal()
             pit = float(rng.uniform()) if cov_ok else float(rng.uniform(0.0, 0.3))
-            r: dict[str, Any] = {"t": t, "style": style, "status": {}}
+            r: dict[str, Any] = {"t": t, "u": "IDX", "style": style, "status": {}}
             for m, crps in (("persistence_dist", base + 0.1), ("frozen_iv", base),
                             ("cand", base - gain)):  # fmt: skip
                 ok = m != "cand" or rng.uniform() < genuine_share
@@ -36,12 +36,34 @@ def _rows(n_days: int, gain: float, *, style: str = "european", noise: float = 0
     return out
 
 
+#: the counters a governed run records (forecast_eval): forecast time and the lookahead count
+COUNTERS = {"cand:forecast_ms": 50, "frozen_iv:forecast_ms": 10, "cand:lookahead": 0,
+            "frozen_iv:lookahead": 0, "persistence_dist:lookahead": 0}  # fmt: skip
+
+
 def _run(
-    rows: list[dict[str, Any]], *, reject: bool, md: float, stat: float, n_eff: int
+    rows: list[dict[str, Any]],
+    *,
+    reject: bool,
+    md: float,
+    stat: float,
+    n_eff: int,
+    horizon: int = 1,
 ) -> dict[str, Any]:
     tests = [{"candidate": "cand", "benchmark": b, "style": "european", "mean_diff": md, "stat": stat,
               "reject_holm": reject, "n_eff_dates": n_eff} for b in ("persistence_dist", "frozen_iv")]  # fmt: skip
-    return {"status": "VALID", "rows": rows, "tests": tests, "numerical": {}}
+    return {
+        "status": "VALID",
+        "horizon": horizon,
+        "rows": rows,
+        "tests": tests,
+        "numerical": dict(COUNTERS),
+    }
+
+
+def _pair(run: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """The same synthetic evidence at both primary horizons."""
+    return {1: run, 5: run | {"horizon": 5}}
 
 
 def _year(t: int) -> int:
@@ -51,7 +73,7 @@ def _year(t: int) -> int:
 def test_a_clear_powered_calibrated_stable_winner_is_selected() -> None:
     rows = _rows(600, gain=0.5)
     run = _run(rows, reject=True, md=-0.5, stat=-12.0, n_eff=600)
-    rep = select({1: run, 5: run}, candidates=["cand"], styles=["european"], year_of=_year)
+    rep = select(_pair(run), candidates=["cand"], styles=["european"], year_of=_year)
     s = rep["styles"]["european"]
     assert s["selected"] == "cand", s["candidates"]["cand"]
 
@@ -65,7 +87,7 @@ def test_statistical_and_power_failures_select_nothing(change: dict[str, Any], w
     rows = _rows(600, gain=0.5)
     kw = dict(reject=True, md=-0.5, stat=-12.0, n_eff=600) | change
     run = _run(rows, **kw)
-    s = select({1: run, 5: run}, candidates=["cand"], styles=["european"], year_of=_year)["styles"][
+    s = select(_pair(run), candidates=["cand"], styles=["european"], year_of=_year)["styles"][
         "european"
     ]
     assert s["selected"] is None
@@ -76,7 +98,7 @@ def test_statistical_and_power_failures_select_nothing(change: dict[str, Any], w
 def test_detectable_but_not_economic_improvements_select_nothing() -> None:
     rows = _rows(600, gain=0.1)  # below the 0.25 half-spread threshold
     run = _run(rows, reject=True, md=-0.1, stat=-12.0, n_eff=600)
-    c = select({1: run, 5: run}, candidates=["cand"], styles=["european"], year_of=_year)["styles"][
+    c = select(_pair(run), candidates=["cand"], styles=["european"], year_of=_year)["styles"][
         "european"
     ]
     assert c["selected"] is None
@@ -87,9 +109,9 @@ def test_miscalibrated_or_unavailable_candidates_are_not_selected() -> None:
     for kw, key in ((dict(cov_ok=False), "calibration"), (dict(genuine_share=0.8), "availability")):
         rows = _rows(600, gain=0.5, **kw)
         run = _run(rows, reject=True, md=-0.5, stat=-12.0, n_eff=600)
-        c = select({1: run, 5: run}, candidates=["cand"], styles=["european"], year_of=_year)[
-            "styles"
-        ]["european"]
+        c = select(_pair(run), candidates=["cand"], styles=["european"], year_of=_year)["styles"][
+            "european"
+        ]
         assert c["selected"] is None, key
         assert c["candidates"]["cand"]["conditions"]["h1"][key] is False
 
@@ -100,7 +122,7 @@ def test_an_unstable_improvement_is_not_selected() -> None:
         if _year(r["t"]) >= 2020:
             r["cand"]["crps"] += 1.5
     run = _run(rows, reject=True, md=-0.5, stat=-12.0, n_eff=600)
-    c = select({1: run, 5: run}, candidates=["cand"], styles=["european"], year_of=_year)["styles"][
+    c = select(_pair(run), candidates=["cand"], styles=["european"], year_of=_year)["styles"][
         "european"
     ]
     assert c["candidates"]["cand"]["conditions"]["h1"]["stability"] is False
@@ -111,7 +133,11 @@ def test_selection_needs_valid_runs_at_every_primary_horizon() -> None:
     with pytest.raises(ValueError, match="h = 5"):
         select({1: run}, candidates=["cand"], year_of=_year)
     with pytest.raises(ValueError, match="not VALID"):
-        select({1: run, 5: run | {"status": "INVALID"}}, candidates=["cand"], year_of=_year)
+        select(
+            _pair(run) | {5: run | {"horizon": 5, "status": "INVALID"}},
+            candidates=["cand"],
+            year_of=_year,
+        )
 
 
 def test_mde_matches_the_normal_formula() -> None:

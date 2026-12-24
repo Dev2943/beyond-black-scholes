@@ -1,34 +1,43 @@
 # Phase 10A: exact commands on your Mac (dataset ready → development-period evaluation)
 
+For your existing clone `~/beyond-black-scholes-wrds`, after PR #13 is merged. Corrected
+by the PR #13 review (`docs/phase10/review-pr13.md`).
+
 **Status of your data (your report of 2026-12-23):**
 - acquisition, deep verification, reconciliation and normalization are complete;
 - 80,628,011 rows downloaded, equal to the estimate;
 - 79,031,536 raw option quotes; 78,294,164 normalized; 737,372 excluded (99.07% retained);
-- 132 monthly partitions, covering January 2015 to August 2025.
+- 132 monthly partitions (2015-01 to 2025-12). September to December 2025 are empty: the
+  data covers **January 2015 to August 2025**.
 
-Nothing in §1 needs to be repeated, and no further download or normalization is needed.
+No further download or normalization is needed, and none of the steps below repeats one.
 
-**One code version for the whole sequence.** A registration binds the exact code, lock
-and inputs (`[runtime]`). Run every step below on the **same** checkout. Use the Phase 10
-branch until it is merged, because it adds panel and evaluation resumability:
+## 0. One code version for the whole sequence
+
+Every command runs **from the clone's top folder**: relative paths below are relative to
+it. A registration binds the exact code, lock and inputs, so run every step on the same
+checkout:
 
 ```bash
-cd ~/path/to/beyond-black-scholes
+cd ~/beyond-black-scholes-wrds
+git status --short             # must print nothing: data/ and artifacts/ are git-ignored
 git fetch origin
-git switch phase-10-prep      # or: main, once Phase 10 is merged
-uv sync --frozen --all-extras
-export UV_SYSTEM_CERTS=1      # if your network needs it, as for the acquisition
+git switch main
+git pull --ff-only origin main
+uv sync --locked --all-groups   # the same command as CI and the README
+export UV_SYSTEM_CERTS=1       # if your network needs it, as for the acquisition
 ```
 
-If you pull new code after registering, the binding no longer matches and `evaluate`
-refuses. Re-run `fingerprints` and `draft`, and register a NEW experiment id (e.g.
-`--prefix REAL-10A-DEV2`). The registry keeps the old one.
+If `git status --short` lists files, stop and send me the list (file names only).
 
-**The sealed holdout.** The protocol seals every month from 2024-01. Your download covers
-it to 2025-08, so the holdout is **2024-01 to 2025-08 (20 months; the last may be
-partial)**, not two full years. The development workflow never opens those files. The
-drafts state the holdout from the file NAMES only, and Phase 10B freezes these
-sessions. The development evaluation uses 2015-01-02 to 2023-12-29.
+If you pull new code after registering, the binding no longer matches and `evaluate`
+refuses. Re-run §5 with a NEW experiment prefix (e.g. `--prefix REAL-10A-DEV2`). The
+registry keeps the old one.
+
+**The sealed holdout** is every month from 2024-01 that actually contains quotes: **2024-01
+to 2025-08 (20 months)**. That comes from the verified acquisition and normalization
+manifests, not from file names, so the four empty 2025 partitions are not holdout. No step
+below opens a holdout file. The development evaluation uses 2015-01-02 to 2023-12-29.
 
 ## 1. Already done (for the record; do not repeat)
 
@@ -38,25 +47,28 @@ uv run --no-sync python scripts/wrds/optionmetrics_pull.py reconcile --mode full
 uv run --no-sync python scripts/wrds/optionmetrics_pull.py process --mode full
 ```
 
-Optional, a quick extra check of the estimate against your records (approved specification
-`24f6186f…e7d3`, 80,628,011 rows). It reads one JSON file:
+## 2. Coverage, estimate and data quality (seconds, then about 10–20 minutes)
 
 ```bash
+uv run --no-sync python scripts/real/readiness.py coverage
 uv run --no-sync python scripts/real/readiness.py estimate-check
-```
-
-## 2. Data quality and coverage report (about 10–20 minutes)
-
-```bash
 uv run --no-sync python scripts/real/readiness.py quality
 ```
 
-The report reads the 108 development months one trading day at a time, with a few columns
-only. It lists the 20 holdout months by name without opening them. Per month and root it
-gives rows, two-sided quotes, adjusted contracts, non-standard multipliers, unknown
-settlement and exercise styles, plus sessions without quotes and the screen reasons.
-- private: `data/wrds/reports/local/quality/<stamp>.json`;
-- shareable (counts only): `data/wrds/reports/shareable/quality/<stamp>.json`.
+- **`coverage`** reads only `data/wrds/full/manifest.json` and
+  `data/wrds/normalized/manifest.json`. For every month it checks that the normalized month
+  was made from the verified download part (same sha256 and row count), and that every
+  partition file has a manifest entry. It should end with
+  `coverage: 2015-01 to 2025-08 (128 months with quotes; empty: 2025-09, 2025-10, 2025-11, 2025-12)`.
+  It also says whether August 2025 has a trade date for every session. **If it stops, or
+  reports other months, stop here and send me
+  `data/wrds/reports/shareable/coverage/<stamp>.json`** (counts only).
+- **`estimate-check`** compares the estimate with your records (specification
+  `24f6186f…e7d3`, 80,628,011 rows).
+- **`quality`** reads the 108 development months one trading day at a time and never opens
+  a holdout month. Its outputs:
+  - private: `data/wrds/reports/local/quality/<stamp>.json`;
+  - shareable (counts only): `data/wrds/reports/shareable/quality/<stamp>.json`.
 
 ## 3. Research panel construction (resumable; bounded memory)
 
@@ -65,17 +77,17 @@ uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
 ```
 
 - **Inputs:** spots, dividends, the zero curve (`percent`, as you confirmed) and the SPX
-  index yield, read through the validated adapters for 2015–2023 only.
-- **Processing:** the 108 development months, one trading day at a time, applying the
-  universe, the contract exclusions (adjusted, non-standard multiplier, exercise mismatch,
-  unknown settlement) and the publication-time rule.
-- **Output:** one part per month, with a checkpoint, under
-  `data/wrds/research/real/panel.parquet.parts/`, then the panel
-  `data/wrds/research/real/panel.parquet` and `inputs-report.json`.
-- **If interrupted,** run the same command again: it reuses every completed month whose
+  index yield, through the validated adapters, for 2015–2023 only.
+- **Processing:** the 108 development months, one trading day at a time, applying:
+  - the universe;
+  - the contract exclusions (adjusted, non-standard multiplier, exercise mismatch,
+    unknown settlement);
+  - the publication-time rule.
+- **Output:** one part per month with a checkpoint, under
+  `data/wrds/research/real/panel.parquet.parts/`, then `data/wrds/research/real/panel.parquet`
+  and `inputs-report.json`.
+- **If interrupted,** run the same command again. It reuses every completed month whose
   input, settings and incoming state are unchanged.
-- **It prints:** one line per month, the exclusion counts and the supporting-input report
-  (dividends kept and excluded by reason, curve sessions, the yield unit check).
 
 ## 4. Computational smoke test (no forecast performance)
 
@@ -83,9 +95,8 @@ uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
 uv run --no-sync python scripts/real/research.py smoke --zero-unit percent --sessions 260
 ```
 
-It fits all 24 implemented methods once on the first 260 sessions: the 10 protocol-v2
-benchmarks, 5 Architecture G and 9 Phase 9 ML methods. It prints the fit failures, fit
-seconds, peak memory and the market's input report. **No target is scored.** Please
+It fits all 24 implemented methods once on the first 260 sessions, and prints the fit
+failures, fit seconds, peak memory and the input report. **No target is scored.** Please
 send me its output: it contains no prices.
 
 ## 5. Experiment registration (your review and explicit authorization)
@@ -95,28 +106,34 @@ uv run --no-sync python scripts/real/research.py fingerprints --zero-unit percen
 uv run --no-sync python scripts/real/research.py draft --zero-unit percent --prefix REAL-10A-DEV
 ```
 
-`draft` writes `configs/real/drafts/REAL-10A-DEV-H1.toml` and `-H5.toml`, each validated
-before it is written:
+`draft` writes `configs/real/drafts/REAL-10A-DEV-H1.toml` and `REAL-10A-DEV-H5.toml`.
+These files are **private and git-ignored**. Each is validated before it is written, and
+contains:
 - 32 primary hypotheses: 8 candidates × 2 benchmarks × 2 styles;
-- Holm over the family; the secondary analyses; the economic threshold (the larger of 10%
-  of the better benchmark's CRPS and 0.25 half-spreads);
+- Holm over the family, and the economic threshold;
 - two leakage-audit origins;
-- the binding: code, lock, dataset vintage, panel, inputs and protocol fingerprints.
+- the binding: code, lock, dataset vintage, panel, inputs and protocol fingerprints;
+- the holdout statement, with the coverage from the manifests and its fingerprint.
 
-Review both files. Then:
+Review both files. Then register them, and authorize **the files you reviewed**. Each
+authorization records the registration's sha256, so a later amendment needs a new one:
 
 ```bash
 uv run --no-sync python scripts/real/research.py register --registration configs/real/drafts/REAL-10A-DEV-H1.toml
 uv run --no-sync python scripts/real/research.py register --registration configs/real/drafts/REAL-10A-DEV-H5.toml
 uv run --no-sync python scripts/real/research.py authorize --experiment REAL-10A-DEV-H1 \
+    --registration configs/real/drafts/REAL-10A-DEV-H1.toml \
     --name "Dev Golakiya" --statement "I authorize evaluating REAL-10A-DEV-H1 on 2015-2023"
 uv run --no-sync python scripts/real/research.py authorize --experiment REAL-10A-DEV-H5 \
+    --registration configs/real/drafts/REAL-10A-DEV-H5.toml \
     --name "Dev Golakiya" --statement "I authorize evaluating REAL-10A-DEV-H5 on 2015-2023"
 ```
 
-The registry is `artifacts/real/registry.jsonl` (private, hash-chained).
+The registry is `artifacts/real/registry.jsonl` (private, git-ignored, hash-chained).
 
 ## 6. Development-period evaluation (2015–2023; resumable)
+
+Run the two horizons one after the other, not at the same time (memory):
 
 ```bash
 uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
@@ -125,44 +142,66 @@ uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
     --registration configs/real/drafts/REAL-10A-DEV-H5.toml
 ```
 
-Before reading any target, each run checks its registration, consistency, your
-authorization, the leakage-origin configuration and the binding. It then runs:
-- the chronological walk-forward: an expanding window of 756 sessions, quarterly
-  (63-session) test blocks and an embargo of h, with every fold refitted;
-- the leakage checks at the registered origins;
+Before reading any target, each run checks:
+- its registration and its consistency;
+- your authorization of this exact registration;
+- the leakage origins;
+- the binding.
+
+It then runs:
+- the walk-forward: an expanding 756-session window, 63-session test blocks and an embargo
+  of h, with every fold refitted;
+- the leakage checks;
 - the ML audit of every fold;
 - the DM tests with Holm over the 32-member family.
 
-Each fold is checkpointed in the run directory. **If interrupted**, resume with:
+VALID also requires every method's recorded counters (forecast time, lookahead).
+
+Each fold is checkpointed. **If interrupted**, find the run's directory and resume it:
 
 ```bash
+ls data/wrds/reports/local/REAL-10A-DEV-H1/
 uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
     --registration configs/real/drafts/REAL-10A-DEV-H1.toml \
     --resume data/wrds/reports/local/REAL-10A-DEV-H1/<stamp>
 ```
 
-Completed folds are reused only under the identical binding, and the resumption is
+`<stamp>` is the directory name `ls` printed, for example `20261226T140512123456Z`. A
+relative path is taken from the current folder (the clone), and an absolute path also
+works. Completed folds are reused only under the identical binding, and the resumption is
 logged. Expect several hours per horizon; the smoke step's fit seconds give a better
 estimate.
 - results (private): `data/wrds/reports/local/REAL-10A-DEV-H<h>/<stamp>/results.json`;
-- summary (shareable): `data/wrds/reports/shareable/REAL-10A-DEV-H<h>/<stamp>.json`, with
-  status and, only if VALID, the aggregate scores and tests.
+- summary (shareable): `data/wrds/reports/shareable/REAL-10A-DEV-H<h>/<stamp>.json`
+  (status, and the aggregate tests only if VALID).
 
 ## 7. Model-selection report
 
 ```bash
 uv run --no-sync python scripts/real/select.py \
-    --h1 data/wrds/reports/local/REAL-10A-DEV-H1/<stamp> \
-    --h5 data/wrds/reports/local/REAL-10A-DEV-H5/<stamp>
+    --h1 data/wrds/reports/local/REAL-10A-DEV-H1/<stamp-of-the-h1-run> \
+    --h5 data/wrds/reports/local/REAL-10A-DEV-H5/<stamp-of-the-h5-run>
 ```
 
-This applies `docs/phase10/acceptance-protocol.md` separately to European and American
-contracts. The criteria are statistical, power (MDE), economic, availability, reliability,
-calibration, stability and cost. A negative finding is a valid outcome: the platform then
-uses the better benchmark.
+Before selecting anything, it checks that each run:
+- is the registry's recorded, VALID result of its current, authorized registration;
+- was evaluated at the horizon it is given for;
+- carries its selection evidence.
+
+It also checks that the two runs share code, lock, dataset vintage, inputs and protocol
+settings. Otherwise it stops and lists every problem.
+
+It then applies `docs/phase10/acceptance-protocol.md` separately to European and American
+contracts:
+- genuine forecasts only (fallbacks are reported, never counted);
+- economic improvements and rankings on matched targets with date-level weighting;
+- a missing measurement fails its criterion.
+
+A negative finding is a valid outcome: the platform then uses the better benchmark.
 
 ## What to send me
 
-Only files under `data/wrds/reports/shareable/` (quality, run summaries, selection) and
-the printed smoke summary. **The holdout (Phase 10B) stays sealed**: opening it needs your
+Only files under `data/wrds/reports/shareable/` (coverage, quality, run summaries,
+selection) and the printed smoke summary. Never the drafts, the registry or anything under
+`data/wrds/reports/local/`. **The holdout (Phase 10B) stays sealed**: opening it needs your
 separate explicit approval after model selection, and it is evaluated once.

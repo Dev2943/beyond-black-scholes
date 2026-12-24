@@ -100,7 +100,7 @@ def _market(proto: RealProtocol, inp: Any) -> RealMarket:
                                  curves=inp.curves, input_report=inp.report)  # fmt: skip
 
 
-def main(argv: list[str] | None = None) -> None:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("step", choices=["prepare", "fingerprints", "smoke", "draft", "register",
                                      "authorize", "evaluate"])  # fmt: skip
@@ -113,7 +113,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--rerun-reason")
     ap.add_argument("--resume", type=Path, help="evaluate: an incomplete run directory to resume")
     ap.add_argument("--sessions", type=int, default=260)
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> None:
+    a = build_parser().parse_args(argv)
     if a.step == "register":
         p = Preregistration.from_toml(a.registration)
         errs = validate_runtime(p, rr.supported_methods())
@@ -122,9 +126,17 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(Registry(REG).register(p), indent=1))
         return
     if a.step == "authorize":
+        if a.registration is None or a.experiment is None:
+            sys.exit("authorize needs --experiment and --registration (the file you reviewed)")
         print(
             json.dumps(
-                rr.authorize(REG, a.experiment, by=a.name or "", statement=a.statement or ""),
+                rr.authorize(
+                    REG,
+                    a.experiment,
+                    registration=a.registration,
+                    by=a.name or "",
+                    statement=a.statement or "",
+                ),
                 indent=1,
             )
         )
@@ -149,11 +161,19 @@ def main(argv: list[str] | None = None) -> None:
         return
     mk = _market(proto, inp)
     if a.step == "draft":
+        from amopt.data.readiness import verified_coverage
+
+        cov = verified_coverage(OUT)
         hm = holdout_months(OUT / "normalized", proto)
+        if not hm:
+            raise SystemExit("the verified manifests show no holdout month with quotes")
         hold = (
-            f"the sealed final holdout: {hm[0] if hm else 'none'} to {hm[-1] if hm else 'none'} "
-            f"({len(hm)} months available in the download, which ends in {hm[-1] if hm else '?'}; "
-            "the last month may be partial); never read by the development workflow; "
+            f"the sealed final holdout: {hm[0]} to {hm[-1]} ({len(hm)} months with quotes; "
+            f"coverage {cov.first_month} to {cov.last_month} from the verified acquisition and "
+            f"normalization manifests; empty partitions {', '.join(cov.empty) or 'none'} are "
+            f"not coverage; the last month is "
+            f"{'complete' if cov.last_month_complete else 'PARTIAL'}; coverage fingerprint "
+            f"{cov.fingerprint()[:16]}); never read by the development workflow; "
             f"the development evaluation ends {proto.validation_end}"
         )
         for p in rg.draft(rg.DraftConfig(a.prefix), DRAFTS, binding=binding, days=mk.days,

@@ -478,22 +478,30 @@ def prepare_panel(
     yield f"contract exclusions (approved conventions): {dict(sorted(excluded.items()))}"
 
 
-def holdout_months(normalized: Path, protocol: RealProtocol) -> list[str]:
-    """The sealed holdout months that exist in the normalized data, from FILE NAMES only (no
-    holdout file is opened). The owner's download covers January 2015 to August 2025, so the
-    holdout is 2024-01 to 2025-08 (20 months), not two full years."""
-    return sorted(f.stem for f in (normalized / "option_quotes").glob("*.parquet")
-                  if protocol.sealed(f.stem))  # fmt: skip
+def holdout_months(normalized: Path, protocol: RealProtocol, *, mode: str = "full") -> list[str]:
+    """The sealed holdout months that genuinely contain quotes, from the verified acquisition
+    and normalization manifests (``readiness.verified_coverage``). No holdout file is opened,
+    and an EMPTY partition (the owner's September to December 2025 files) is not coverage.
+    The owner's data ends in August 2025, so the holdout is 2024-01 to 2025-08 (20 months)."""
+    from amopt.data.readiness import verified_coverage
+
+    cov = verified_coverage(normalized.parent, mode=mode)
+    return [m for m in cov.covered if protocol.sealed(m)]
 
 
 def holdout_sessions(
-    normalized: Path, protocol: RealProtocol, cal: TradingCalendar | None = None
+    normalized: Path,
+    protocol: RealProtocol,
+    cal: TradingCalendar | None = None,
+    *,
+    mode: str = "full",
 ) -> list[date]:
     """The PLANNED holdout sessions: every XNYS session from the holdout start to the end of the
-    last available holdout month (file names only). A session of a partial last month without
-    data is reported at the single opening, never filled."""
+    last covered month (manifests only). The manifests count trade dates per month, not
+    which dates. So a covered month with fewer trade dates than sessions is reported by
+    ``Coverage.short_months`` and at the single opening, never filled."""
     cal = cal or TradingCalendar()
-    months = holdout_months(normalized, protocol)
+    months = holdout_months(normalized, protocol, mode=mode)
     if not months:
         return []
     y, m = (int(x) for x in months[-1].split("-"))

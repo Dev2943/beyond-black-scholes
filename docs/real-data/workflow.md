@@ -6,8 +6,9 @@ audit C). **Nothing in this repository connects to WRDS, reads a password, or re
 licensed data.** The sealed 2024–2025 holdout is never read by this workflow.
 
 Entry point: `scripts/real/research.py`.
-- Protocol: `configs/real/protocol.toml` (v3).
-- Registry: `artifacts/real/registry.jsonl`.
+- Protocol: `configs/real/protocol.toml` (v4).
+- Registry: `artifacts/real/registry.jsonl` (private, git-ignored).
+- Generated drafts: `configs/real/drafts/` (private, git-ignored).
 - Private outputs (git-ignored):
   - panel: `data/wrds/research/real/panel.parquet` and `inputs-report.json`;
   - per-run results: `data/wrds/reports/local/<experiment>/<stamp>/results.json`.
@@ -17,9 +18,14 @@ Entry point: `scripts/real/research.py`.
 The full-download verification, reconciliation and processing steps are in
 `docs/phase10/mac-commands.md` (Phase 10A).
 
+Run every command from the clone's top folder. Relative paths (`--registration`,
+`--resume`, the selection run directories) are taken from the current folder.
+
 ## Steps
 
 ```bash
+# 0. the data's coverage from the verified manifests (no quote file opened)
+uv run --no-sync python scripts/real/readiness.py coverage
 # 1. the research panel (bounded memory: one trading day at a time; holdout months never opened)
 uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
 # 2. computational smoke test: fits EVERY implemented method (the protocol-v2 benchmarks, all
@@ -33,12 +39,15 @@ uv run --no-sync python scripts/real/research.py draft --zero-unit percent --pre
 #    -> configs/real/drafts/REAL-10A-DEV-H1.toml and -H5.toml (NOT registered)
 # 5. review the drafts; then register each (refused unless consistent)
 uv run --no-sync python scripts/real/research.py register --registration configs/real/drafts/REAL-10A-DEV-H1.toml
-# 6. the owner's explicit authorization (recorded in the registry)
+# 6. the owner's explicit authorization of the reviewed file (records its sha256)
 uv run --no-sync python scripts/real/research.py authorize --experiment REAL-10A-DEV-H1 \
+    --registration configs/real/drafts/REAL-10A-DEV-H1.toml \
     --name "Dev Golakiya" --statement "I authorize evaluating REAL-10A-DEV-H1 on 2015-2023"
-# 7. the governed evaluation
+# 7. the governed evaluation (add --resume <run directory> to resume an interrupted run)
 uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
     --registration configs/real/drafts/REAL-10A-DEV-H1.toml
+# 8. model selection from the h = 1 and h = 5 runs (inputs checked first)
+uv run --no-sync python scripts/real/select.py --h1 <h1 run directory> --h5 <h5 run directory>
 ```
 
 ## What the drafts contain
@@ -72,7 +81,8 @@ other implemented models remain available: add them to `DraftConfig.candidates`.
   - a benchmark that disagrees with its id;
   - styles or horizons that disagree with the registration;
 - `price_provenance` other than `observed_market`;
-- no recorded owner authorization;
+- no owner authorization of the CURRENT registration: the authorization must name its
+  sha256 and come after its latest registration or amendment;
 - fewer than two distinct leakage origins, or an origin outside the evaluation period;
 - any difference in code, lock, vintage, seeds or input fingerprints;
 - a repeated run without a re-run reason (each run writes a new directory).
@@ -83,7 +93,9 @@ other implemented models remain available: add them to `DraftConfig.candidates`.
 - L1/L2/L6 leakage at every registered origin;
 - the ML audit at those origins and on every evaluated fold, with runtime access evidence;
 - a complete inference family of the registered size, where an untestable comparison stays
-  in it with p = 1.
+  in it with p = 1;
+- the selection evidence: every method's `forecast_ms` and `lookahead` counters, persisted
+  in `results.json` with the horizon and the rows.
 
 Otherwise the run is INVALID. Its shareable summary names the checks that did not run or
 failed and carries no performance number.

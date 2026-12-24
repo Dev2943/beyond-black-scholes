@@ -11,14 +11,24 @@
   non-standard multipliers, unknown settlement timings and exercise styles. It lists
   sessions without quotes against the XNYS calendar, and rejection and flag reasons from
   the screens. The shareable view holds counts only (no prices, no contract identifiers).
+* ``verified_coverage`` gives the months that actually contain quotes, from the two verified
+  manifests only (acquisition ``full/manifest.json`` and normalization
+  ``normalized/manifest.json``). It never opens a quote file: partition files are listed by
+  name to check that each has a manifest entry. Every month must agree across the two
+  manifests: the normalized month's recorded option-price input hash equals the verified
+  download's, and its input row count equals the download's. A month with no rows or no
+  trade dates is EMPTY, not covered. The owner's layout has 132 partitions (2015-01 to
+  2025-12), and the last four are empty: coverage ends in August 2025.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -31,9 +41,12 @@ from amopt.data.calendar import TradingCalendar
 __all__ = [
     "APPROVED_SPEC_SHA256",
     "ESTIMATED_ROWS",
+    "Coverage",
+    "CoverageError",
     "check_estimate",
     "quality_report",
     "shareable",
+    "verified_coverage",
 ]
 
 #: the owner's records (2026-12-23 update): the approved full acquisition specification and
@@ -216,3 +229,134 @@ def shareable(rep: Mapping[str, Any]) -> dict[str, Any]:
         "totals_by_year_root": {k: dict(v) for k, v in sorted(tot.items())},
         "screen_reasons": rep["screen_reasons"],
     }
+
+
+# ------------------------------------------------------------------- coverage
+class CoverageError(ValueError):
+    """The manifests do not establish the data's coverage."""
+
+
+def _month_label_end(label: str) -> date:
+    y, m = (int(x) for x in label.split("-"))
+    return date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class Coverage:
+    """The months that contain quotes, from the verified manifests (no quote file opened)."""
+
+    covered: tuple[str, ...]
+    empty: tuple[str, ...]
+    trade_dates: Mapping[str, int]
+    sessions: Mapping[str, int]
+    quotes: Mapping[str, int]
+    normalized_manifest_sha256: str
+    acquisition_manifest_sha256: str
+
+    @property
+    def first_month(self) -> str:
+        return self.covered[0]
+
+    @property
+    def last_month(self) -> str:
+        return self.covered[-1]
+
+    @property
+    def last_month_complete(self) -> bool:
+        """True when the last covered month has a trade date for every XNYS session."""
+        m = self.last_month
+        return self.trade_dates[m] == self.sessions[m]
+
+    @property
+    def end(self) -> date:
+        """The last calendar day of the last covered month."""
+        return _month_label_end(self.last_month)
+
+    def short_months(self) -> dict[str, tuple[int, int]]:
+        """Covered months with fewer trade dates than XNYS sessions: month -> (dates, sessions)."""
+        return {m: (self.trade_dates[m], self.sessions[m]) for m in self.covered
+                if self.trade_dates[m] < self.sessions[m]}  # fmt: skip
+
+    def fingerprint(self) -> str:
+        return hashlib.sha256(json.dumps(self.record(), sort_keys=True).encode()).hexdigest()
+
+    def record(self) -> dict[str, Any]:
+        """Counts only: shareable."""
+        return {
+            "first_month": self.first_month,
+            "last_month": self.last_month,
+            "covered_months": len(self.covered),
+            "empty_months": list(self.empty),
+            "last_month_complete": self.last_month_complete,
+            "short_months": {k: list(v) for k, v in self.short_months().items()},
+            "quotes": sum(self.quotes[m] for m in self.covered),
+            "normalized_manifest_sha256": self.normalized_manifest_sha256,
+            "acquisition_manifest_sha256": self.acquisition_manifest_sha256,
+        }
+
+
+def verified_coverage(
+    out: Path, *, mode: str = "full", calendar: TradingCalendar | None = None
+) -> Coverage:
+    """The data's genuine coverage from the acquisition and normalization manifests under
+    ``out`` (``data/wrds``). Raises ``CoverageError`` unless both manifests exist, agree on
+    every month, and every partition file has an entry. Quote files are never opened."""
+    cal = calendar or TradingCalendar()
+    npath = out / "normalized" / "manifest.json"
+    apath = out / mode / "manifest.json"
+    for p in (npath, apath):
+        if not p.exists():
+            raise CoverageError(f"{p} is missing: coverage cannot be established without it")
+    nraw, araw = npath.read_bytes(), apath.read_bytes()
+    months: Mapping[str, Any] = json.loads(nraw).get("months") or {}
+    parts: Mapping[str, Any] = json.loads(araw).get("parts") or {}
+    if not months:
+        raise CoverageError(f"{npath} records no months")
+    files = {f.stem for f in (out / "normalized" / "option_quotes").glob("*.parquet")}
+    unlisted = sorted(files - set(months))
+    if unlisted:
+        raise CoverageError(f"partition files without a normalization manifest entry: {unlisted}")
+    missing = sorted(set(months) - files)
+    if missing:
+        raise CoverageError(f"manifest months without a partition file: {missing}")
+    covered: list[str] = []
+    empty: list[str] = []
+    td: dict[str, int] = {}
+    ss: dict[str, int] = {}
+    qq: dict[str, int] = {}
+    for label in sorted(months):
+        ent = months[label]
+        key = f"option_price/{label}"
+        part = parts.get(key)
+        if part is None:
+            raise CoverageError(f"{label}: no verified download part {key}")
+        dep = ((ent.get("dependencies") or {}).get("inputs") or {}).get(key)
+        if dep != part.get("sha256"):
+            raise CoverageError(
+                f"{label}: the normalized month was made from another download of {key}"
+            )
+        for k in ("rows_in", "quotes", "trade_dates"):
+            if not isinstance(ent.get(k), int):
+                raise CoverageError(f"{label}: the normalization manifest lacks {k}")
+        if ent["rows_in"] != part.get("rows"):
+            raise CoverageError(
+                f"{label}: {ent['rows_in']:,} rows normalized but {part.get('rows')} downloaded"
+            )
+        y, m = (int(x) for x in label.split("-"))
+        td[label], qq[label] = ent["trade_dates"], ent["quotes"]
+        ss[label] = len(cal.sessions(date(y, m, 1), _month_label_end(label)))
+        (covered if ent["quotes"] > 0 and ent["trade_dates"] > 0 else empty).append(label)
+    if not covered:
+        raise CoverageError("no month contains quotes")
+    gaps = [e for e in empty if covered[0] < e < covered[-1]]
+    if gaps:
+        raise CoverageError(f"empty months inside the coverage: {gaps}; investigate before use")
+    return Coverage(
+        covered=tuple(covered),
+        empty=tuple(empty),
+        trade_dates=td,
+        sessions=ss,
+        quotes=qq,
+        normalized_manifest_sha256=hashlib.sha256(nraw).hexdigest(),
+        acquisition_manifest_sha256=hashlib.sha256(araw).hexdigest(),
+    )

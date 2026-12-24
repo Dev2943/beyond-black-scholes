@@ -42,8 +42,23 @@ Only out-of-sample forecasts of t + h mids, made with information at t, are scor
 - **Horizons:** 1 and 5 trading days are primary; 20 is provisional, reported only, and never
   selects.
 - **Fixed universes and matched comparisons:** the target universe is fixed before any
-  method runs. Each DM test uses only targets where both forecasts are genuine. A method's
-  missing forecasts are reported as availability, never imputed.
+  method runs. A method's missing forecasts are reported as availability, never imputed.
+- **Genuine predictions only (PR #13 F2):** a FALLBACK forecast is the method declining to
+  predict and substituting something simpler. It is counted and reported
+  (`fallback_share`), but it never counts as the method's own prediction in a primary
+  criterion: the tests, availability, calibration, stability, the economic improvement
+  and the ranking. Including fallbacks is a secondary view only.
+- **Matched observations and date-level weighting (PR #13 F3):** every comparison between
+  methods uses the SAME targets for each method compared: those where all of them made a
+  genuine forecast. That covers each DM test, the economic improvement, the better
+  benchmark, the stability years and the ranking of passing candidates. Losses are
+  weighted alike everywhere:
+  - equal weight per underlying within a date (SPX, XSP and SPY are separate chains);
+  - then equal weight per date.
+
+  So a method cannot gain by forecasting an easier subset of contracts, or by having more
+  contracts on some dates. A method's mean over its own targets (`own_crps_hs`) is
+  descriptive only.
 
 ## 3. Statistical inference
 
@@ -86,11 +101,31 @@ Only out-of-sample forecasts of t + h mids, made with information at t, are scor
 
 | criterion | requirement (each style, h = 1 and h = 5) |
 |---|---|
-| availability | genuine forecasts on at least 95% as many targets as frozen IV |
-| numerical reliability | NUMERICAL and ERROR statuses on at most 1% of eligible targets; no lookahead refusal |
-| predictive intervals | 80% coverage in [0.75, 0.85]; every PIT decile share in [0.05, 0.15] |
-| stability | the improvement over the better benchmark has the same sign in at least 2/3 of the calendar years evaluated |
-| cost | forecast time per origin at most 20× frozen IV's |
+| availability | GENUINE forecasts (fallbacks excluded) on at least 95% as many targets as frozen IV's genuine forecasts |
+| numerical reliability | NUMERICAL and ERROR statuses on at most 1% of eligible targets; the recorded lookahead counter is zero |
+| predictive intervals | on genuine forecasts: 80% coverage in [0.75, 0.85]; every PIT decile share in [0.05, 0.15] |
+| stability | the matched date-level improvement over the better benchmark has the same sign in at least 2/3 of the calendar years evaluated |
+| cost | recorded forecast time at most 20× frozen IV's |
+
+**Evidence is required (PR #13 F4).** Every measurement a criterion needs must be present
+in the governed run:
+- the test statistics (mean difference, statistic, effective dates, Holm decision);
+- the eligible rows for the style;
+- the counters every evaluated method records: `forecast_ms` and an explicit `lookahead`
+  count, zero included.
+
+A run without the counters is INVALID (`selection_evidence_recorded`). In selection, a
+missing measurement FAILS the criterion it supports and is listed under
+`missing_evidence`; it never passes by default.
+
+**The runs must belong together (PR #13 F6).** Selection accepts an h = 1 and an h = 5 run
+only if each is:
+- the registry's recorded VALID result of its experiment's current registration;
+- authorized for exactly that registration (sha256) before it ran;
+- evaluated at the horizon it is given for.
+
+The two runs must also share code, lock, dataset vintage, inputs and every registered
+setting except the per-horizon ones (`real_research.check_selection_runs`).
 
 ## 6. Selection rule
 
@@ -100,8 +135,11 @@ A candidate is **selected for a style** only if, at h = 1 AND h = 5:
 3. the improvement reaches the economic threshold (the larger of 10% of the better benchmark's CRPS and 0.25 half-spreads);
 4. every §5 criterion holds.
 
-If several pass, the lowest development CRPS at h = 1 is selected, with ties going to the
-simpler model. **If none passes, the platform uses the better benchmark for that style, and
+If several pass, they are ranked on the targets common to ALL of them and both benchmarks,
+with the date-level weighting of §2. The order is the lowest matched CRPS at h = 1, then
+at h = 5, with ties going to the simpler model. If fewer than 250 dates are common to all
+of them at either horizon, they cannot be ranked on matched observations: nothing is
+selected, and the report says so. **If none passes, the platform uses the better benchmark for that style, and
 the negative finding is reported.** The selection report keeps every condition and value
 for every candidate.
 

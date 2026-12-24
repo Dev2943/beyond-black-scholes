@@ -1,6 +1,6 @@
 # Phase 10 preparation: verification report
 
-**Verdict: PREPARED, awaiting review.** The real-data development workflow (10A), the
+**Verdict: PREPARED and corrected after the owner's PR #13 review (§7).** The real-data development workflow (10A), the
 statistical acceptance and model-selection protocol, the locked-holdout infrastructure
 (10B, tested on synthetic fixtures only) and the platform specification are complete and
 tested.
@@ -9,8 +9,8 @@ tested.
 - **The real holdout is sealed and unopened.**
 - No WRDS access, credentials or licensed data were used here.
 
-**Branch:** `phase-10-prep`, from main after PR #12 was merged. **The Phase 10 PR is open
-and NOT merged.** Phase 11 has not started.
+**Branch:** `phase-10-prep`, from main after PR #12 was merged. PR #13 is merged under the
+owner's approval once the §7 corrections and gates pass. Phase 11 has not started.
 
 ## 1. Deliverables (approval §9)
 
@@ -45,8 +45,11 @@ and NOT merged.** Phase 11 has not started.
 - **Calibration-row cap** (protocol v4): calibration rows come from the 6 nearest expiry
   buckets per underlying. Daily SPXW expiries would otherwise keep thousands of rows per
   session. Decided before any real result, for memory and surface-fit cost.
-- **Partial 2025 coverage:** the holdout is 2024-01 to 2025-08 (20 months), from file
-  names only (`holdout_months`, `holdout_sessions`). The drafts state it.
+- **Partial 2025 coverage:** the holdout is 2024-01 to 2025-08 (20 months). Since the
+  PR #13 review, this comes from the verified acquisition and normalization manifests
+  (`readiness.verified_coverage`), not from file names. The owner's four empty
+  2025-09..2025-12 partitions are not coverage. The drafts state it with the coverage
+  fingerprint.
 - **Model selection** (`model_selection.select`): the acceptance protocol, applied
   mechanically per style, with every condition and value reported.
 - **Fixed along the way:** the evaluator summed the per-origin "latest read" diagnostics
@@ -63,11 +66,14 @@ and NOT merged.** Phase 11 has not started.
   - powered comparisons (at least 250 effective dates; MDE at most the economic threshold);
   - an economic improvement of at least the larger of 10% of the better benchmark's CRPS
     and 0.25 half-spreads;
-  - availability of at least 95% of frozen IV's targets;
+  - genuine-only availability of at least 95% of frozen IV's genuine forecasts (fallbacks
+    reported, never counted);
   - at most 1% NUMERICAL or ERROR statuses;
   - 80% coverage in [0.75, 0.85] and PIT deciles in [0.05, 0.15];
   - sign stability in at least 2/3 of years;
-  - forecast time at most 20× frozen IV's.
+  - recorded forecast time at most 20× frozen IV's.
+- Improvements, the better benchmark, stability and ranking use matched targets with the
+  DM tests' date-level weighting; a missing measurement fails its criterion (PR #13).
 - The Phase 2V limits (Holm FWER 6.1%, DM size about 0.07) are stated.
 - Transaction-cost-aware analysis is a separate component.
 - Negative findings are reported; the platform then uses the better benchmark.
@@ -119,4 +125,32 @@ evidence is in the PR #12 comment and `docs/phase9/verification-report.md` §8.
 
 This report is the only later change, and it is documentation only.
 
-**PR #13** (`phase-10-prep` → `main`): **open, NOT merged**, awaiting the owner's review.
+That was the head the owner reviewed (CI 51528514576 at 803de59). The corrected head's
+gates are in §7.
+
+## 7. PR #13 corrective review (owner's review of 2026-12-24)
+
+The six findings, F1 to F6, were reproduced on a clean checkout of 803de59 and corrected.
+A related defect, F3b, was found while fixing F3 and handled the same way. Each correction
+has targeted regression tests (`tests/integration/test_pr13_review.py`). The details are in
+`review-pr13.md`, and the reproduction output in `review-pr13/reproduction-on-803de59.txt`.
+
+| # | finding | correction |
+|---|---|---|
+| F1 | holdout coverage from file names | coverage from the verified acquisition and normalization manifests, cross-checked month by month; no quote file opened; the coverage runs 2015-01 to 2025-08, and the four empty 2025 partitions are not holdout |
+| F2 | FALLBACK counted as genuine | primary criteria genuine-only; fallbacks reported |
+| F3 | unmatched economic comparisons and ranking | matched targets, date-level weighting, ranking over targets common to all passing candidates |
+| F3b | real underlyings pooled in the DM chains | one chain per underlying; synthetic codes unchanged |
+| F4 | selection counters not persisted; missing evidence passed | explicit counters; persisted; VALID requires them; missing evidence fails |
+| F5 | resume paths | resolved and validated; the exact Mac command tested |
+| F6 | selection inputs and authorizations not bound; drafts not git-ignored | authorization bound to the registration sha256; `check_selection_runs`; drafts git-ignored |
+
+**No new models or experiments.** Phase 9's synthetic results are unaffected: the forecasts
+are identical, the inference uses identical chain codes, and the explicit zero counters
+only add keys.
+
+**No new download or normalization.** None of the defects is in the downloaded or
+normalized data.
+
+**Gates at the corrected head:** filled in from the final local run and the genuine CI job
+logs below.

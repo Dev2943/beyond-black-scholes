@@ -1,0 +1,14 @@
+"""F1 reproduction on 803de59: empty Sep-Dec 2025 partitions are counted as holdout coverage."""
+import sys, tempfile
+from pathlib import Path
+from amopt.forecasting.real_data import RealProtocol, holdout_months, holdout_sessions
+d = Path(tempfile.mkdtemp()); q = d / "option_quotes"; q.mkdir()
+for y in range(2015, 2026):
+    for m in range(1, 13):
+        (q / f"{y}-{m:02d}.parquet").write_bytes(b"")   # 132 files, like the owner's layout
+p = RealProtocol.from_toml(Path("configs/real/protocol.toml"))
+hm = holdout_months(d, p); s = holdout_sessions(d, p)
+print("partition files:", len(list(q.glob("*.parquet"))))
+print("holdout months reported:", len(hm), hm[0], "..", hm[-1])
+print("last planned holdout session:", s[-1])
+print("DEFECT REPRODUCED" if hm[-1] == "2025-12" else "not reproduced")

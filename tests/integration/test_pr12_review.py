@@ -258,7 +258,8 @@ def _stub(
 
     def evaluate(*a: Any, **k: Any) -> dict[str, Any]:
         calls.append("evaluate")
-        return {"rows": [], "folds": 3, **({"fold_audit": fold} if fold else {})}
+        num = {f"{m}:{c}": 0 for m in a[3].methods for c in ("forecast_ms", "lookahead")}
+        return {"rows": [], "folds": 3, "numerical": num, **({"fold_audit": fold} if fold else {})}
 
     monkeypatch.setattr(fe, "observe_all", observe)
     monkeypatch.setattr(fe, "evaluate", evaluate)
@@ -276,7 +277,11 @@ def _registered(tmp: Path, *, authorize: bool = True, **kw: Any) -> tuple[Path, 
     Registry(reg).register(Preregistration.from_toml(p))
     if authorize:
         rr.authorize(
-            reg, "REAL-TEST-H1", by="Dev Golakiya", statement="I authorize this test evaluation run"
+            reg,
+            "REAL-TEST-H1",
+            registration=p,
+            by="Dev Golakiya",
+            statement="I authorize this test evaluation run",
         )
     return p, reg
 
@@ -312,7 +317,11 @@ def test_c_unauthorized_or_unbound_runs_are_refused_before_evaluation(
     with pytest.raises(SystemExit, match="authorization"):
         _run(p, reg, tmp_path)
     rr.authorize(
-        reg, "REAL-TEST-H1", by="Dev Golakiya", statement="I authorize this test evaluation run"
+        reg,
+        "REAL-TEST-H1",
+        registration=p,
+        by="Dev Golakiya",
+        statement="I authorize this test evaluation run",
     )
     with pytest.raises(SystemExit, match="code differs"):
         _run(p, reg, tmp_path, binding=BIND | {"code": "x"})
@@ -342,7 +351,11 @@ def test_a_empty_or_insufficient_leakage_origins_are_refused(
     q.write_text(edited.replace("REAL-TEST-H1", "REAL-TEST2-H1"))
     Registry(reg).register(Preregistration.from_toml(q))
     rr.authorize(
-        reg, "REAL-TEST2-H1", by="Dev Golakiya", statement="I authorize this test evaluation run"
+        reg,
+        "REAL-TEST2-H1",
+        registration=q,
+        by="Dev Golakiya",
+        statement="I authorize this test evaluation run",
     )
     with pytest.raises(SystemExit, match="leakage origins"):
         _run(q, reg, tmp_path)
