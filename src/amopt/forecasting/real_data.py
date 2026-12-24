@@ -46,10 +46,12 @@ Corrections after the external review of PR #11 (docs/phase8/review-pr11.md):
 from __future__ import annotations
 
 import bisect
+import hashlib
+import json
 import math
 import tomllib
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -60,6 +62,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from numpy.typing import NDArray
 
+from amopt.core.hashing import canonical_sha256
 from amopt.data.adapters.protocol import PRODUCTS
 from amopt.data.calendar import TradingCalendar
 from amopt.forecasting.engine import ContractSpec, DividendInfo, QuoteBlock
@@ -179,6 +182,7 @@ class RealProtocol:
     strikes_per_expiry: int = 9
     max_rel_spread: float = 0.5
     calib_max_abs_m: float = 3.0
+    calib_expiries_per_underlying: int = 6
     retain_sessions: int = 20
     index_yield: Mapping[str, float] = field(default_factory=dict)
     acknowledge_vendor_revisions: bool = True
@@ -212,6 +216,7 @@ class RealProtocol:
             strikes_per_expiry=u["strikes_per_expiry"],
             max_rel_spread=u["max_rel_spread"],
             calib_max_abs_m=u.get("calib_max_abs_m", 3.0),
+            calib_expiries_per_underlying=int(u.get("calib_expiries_per_underlying", 6)),
             retain_sessions=int(u.get("retain_sessions", 20)),
             index_yield={k: float(v.get("yield", 0.0)) for k, v in und.items()},
             acknowledge_vendor_revisions=bool(
@@ -294,6 +299,19 @@ def _classify_day(
             near = sorted(cand[(lab, e, sett)], key=lambda x: abs(math.log(x["strike"] / x["S"])))
             for x in near[: p.strikes_per_expiry]:
                 x["origin_ok"] = True
+    # calibration rows: only the ``calib_expiries_per_underlying`` nearest eligible expiry
+    # buckets per underlying (Phase 10A, before any real result: bounds the panel and the
+    # daily surface fits; with daily SPXW expiries the uncapped rule kept thousands of rows
+    # per session)
+    allowed: dict[str, set[tuple[date, str]]] = {}
+    for lab in {x["label"] for x in out}:
+        bks = sorted(
+            {(x["expiry"], x["settlement"]) for x in out if x["label"] == lab and x["calib_ok"]}
+        )
+        allowed[lab] = set(bks[: p.calib_expiries_per_underlying])
+    for x in out:
+        if x["calib_ok"] and (x["expiry"], x["settlement"]) not in allowed[x["label"]]:
+            x["calib_ok"] = False
     keep = []
     for x in out:
         retained = session_no - recent.get(x["contract_id"], -(10**9)) <= p.retain_sessions
@@ -329,33 +347,78 @@ def _utc(ts: datetime) -> datetime:
     return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
+def _sha_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
 def prepare_panel(
     normalized: Path,
     spots: Mapping[str, Mapping[date, float]],
     protocol: RealProtocol,
     out: Path,
     cal: TradingCalendar | None = None,
-) -> Iterator[str]:
+    *,
+    resume: bool = True,
+) -> Generator[str, None, None]:
     """Stream the normalized option quotes month by month and day by day (one row group at a
     time) into the panel ``out``; yields progress lines. Sealed months are skipped without
-    being opened. Rows published after their forecast origin are excluded and counted."""
+    being opened. Rows published after their forecast origin are excluded and counted.
+
+    **Resumable (Phase 10A).** Each month is written to ``<out>.parts/<YYYY-MM>.parquet`` with
+    a checkpoint: the sha256 of its input month, a key over the protocol and the spots, the
+    retention state carried in from the previous month, and the state carried out. A rerun
+    reuses a month only if its input, key, incoming state and part file are all unchanged.
+    The first recomputed month forces recomputation of every later month (the retention
+    state chains). The panel is assembled from the parts at the end (one row group at a
+    time), so an interruption loses at most the month in progress."""
     cal = cal or TradingCalendar()
     months = sorted((normalized / "option_quotes").glob("*.parquet"))
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
+    parts = out.with_name(out.stem + ".parts")
+    parts.mkdir(exist_ok=True)
+    ck_path = parts / "checkpoint.json"
+    key = canonical_sha256({"protocol": repr(protocol),
+                            "spots": {u: {d.isoformat(): v for d, v in s.items()}
+                                      for u, s in sorted(spots.items())},
+                            "schema": PANEL_SCHEMA.to_string()})  # fmt: skip
+    ck: dict[str, Any] = json.loads(ck_path.read_text()) if (resume and ck_path.exists()) else {}
+    if ck.get("key") != key:
+        ck = {"key": key, "months": {}}
     n_rows = late = 0
     excluded: Counter[str] = Counter()
     recent: dict[str, int] = {}
     sessions = session_days(protocol.start, protocol.validation_end, cal)
     sess = {d: i for i, d in enumerate(sessions)}
-    with pq.ParquetWriter(tmp, PANEL_SCHEMA, compression="zstd") as w:
-        for f in months:
-            if protocol.sealed(f.stem):
-                yield f"{f.stem}: sealed holdout month, not opened"
-                continue
-            pf = pq.ParquetFile(f)
-            kept = 0
-            cols = [c for c in QUOTE_COLUMNS if c in pf.schema_arrow.names]
+    chain_ok = True
+    done: list[Path] = []
+    for f in months:
+        if protocol.sealed(f.stem):
+            yield f"{f.stem}: sealed holdout month, not opened"
+            continue
+        part = parts / f"{f.stem}.parquet"
+        state_in = canonical_sha256(recent)
+        inp = _sha_file(f)
+        prev = ck["months"].get(f.stem)
+        if (chain_ok and prev and prev["input_sha256"] == inp and prev["state_in"] == state_in
+                and part.exists() and _sha_file(part) == prev["part_sha256"]):  # fmt: skip
+            recent = {k: int(v) for k, v in prev["state_out"].items()}
+            n_rows += prev["rows"]
+            late += prev["late"]
+            excluded.update(prev["excluded"])
+            done.append(part)
+            yield f"{f.stem}: reused ({prev['rows']:,} panel rows; checkpoint)"
+            continue
+        chain_ok = False  # every later month is recomputed
+        pf = pq.ParquetFile(f)
+        kept = m_late = 0
+        m_exc: Counter[str] = Counter()
+        cols = [c for c in QUOTE_COLUMNS if c in pf.schema_arrow.names]
+        tmp = part.with_name(part.name + ".tmp")
+        with pq.ParquetWriter(tmp, PANEL_SCHEMA, compression="zstd") as w:
             for g in range(pf.metadata.num_row_groups):
                 t = pf.read_row_group(g, columns=cols)
                 if t.num_rows == 0:
@@ -371,11 +434,11 @@ def prepare_panel(
                 for r in t.to_pylist():
                     pub = r.get("published_ts")
                     if pub is not None and _utc(pub) > origin:
-                        late += 1  # not available at the forecast origin
+                        m_late += 1  # not available at the forecast origin
                         continue
                     why = contract_exclusion(r, protocol)
                     if why:  # approved contract conventions (PR #12 audit D)
-                        excluded[why] += 1
+                        m_exc[why] += 1
                         continue
                     ok_rows.append(r)
                 spot = {u: s.get(d, math.nan) for u, s in spots.items()}
@@ -386,11 +449,56 @@ def prepare_panel(
                 w.write_table(pa.Table.from_pylist(sel, schema=PANEL_SCHEMA))
                 kept += len(sel)
                 del t, ok_rows, sel
-            n_rows += kept
-            yield f"{f.stem}: {kept:,} panel rows"
+        tmp.replace(part)
+        ck["months"][f.stem] = {
+            "input_sha256": inp,
+            "state_in": state_in,
+            "state_out": dict(recent),
+            "part_sha256": _sha_file(part),
+            "rows": kept,
+            "late": m_late,
+            "excluded": dict(m_exc),
+        }
+        tmp_ck = ck_path.with_name(ck_path.name + ".tmp")
+        tmp_ck.write_text(json.dumps(ck))
+        tmp_ck.replace(ck_path)  # atomic: a crash leaves the previous checkpoint
+        n_rows += kept
+        late += m_late
+        excluded.update(m_exc)
+        done.append(part)
+        yield f"{f.stem}: {kept:,} panel rows"
+    tmp = out.with_name(out.name + ".tmp")
+    with pq.ParquetWriter(tmp, PANEL_SCHEMA, compression="zstd") as w:
+        for part in done:
+            pf = pq.ParquetFile(part)
+            for g in range(pf.metadata.num_row_groups):
+                w.write_table(pf.read_row_group(g))
     tmp.replace(out)
     yield f"panel: {n_rows:,} rows -> {out}; rows published after their origin: {late:,}"
     yield f"contract exclusions (approved conventions): {dict(sorted(excluded.items()))}"
+
+
+def holdout_months(normalized: Path, protocol: RealProtocol) -> list[str]:
+    """The sealed holdout months that exist in the normalized data, from FILE NAMES only (no
+    holdout file is opened). The owner's download covers January 2015 to August 2025, so the
+    holdout is 2024-01 to 2025-08 (20 months), not two full years."""
+    return sorted(f.stem for f in (normalized / "option_quotes").glob("*.parquet")
+                  if protocol.sealed(f.stem))  # fmt: skip
+
+
+def holdout_sessions(
+    normalized: Path, protocol: RealProtocol, cal: TradingCalendar | None = None
+) -> list[date]:
+    """The PLANNED holdout sessions: every XNYS session from the holdout start to the end of the
+    last available holdout month (file names only). A session of a partial last month without
+    data is reported at the single opening, never filled."""
+    cal = cal or TradingCalendar()
+    months = holdout_months(normalized, protocol)
+    if not months:
+        return []
+    y, m = (int(x) for x in months[-1].split("-"))
+    end = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+    return list(cal.sessions(max(protocol.holdout_start, protocol.start), end))
 
 
 # ------------------------------------------------------------------- the market

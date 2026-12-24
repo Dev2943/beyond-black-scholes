@@ -163,9 +163,12 @@ def run_registered(
     assert_shareable: Callable[[Any], None],
     rerun_reason: str | None = None,
     progress: Callable[[str], None] | None = None,
+    resume: Path | None = None,
 ) -> dict[str, Any]:
     """``actual_binding``: code, lock, vintage, seeds, inputs (panel_sha256, inputs_sha256,
-    protocol_sha256) as computed for THIS run."""
+    protocol_sha256) as computed for THIS run. ``resume``: an INCOMPLETE run directory of the
+    same experiment, started with the identical binding (Phase 10A); its completed folds are
+    reused, and the resumption is logged."""
     prereg = Preregistration.from_toml(registration)
     reg = Registry(registry)
     entries = reg.verify()
@@ -190,6 +193,18 @@ def run_registered(
                          inputs=actual_binding["inputs"])  # fmt: skip
     if bad:
         raise SystemExit("STOP: the run differs from its registration:\n  " + "\n  ".join(bad))
+    started = {"registration_sha256": prereg.sha256, "binding": _canon(dict(actual_binding))}
+    if resume is not None:
+        if resume.parent != out_local / prereg.experiment_id or not resume.is_dir():
+            raise SystemExit(f"STOP: {resume} is not a run directory of {prereg.experiment_id}")
+        if (resume / "results.json").exists():
+            raise SystemExit(f"STOP: {resume} is complete; a completed run is never resumed")
+        bf = resume / "binding.json"
+        if not bf.exists() or json.loads(bf.read_text()) != started:
+            raise SystemExit("STOP: the run to resume was started with a different binding")
+        reg.log("resume", prereg.experiment_id, {"run_dir": str(resume.relative_to(out_local))})
+        args = (out_local, out_shareable, assert_shareable, rerun_reason, progress)
+        return _execute(prereg, reg, market, rs, rr, H, actual_binding, resume, resume.name, *args)
     done = [
         e for e in entries if e["experiment_id"] == prereg.experiment_id and e["kind"] == "results"
     ]
@@ -201,12 +216,37 @@ def run_registered(
     if run_dir.exists():
         raise SystemExit(f"STOP: {run_dir} exists; refusing to overwrite")
     run_dir.mkdir(parents=True)
+    (run_dir / "binding.json").write_text(json.dumps(started))
+    return _execute(prereg, reg, market, rs, rr, H, actual_binding, run_dir, stamp, out_local,
+                    out_shareable, assert_shareable, rerun_reason, progress)  # fmt: skip
+
+
+def _execute(
+    prereg: Preregistration,
+    reg: Registry,
+    market: RealMarket,
+    rs: RuntimeSpec,
+    rr: RealRun,
+    H: int,
+    actual_binding: Mapping[str, Any],
+    run_dir: Path,
+    stamp: str,
+    out_local: Path,
+    out_shareable: Path,
+    assert_shareable: Callable[[Any], None],
+    rerun_reason: str | None,
+    progress: Callable[[str], None] | None,
+) -> dict[str, Any]:
     tables = TableCache(rate=math.nan)  # every rate is explicit (rate_on / frozen at origins)
     obs = fe.observe_all(market, tables, market.holdout_start - 1)  # type: ignore[arg-type]
     cfg = fe.EvalConfig(horizon=H, n_draws=rs.n_draws, initial_window=rr.initial_window,
                         test_size=rr.test_size, origin_step=rr.origin_step, methods=rs.methods,
                         seed=int(rs.seeds.get("draws", 0)))  # fmt: skip
-    res = fe.evaluate(market, tables, obs, cfg, progress=progress)  # type: ignore[arg-type]
+    run_key = canonical_sha256(
+        {"registration": prereg.sha256, "binding": _canon(dict(actual_binding))}
+    )
+    res = fe.evaluate(market, tables, obs, cfg, progress=progress,  # type: ignore[arg-type]
+                      checkpoint=run_dir / "folds", run_key=run_key)  # fmt: skip
     summ = fe.summarize(res, cfg.methods)
     origins = [market.days.index(date.fromisoformat(d)) for d in rr.leakage_origins]
     leak = fe.leakage_checks(market, tables, obs, cfg, origins)  # type: ignore[arg-type]

@@ -53,15 +53,18 @@ from __future__ import annotations
 
 import hashlib
 import math
+import pickle
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
+from amopt.core.hashing import canonical_sha256
 from amopt.forecasting.arch_g import make_g_methods
 from amopt.forecasting.arch_ml import ML_METHODS, make_ml_methods
 from amopt.forecasting.engine import (
@@ -368,6 +371,16 @@ def _forecast_origin(
     return meta, out, fails, status
 
 
+def _merge_fails(total: Counter[str], part: Mapping[str, int]) -> None:
+    """Add counts; keep the MAXIMUM of the latest-read diagnostics (a sum of offsets would be
+    meaningless; the PR #12 code summed them, so only their sign was informative)."""
+    for k, v in part.items():
+        if k.endswith("_minus_origin"):
+            total[k] = max(total[k], v) if k in total else v
+        else:
+            total[k] += v
+
+
 class GuardedObs(Mapping[int, DayObs]):
     """The training observations of a fit: any day after the cutoff raises
     ``LookaheadError``; the latest day read is recorded (``max_read``) as runtime evidence."""
@@ -453,9 +466,23 @@ def evaluate(
     cfg: EvalConfig,
     progress: Callable[[str], None] | None = None,
     factory: MethodFactory | None = None,
+    *,
+    checkpoint: Path | None = None,
+    run_key: str = "",
 ) -> dict[str, Any]:
+    """Walk-forward evaluation under protocol v2.
+
+    ``checkpoint`` (Phase 10A resumability): after each fold, the fold's rows and the running
+    counters are written atomically to ``checkpoint/fold-NNNN.pkl`` with a key over
+    ``run_key`` (the caller's binding) and the configuration. A rerun reuses the longest
+    prefix of folds whose checkpoints carry the same key, and recomputes the rest. Results
+    are identical to an uninterrupted run, because folds are independent given the
+    observations: each fold refits from scratch and the random streams are seeded per
+    origin."""
     H = cfg.horizon
     hold = mk.n_days - mk.holdout_start
+    ck_key = canonical_sha256({"run_key": run_key, "cfg": repr(cfg)})
+    reusing = checkpoint is not None
     sc = SplitConfig(
         horizon=H,
         initial_window=cfg.initial_window,
@@ -473,6 +500,21 @@ def evaluate(
     excluded_unquoted = 0
     fold_audit: list[dict[str, Any]] = []
     for f in folds:
+        ckf = checkpoint / f"fold-{f.index:04d}.pkl" if checkpoint is not None else None
+        if reusing and ckf is not None and ckf.exists():
+            saved = pickle.loads(ckf.read_bytes())
+            if saved.get("key") == ck_key:
+                rows.extend(saved["rows"])
+                fit_fail, fail = Counter(saved["fit_fail"]), Counter(saved["fail"])
+                cost = defaultdict(float, saved["cost"])
+                fold_audit.extend(saved["fold_audit"])
+                diag_last, max_target = saved["diag_last"], saved["max_target"]
+                excluded_unquoted = saved["excluded_unquoted"]
+                if progress:
+                    progress(f"  h={H} fold {f.index}: reused from checkpoint")
+                continue
+        reusing = False  # only a contiguous prefix of folds is reused
+        n_rows0, n_aud0 = len(rows), len(fold_audit)
         cut = max(f.train) + H
         assert cut < f.test[0] - f.embargo + H  # the training windows end before the embargo
         fitted, failed, diag, c_fit = _fit_all(
@@ -502,7 +544,7 @@ def evaluate(
                 mk, obs, tables, fitted, t, H, cfg.n_draws, cfg.seed, cfg.methods
             )
             cost["forecast_s"] += time.perf_counter() - t0
-            fail.update(fl)
+            _merge_fails(fail, fl)
             ot = obs[t + H]
             pos = {int(c): i for i, c in enumerate(ot.cids)}
             for ti, mm in enumerate(meta):
@@ -538,6 +580,25 @@ def evaluate(
                     rec[name] = r_
                 rows.append(rec)
                 max_target = max(max_target, t + H)
+        if ckf is not None:
+            assert checkpoint is not None
+            checkpoint.mkdir(parents=True, exist_ok=True)
+            blob = pickle.dumps(
+                {
+                    "key": ck_key,
+                    "rows": rows[n_rows0:],
+                    "fit_fail": dict(fit_fail),
+                    "fail": dict(fail),
+                    "cost": dict(cost),
+                    "fold_audit": fold_audit[n_aud0:],
+                    "diag_last": diag_last,
+                    "max_target": max_target,
+                    "excluded_unquoted": excluded_unquoted,
+                }
+            )
+            tmp = ckf.with_name(ckf.name + ".tmp")
+            tmp.write_bytes(blob)
+            tmp.replace(ckf)
         if progress:
             progress(
                 f"  h={H} fold {f.index}: origins {len(f.test[:: cfg.origin_step])}, "

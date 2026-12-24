@@ -4,7 +4,7 @@
 # (2024-2025) is never read by the development workflow.
 # v3 (PR #12 audit D): supporting inputs through the validated adapters; contract exclusions.
 # configs/phase8/REAL-8-protocol.toml (v2) is preserved; it was never used on real data.
-protocol_id = "REAL-protocol-v3"
+protocol_id = "REAL-protocol-v4"  # v4 (Phase 10A, before any real result): calibration rows capped to 6 expiries
 
 [data]
 acknowledge_vendor_revisions = true   # IvyDB history may contain vendor revisions; results are
@@ -17,6 +17,7 @@ expiries_per_underlying = 3     # the nearest eligible expiries
 strikes_per_expiry = 9          # out-of-the-money strikes nearest the money (calls >= spot, puts < spot)
 max_rel_spread = 0.5            # (ask - bid) / mid at the origin
 calib_max_abs_m = 3.0           # calibration rows: two-sided, spread and maturity rules, |ln(K/S)/sqrt(T)| <= 3
+calib_expiries_per_underlying = 6  # calibration rows: the 6 nearest eligible expiry buckets per underlying (v4)
 retain_sessions = 20            # target retrieval: every quote of a contract origin-eligible in the last 20 sessions
 
 [universe.underlyings.SPX]

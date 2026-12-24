@@ -42,7 +42,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from amopt.data.adapters import optionmetrics_acquire as acq  # noqa: E402
 from amopt.data.licensing import Purpose  # noqa: E402
-from amopt.forecasting.real_data import RealMarket, RealProtocol, prepare_panel  # noqa: E402
+from amopt.forecasting.real_data import (  # noqa: E402
+    RealMarket,
+    RealProtocol,
+    holdout_months,
+    prepare_panel,
+)
 from amopt.forecasting.real_inputs import supporting_inputs  # noqa: E402
 from amopt.validation import real_registration as rg  # noqa: E402
 from amopt.validation import real_research as rr  # noqa: E402
@@ -106,6 +111,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--statement")
     ap.add_argument("--prefix", default="REAL-10A-DEV")
     ap.add_argument("--rerun-reason")
+    ap.add_argument("--resume", type=Path, help="evaluate: an incomplete run directory to resume")
     ap.add_argument("--sessions", type=int, default=260)
     a = ap.parse_args(argv)
     if a.step == "register":
@@ -143,9 +149,12 @@ def main(argv: list[str] | None = None) -> None:
         return
     mk = _market(proto, inp)
     if a.step == "draft":
+        hm = holdout_months(OUT / "normalized", proto)
         hold = (
-            "2024-01-01 to 2025-12-31 (sealed; never read by the development workflow); "
-            f"evaluation ends {proto.validation_end}"
+            f"the sealed final holdout: {hm[0] if hm else 'none'} to {hm[-1] if hm else 'none'} "
+            f"({len(hm)} months available in the download, which ends in {hm[-1] if hm else '?'}; "
+            "the last month may be partial); never read by the development workflow; "
+            f"the development evaluation ends {proto.validation_end}"
         )
         for p in rg.draft(rg.DraftConfig(a.prefix), DRAFTS, binding=binding, days=mk.days,
                           holdout_start=mk.holdout_start, holdout=hold):  # fmt: skip
@@ -179,6 +188,7 @@ def main(argv: list[str] | None = None) -> None:
         actual_binding=binding | {"seeds": seeds},
         out_local=OUT / "reports" / "local", out_shareable=OUT / "reports" / "shareable",
         assert_shareable=acq.assert_shareable, rerun_reason=a.rerun_reason, progress=print,
+        resume=a.resume,
     )  # fmt: skip
     print(json.dumps(res, indent=1))
 
