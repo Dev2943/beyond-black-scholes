@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -550,3 +551,24 @@ def test_every_tracked_registry_copy_verifies_and_matches_its_registrations() ->
                     if tomllib.loads(p.read_text()).get("experiment_id") == eid]  # fmt: skip
             if hits:
                 Registry(reg).check_unchanged(Preregistration.from_toml(hits[0]))
+
+
+def test_the_phase9_replication_checks_pass_except_for_a_changed_code_hash(
+    monkeypatch: Any,
+) -> None:
+    """scripts/phase9/experiments.py --replication R1: the committed registrations agree with
+    the runner (methods, comparisons, vintage, seeds); a later code change can only show up as
+    a code-hash difference, which correctly stops the run."""
+    monkeypatch.setattr(sys, "argv", ["experiments.py", "--replication", "R1"])
+    sp = importlib.util.spec_from_file_location("p9exp", ROOT / "scripts/phase9/experiments.py")
+    assert sp is not None
+    assert sp.loader is not None
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    regs = [
+        Preregistration.from_toml(p)
+        for p in sorted((ROOT / "configs/phase9").glob("EXP-9-SYN-R1-H*.toml"))
+    ]
+    assert len(regs) == 3
+    errs = mod.check_replication(regs)
+    assert all("code differs" in e for e in errs), errs
