@@ -1,6 +1,8 @@
 """Apply the registered promotion rule S9 (configs/phase9/EXP-9-SYN-H*.toml) to the results.
 
-    uv run --no-sync python scripts/phase9/promotion.py
+    uv run --no-sync python scripts/phase9/promotion.py [DATA_DIR]
+
+DATA_DIR defaults to docs/phase9/data; the R1 replication uses docs/phase9/data/r1.
 
 A candidate is promoted on synthetic data only if ALL hold:
 1. it beats persistence_dist, frozen_iv AND garch (Holm-rejected, negative mean CRPS
@@ -30,9 +32,9 @@ CANDIDATES = ("ml_direct_ridge", "ml_direct_quad", "ml_direct_gbdt", "ml_resid_r
               "ml_resid_gbdt", "ml_state_ridge", "ml_ens")  # fmt: skip
 
 
-def main() -> None:
-    inf = json.loads((DATA / "inference.json").read_text())
-    res = {d: json.loads((DATA / f"{d}.json").read_text()) for d in DGPS}
+def main(data: Path = DATA) -> None:
+    inf = json.loads((data / "inference.json").read_text())
+    res = {d: json.loads((data / f"{d}.json").read_text()) for d in DGPS}
     out: dict[str, Any] = {}
     for c in CANDIDATES:
         cond: dict[str, Any] = {"beats": {}, "coverage_vs_frozen": {}, "cov80": {},
@@ -70,11 +72,11 @@ def main() -> None:
             "time_vs_frozen": all(v <= 20.0 for v in cond["time_vs_frozen"].values()),
         }
         out[c] = {"conditions": ok, "promoted": all(ok.values()), "detail": cond}
-    (DATA / "promotion.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+    (data / "promotion.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
     for c, v in out.items():
         n = sum(v["detail"]["beats"].values())
         print(f"{c:18s} promoted={v['promoted']}  beats {n}/12  {v['conditions']}")
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else DATA)
