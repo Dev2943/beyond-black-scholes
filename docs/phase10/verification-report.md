@@ -16,7 +16,7 @@ and NOT merged.** Phase 11 has not started.
 
 | # | deliverable | where |
 |---|---|---|
-| 1 | PR #12 corrective patch and conditional merge | `docs/phase9/review-pr12.md`; `docs/phase9/verification-report.md` §PR-12; PR #12 merged |
+| 1 | PR #12 corrective patch and conditional merge | `docs/phase9/review-pr12.md`; `docs/phase9/verification-report.md` §8; replication EXP-9-SYN-R1 VALID with no ML method promoted; PR #12 merged (f3249a7) |
 | 2 | exact Mac commands for verification, reconciliation and processing | `mac-commands.md` §1 (already completed by the owner: 80,628,011 rows, 78,294,164 normalized quotes, 132 months to 2025-08) |
 | 3 | validated real-data registration templates and commands | `amopt.validation.real_registration` (drafts validated before writing); `scripts/real/research.py draft / register / authorize`; `docs/real-data/workflow.md` |
 | 4 | Phase 10A development-evaluation workflow | `mac-commands.md` §2–§7: quality report, resumable panel, smoke, registration, resumable governed evaluation, selection report |
@@ -25,7 +25,7 @@ and NOT merged.** Phase 11 has not started.
 | 7 | platform architecture specification | `platform-architecture.md` |
 | 8 | roadmap and risk register | `docs/roadmap.md` row 10; `risk-register.md` |
 | 9 | genuine remote CI logs | §6 |
-| 10 | an open Phase 10 PR and this report | §6 |
+| 10 | an open Phase 10 PR and this report | PR #13; §6 |
 
 ## 2. Phase 10A: what was built
 
@@ -101,4 +101,22 @@ The platform stays useful with benchmarks only. Nothing is deployed.
 
 ## 6. Gates, CI and PR
 
-Filled in when the branch is complete: local gate, CI run ids from job logs, PR number.
+**PR #12** merged (f3249a7) after its corrective gates passed. CI runs 51516652552 and
+51516660248 at 1a26c0c showed 1246 / 107 / 27 passed on Python 3.12.3 and 3.13.14. The
+evidence is in the PR #12 comment and `docs/phase9/verification-report.md` §8.
+
+**Phase 10 branch at 5259ec8:**
+- local gate: ruff, format and mypy --strict clean (186 files); 1268 passed (default), 107
+  (`-m reference`), 27 (`-m benchmark`);
+- genuine CI, from the job logs:
+
+| run | event | Python | default | reference | benchmark | mypy |
+|---|---|---|---|---|---|---|
+| 51521690090 | push | 3.12.3 | 1268 passed | 107 | 27 | 186 files clean |
+| 51521690090 | push | 3.13.14 | 1268 passed | 107 | 27 | 186 files clean |
+| 51521724248 | pull_request | 3.12.3 | 1268 passed | 107 | 27 | 186 files clean |
+| 51521724248 | pull_request | 3.13.14 | 1268 passed | 107 | 27 | 186 files clean |
+
+This report is the only later change, and it is documentation only.
+
+**PR #13** (`phase-10-prep` → `main`): **open, NOT merged**, awaiting the owner's review.
