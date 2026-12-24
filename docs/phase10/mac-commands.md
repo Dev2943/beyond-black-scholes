@@ -98,8 +98,8 @@ uv run --no-sync python scripts/real/research.py draft --zero-unit percent --pre
 `draft` writes `configs/real/drafts/REAL-10A-DEV-H1.toml` and `-H5.toml`, each validated
 before it is written:
 - 32 primary hypotheses: 8 candidates × 2 benchmarks × 2 styles;
-- Holm over the family; the secondary analyses; the economic threshold (0.25
-  half-spreads);
+- Holm over the family; the secondary analyses; the economic threshold (the larger of 10%
+  of the better benchmark's CRPS and 0.25 half-spreads);
 - two leakage-audit origins;
 - the binding: code, lock, dataset vintage, panel, inputs and protocol fingerprints.
 
