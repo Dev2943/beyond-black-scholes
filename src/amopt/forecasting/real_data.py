@@ -48,7 +48,7 @@ from __future__ import annotations
 import bisect
 import math
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -80,8 +80,8 @@ YEAR_SECONDS = 365.0 * 86400.0
 SNAPSHOT_BEFORE_CLOSE = timedelta(minutes=1)  # IvyDB compiles 15:59 ET prices
 QUOTE_COLUMNS = [
     "contract_id", "underlying", "root", "expiry", "right", "strike", "exercise",
-    "settle_timing", "multiplier", "bid", "ask", "volume", "open_interest", "oi_date",
-    "quote_ts", "published_ts", "trade_date",
+    "settle_timing", "multiplier", "adjusted", "deliverable", "bid", "ask", "volume",
+    "open_interest", "oi_date", "quote_ts", "published_ts", "trade_date",
 ]  # fmt: skip
 PANEL_SCHEMA = pa.schema(
     [
@@ -146,9 +146,10 @@ def year_fraction(
 
 
 def zero_rate(curve: Sequence[tuple[int, float]], tau: float) -> float:
-    """Continuously compounded zero rate (decimal) for ``tau`` years from one day's IvyDB curve
-    of (days, percent) points: linear in maturity between the two closest points, flat
-    beyond the ends."""
+    """Continuously compounded zero rate (decimal) for ``tau`` years from one day's zero curve
+    of (days, decimal continuously compounded rate) points, as normalized by
+    ``optionmetrics.normalize_zero_curve`` (Actual/365; the unit confirmed by the owner):
+    linear in maturity between the two closest points, flat beyond the ends."""
     pts = sorted(curve)
     if not pts:
         return math.nan
@@ -156,12 +157,12 @@ def zero_rate(curve: Sequence[tuple[int, float]], tau: float) -> float:
     xs = [float(p[0]) for p in pts]
     ys = [float(p[1]) for p in pts]
     if days <= xs[0]:
-        return ys[0] / 100.0
+        return ys[0]
     if days >= xs[-1]:
-        return ys[-1] / 100.0
+        return ys[-1]
     j = bisect.bisect_right(xs, days)
     w = (days - xs[j - 1]) / (xs[j] - xs[j - 1])
-    return ((1 - w) * ys[j - 1] + w * ys[j]) / 100.0
+    return (1 - w) * ys[j - 1] + w * ys[j]
 
 
 # ---------------------------------------------------------------------- protocol
@@ -225,6 +226,31 @@ class RealProtocol:
 
 
 # ---------------------------------------------------------------------- panel
+def contract_exclusion(r: Mapping[str, Any], p: RealProtocol) -> str | None:
+    """The approved contract conventions (Phase 4/5 adapters; PR #12 audit D): a reason to
+    exclude a normalized quote row from the research panel, or None.
+
+    * adjusted contracts (a non-standard deliverable after a corporate action) are never
+      priced as standard options;
+    * only the standard multiplier (100) is used;
+    * the row's exercise style must agree with the protocol's style for its underlying
+      (SPX, SPXW, XSP European; SPY American); a disagreement is excluded and counted, never
+      overridden;
+    * the settlement must be known (AM or PM; checked in ``_classify_day``)."""
+    if r.get("adjusted"):
+        return "adjusted (non-standard deliverable)"
+    mult = r.get("multiplier")
+    if mult is not None and float(mult) != 100.0:
+        return "non-standard multiplier"
+    lab = next((lab for lab, roots in p.underlyings.items() if r.get("root") in roots), None)
+    ex = str(r.get("exercise") or "").lower()
+    if lab is not None and ex:
+        want = "american" if p.american[lab] else "european"
+        if not ex.startswith(want[0]):
+            return "exercise style disagrees with the protocol"
+    return None
+
+
 def _classify_day(
     rows: list[dict[str, Any]],
     spot: Mapping[str, float],
@@ -318,6 +344,7 @@ def prepare_panel(
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.name + ".tmp")
     n_rows = late = 0
+    excluded: Counter[str] = Counter()
     recent: dict[str, int] = {}
     sessions = session_days(protocol.start, protocol.validation_end, cal)
     sess = {d: i for i, d in enumerate(sessions)}
@@ -346,6 +373,10 @@ def prepare_panel(
                     if pub is not None and _utc(pub) > origin:
                         late += 1  # not available at the forecast origin
                         continue
+                    why = contract_exclusion(r, protocol)
+                    if why:  # approved contract conventions (PR #12 audit D)
+                        excluded[why] += 1
+                        continue
                     ok_rows.append(r)
                 spot = {u: s.get(d, math.nan) for u, s in spots.items()}
                 sel = _classify_day(ok_rows, spot, protocol, d, recent, sess[d])
@@ -359,6 +390,7 @@ def prepare_panel(
             yield f"{f.stem}: {kept:,} panel rows"
     tmp.replace(out)
     yield f"panel: {n_rows:,} rows -> {out}; rows published after their origin: {late:,}"
+    yield f"contract exclusions (approved conventions): {dict(sorted(excluded.items()))}"
 
 
 # ------------------------------------------------------------------- the market
@@ -491,13 +523,17 @@ class RealMarket:
         protocol: RealProtocol,
         *,
         spots: Mapping[str, Mapping[date, float]],
-        dividends: Mapping[str, Sequence[tuple[date, float, date | None]]],
+        dividends: Mapping[str, Sequence[tuple[date, float, date]]],
         curves: Mapping[date, Sequence[tuple[int, float]]],
         cal: TradingCalendar | None = None,
+        input_report: Mapping[str, Any] | None = None,
     ) -> RealMarket:
-        """``spots``: closes per underlying and date; ``dividends``: per underlying (ex
-        date, cash amount, declaration date or None); ``curves``: the IvyDB zero curve per
-        date as (days, percent) points."""
+        """Inputs as produced by ``real_inputs.supporting_inputs`` (the validated adapters):
+        ``spots``: the underlying per date (absent where the adapter has no usable value);
+        ``dividends``: per underlying (ex date, cash amount, the session from whose open the
+        dividend is public); ``curves``: per date, (days, decimal continuously compounded
+        rate) points. Dividends the adapter excludes (no declaration date, cancelled,
+        approximate, non-USD, non-cash) never reach the market."""
         cal = cal or TradingCalendar()
         t = pq.read_table(panel)
         if t.num_rows and max(t.column("date").to_pylist()) >= protocol.holdout_start:
@@ -546,17 +582,13 @@ class RealMarket:
             )
         sp = {u: np.array([spots.get(u, {}).get(d, math.nan) for d in days])
               for u in protocol.underlyings}  # fmt: skip
-        missing_decl = 0
         divs: dict[str, list[DividendInfo]] = {}
         for u, v in dividends.items():
             lst = []
-            for ex, amt, decl in v:
-                if decl is None:
-                    missing_decl += 1
-                    known = day_index(ex)  # conservative: public by its ex-date at the latest
-                else:
-                    known = day_index(decl + timedelta(days=1))  # the session after declaration
-                lst.append(DividendInfo(u, day_index(ex), float(amt), known))
+            for ex, amt, known_on in v:
+                if known_on is None:
+                    raise ValueError("every dividend needs the session it became public")
+                lst.append(DividendInfo(u, day_index(ex), float(amt), day_index(known_on)))
             divs[u] = lst
         cv = {idx[d]: list(c) for d, c in curves.items() if d in idx}
         info = {
@@ -564,7 +596,7 @@ class RealMarket:
             "panel": str(panel),
             "sessions_without_quotes": sum(1 for q in quotes if q.cids.size == 0),
             "sessions_without_spot": {u: int(np.isnan(s).sum()) for u, s in sp.items()},
-            "dividends_without_declaration_date": missing_decl,
+            "inputs": dict(input_report or {}),
         }
         return cls(days, contracts, quotes, sp, divs, cv, dict(protocol.index_yield),
                    len(days), exp_dates, params=info, _cal=cal)  # fmt: skip

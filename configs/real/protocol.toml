@@ -1,0 +1,59 @@
+# Real-data protocol (OptionMetrics, local only), shared by every real-data registration from
+# Phase 10 on. Fixed BEFORE any real-market result is seen (docs/real-data/workflow.md).
+# Changing anything here after a real run requires a new registration. The final holdout
+# (2024-2025) is never read by the development workflow.
+# v3 (PR #12 audit D): supporting inputs through the validated adapters; contract exclusions.
+# configs/phase8/REAL-8-protocol.toml (v2) is preserved; it was never used on real data.
+protocol_id = "REAL-protocol-v3"
+
+[data]
+acknowledge_vendor_revisions = true   # IvyDB history may contain vendor revisions; results are
+                                      # conditional on the downloaded vintage (manifest UTC times)
+
+[universe]
+min_days = 5                    # calendar days to expiry at the origin, inclusive
+max_days = 70
+expiries_per_underlying = 3     # the nearest eligible expiries
+strikes_per_expiry = 9          # out-of-the-money strikes nearest the money (calls >= spot, puts < spot)
+max_rel_spread = 0.5            # (ask - bid) / mid at the origin
+calib_max_abs_m = 3.0           # calibration rows: two-sided, spread and maturity rules, |ln(K/S)/sqrt(T)| <= 3
+retain_sessions = 20            # target retrieval: every quote of a contract origin-eligible in the last 20 sessions
+
+[universe.underlyings.SPX]
+roots = ["SPX", "SPXW"]         # European, cash-settled (AM and PM settlement both kept, labelled)
+american = false
+yield_source = "mean IvyDB Index_Dividend yield of SPX over [start, yield_window_end]: continuously compounded (Reference Manual); unit checked from the values"
+
+[universe.underlyings.XSP]
+roots = ["XSP"]                 # supported by the architecture; excluded from the first experiment
+american = false
+include = false
+
+[universe.underlyings.SPY]
+roots = ["SPY"]                 # American, physically settled; cash dividends from Distribution
+american = true
+
+[splits]
+start = 2015-01-02
+yield_window_end = 2017-12-29   # before the first evaluation origin (initial window 756 days)
+initial_window = 756            # trading days (about 3 years)
+test_size = 63                  # trading days per walk-forward test block (about a quarter)
+validation_end = 2023-12-29
+holdout_start = 2024-01-01      # 2024-2025: sealed final holdout, never opened in Phase 8
+
+[targets]
+price = "mid of the two-sided quote at the target date's end-of-day snapshot"
+horizons = [1, 5]               # primary; 20 provisional (every 5th origin)
+eligibility_at_target = "two-sided quote (bid > 0, ask > bid)"
+
+[costs]
+model = "half-spread: every loss is divided by the target's half-spread; the share of point forecasts inside [bid, ask] is reported"
+
+[point_in_time]
+quotes = "the vendor's end-of-day snapshot of the trade date; available after the close"
+spot = "that day's official close through optionmetrics.normalize_security_prices: a negative close (the closing bid/ask average) is used as the mid of bid/ask only when low/high carry them; otherwise the session has no spot and no origin for that underlying (counted)"
+rate = "the zero curve OBSERVED at the origin through optionmetrics.normalize_zero_curve (continuously compounded, Actual/365, unit percent confirmed by the owner), linearly interpolated to each contract's maturity; frozen for scenario repricing (no future rate is read)"
+times = "observation: the IvyDB snapshot (15:59 ET); publication: published_ts (next session's open, Phase 5); forecast origin: the next session's open; pricing time: Actual/365 from the snapshot to the AM (open) or PM (close) settlement"
+dividends = "declared USD cash distributions (regular and special) through optionmetrics.normalize_distributions, public from the open of the session after the declaration date; excluded and counted: cancelled, projected, non-cash (corporate-action review), approx_flag set, non-USD, no declaration date or amount, ex-date not a session. No published ex-dividend schedule: future ex-dates are declared ones or forecasts from the ex-dates known at the origin (median spacing of the last five), undeclared amounts at the last declared amount"
+contracts = "persistent contract_id (amopt.data.contracts); settlement AM/PM from the normalized row, else the product definition, unknown -> excluded; excluded and counted: adjusted contracts (non-standard deliverable), multiplier other than 100, exercise style disagreeing with the protocol"
+realized_variance = "none (no intraday data): HAR-RV is not run"

@@ -1,0 +1,116 @@
+"""Reproduce the PR #12 audit findings on fc35d1f (run from a clean checkout of it)."""
+import math, sys, tempfile, json
+from datetime import date
+from pathlib import Path
+ROOT = Path(sys.argv[1]); sys.path[:0] = [str(ROOT / "src"), str(ROOT / "tests" / "integration")]
+import numpy as np
+
+out = []
+def rec(tag, ok_defect, msg): out.append(f"{tag}: {'REPRODUCED' if ok_defect else 'not reproduced'}: {msg}")
+
+# ---- A1: empty leakage_origins -> VALID
+from amopt.validation import real_research as rr, forecast_eval as fe
+from amopt.validation.governance import Preregistration, Registry
+import test_pr11_review as rv
+tmp = Path(tempfile.mkdtemp())
+spec = rv._spec(leakage_origins=(), methods=("persistence", "ml_direct_ridge"))
+regf = rv._reg_file(tmp, spec)
+reg = tmp / "registry.jsonl"; Registry(reg).register(Preregistration.from_toml(regf))
+mk = type("M", (), {"holdout_start": 10, "days": [date(2019, 6, 3)], "params": {}, "contracts": {}})()
+fe.observe_all = lambda *a, **k: {}
+fe.evaluate = lambda *a, **k: {"rows": []}
+fe.summarize = lambda *a, **k: {"availability": {}, "own_genuine": {}}
+fe.dm_family = lambda *a, **k: []
+real_lc = fe.leakage_checks
+res = rr.run_registered(registration=regf, registry=reg, market=mk, actual=spec,
+                        out_local=tmp / "l", out_shareable=tmp / "s", assert_shareable=lambda x: None)
+rec("A1", res["status"] == "VALID", f"leakage_origins=() with an ML method configured -> status {res['status']}")
+
+# ---- A2: missing diagnostics default to success
+from amopt.validation.ml_audit import ml_audit
+fa = {"features": [], "vendor_iv_or_greeks": [], "uses_open_interest": False,
+      "dividend_inputs": __import__("amopt.forecasting.features", fromlist=["DIV_T"]).DIV_T}
+a = ml_audit({"m": {"feature_audit": fa}}, methods=["m"], cut=100, origin=126, H=5, listed=[])
+rec("A2", a["all_pass"], f"no l7_max_abs_corr and no training_last_target_day -> all_pass {a['all_pass']}")
+a = ml_audit({"m": {"feature_audit": {"dividend_inputs": fa['dividend_inputs']}}}, methods=["m"], cut=100, origin=126, H=5, listed=[])
+rec("A2b", a["all_pass"], f"feature audit without its feature list or vendor field -> all_pass {a['all_pass']}")
+
+# ---- A3: a feature read from the future is invisible to the ML audit
+from amopt.forecasting import features as F, arch_ml
+from amopt.validation.synthetic_market import generate
+mk2, tables = generate("sticky_strike", n_days=170, holdout=20, seed=5)
+obs = fe.observe_all.__wrapped__(mk2, tables, 149) if hasattr(fe.observe_all, "__wrapped__") else None
+import importlib; importlib.reload(fe)
+obs = fe.observe_all(mk2, tables, 149)
+orig = F.origin_features
+def leaky(h, o, t, H, idx, **kw):
+    X = orig(h, o, t, H, idx, **kw)
+    X[:, 0] = [o(t + H).spot[h.contract(int(o(t).cids[i])).underlying] for i in idx]  # FUTURE spot
+    return X
+arch_ml.origin_features = leaky
+arch_ml.MIN_ROWS = 1000; arch_ml.STATE_MIN_ROWS = 30
+f, failed, diag, _ = fe._fit_all(mk2, obs, ("ml_direct_ridge",), 114, 5)
+listed = [mk2.contracts[int(obs[140].cids[i])].listed for i in fe.universe(mk2, obs, 140, 5)]
+a = ml_audit(diag, methods=["ml_direct_ridge"], cut=114, origin=140, H=5, listed=listed)
+rec("A3", a["all_pass"], f"training feature = spot at s + h (future) -> ML audit all_pass {a['all_pass']}, "
+    f"L7 max |corr| {diag['ml_direct_ridge'].get('l7_max_abs_corr'):.3f}")
+arch_ml.origin_features = orig
+
+# ---- A5: optional volume / open interest accepted without an availability contract
+X = F.origin_features(__import__("amopt.forecasting.engine", fromlist=["History"]).History(mk2, 140),
+                      lambda d: obs[d], 140, 5, fe.universe(mk2, obs, 140, 5)[:2], optional=True,
+                      extra=lambda g, cid: np.array([1.0, 2.0]))
+rec("A5", X.shape[1] == len(F.feature_names(True)), "optional=True builds volume and OI columns with no as-of date check")
+
+# ---- B1: registration hypotheses and runtime comparisons are not cross-checked
+import tomllib, re
+cfg = (ROOT / "configs/phase9/EXP-9-SYN-H1.toml").read_text()
+bad = cfg.replace('id = "P42-sticky_strike"', 'id = "P41-sticky_strike"', 1)
+p = tmp / "dup.toml"; p.write_text(bad)
+try:
+    Preregistration.from_toml(p); dup = True
+except Exception as e:
+    dup = False
+rec("B1", dup, "a duplicate hypothesis id (P41 twice, P42 missing) is accepted by the validator")
+src = (ROOT / "scripts/phase9/experiments.py").read_text()
+rec("B1b", "PAIRS = [(c, b) for c in CANDIDATES" in src, "runtime pairs are defined in code, not read from the registration")
+rec("B2", "code_sha" not in (ROOT / "src/amopt/validation/real_research.py").read_text() and "lock" not in rr.RunSpec.__dataclass_fields__,
+    f"RunSpec fields {sorted(rr.RunSpec.__dataclass_fields__)}: no code version, lock, seeds or vintage")
+
+# ---- C1: documented price_provenance is rejected
+q = cfg.replace('price_provenance = "synthetic"', 'price_provenance = "observed"')
+(tmp / "obs.toml").write_text(q)
+try:
+    Preregistration.from_toml(tmp / "obs.toml"); c1 = False; err = ""
+except Exception as e:
+    c1 = True; err = str(e)[:90]
+rec("C1", c1, f"price_provenance = \"observed\" (as documented) -> {err}")
+rd = (ROOT / "scripts/phase8/real_data_research.py").read_text()
+rec("C2", 'artifacts" / "phase8"' in rd and "shareable/phase9" in (ROOT / "docs/phase9/real-data.md").read_text(),
+    "the script writes artifacts/phase8 and reports/*/phase8; the Phase 9 doc promises reports/shareable/phase9")
+rec("C3", not any(m.startswith("g_") for m in fe.METHODS_V2) and "the G methods" in (ROOT / "docs/phase9/real-data.md").read_text(),
+    "smoke fits METHODS_V2 + ML (no G method); the doc says it fits the G methods")
+
+# ---- D: the research entry point's own reading of raw fields differs from the adapter
+import importlib.util
+sp = importlib.util.spec_from_file_location("rdr", ROOT / "scripts/phase8/real_data_research.py")
+rdr = importlib.util.module_from_spec(sp); sp.loader.exec_module(rdr)
+rows = [dict(secid=1, distr_type="1", cancel_flag="0", ex_date=date(2023, 3, 17), amount=1.5, declare_date=None, approx_flag="0", currency="USD", seq_num="0", record_date=None, payment_date=None),
+        dict(secid=1, distr_type="1", cancel_flag="0", ex_date=date(2023, 6, 16), amount=1.6, declare_date=date(2023, 6, 1), approx_flag="1", currency="USD", seq_num="0", record_date=None, payment_date=None),
+        dict(secid=1, distr_type="1", cancel_flag="0", ex_date=date(2023, 9, 15), amount=1.7, declare_date=date(2023, 9, 1), approx_flag="0", currency="CAD", seq_num="0", record_date=None, payment_date=None),
+        dict(secid=1, distr_type="5", cancel_flag="0", ex_date=date(2023, 12, 15), amount=0.4, declare_date=date(2023, 12, 1), approx_flag="0", currency="USD", seq_num="0", record_date=None, payment_date=None)]
+from amopt.data.adapters import optionmetrics as om
+from amopt.data.calendar import TradingCalendar
+ad = om.normalize_distributions(rows, ticker_by_secid={1: "SPY"}, calendar=TradingCalendar())
+mine = [r for r in rows if str(r.get("distr_type")) == "1" and str(r.get("cancel_flag", "0")) != "1"]
+rec("D1", len(mine) != len(ad.dividends), f"entry point keeps {len(mine)} of 4 dividends (no declare date, approx, CAD; drops the special); adapter keeps {len(ad.dividends)} ({ad.excluded})")
+rec("D2", "abs(float(r[\"close\"]))" in rd, "negative close read as abs(close); the adapter uses bid/ask from negative low/high, else missing")
+rdm = (ROOT / "src/amopt/forecasting/real_data.py").read_text()
+rec("D3", "adjusted" not in rdm, "the panel never reads `adjusted`: non-standard deliverables (corporate-action adjusted contracts) can enter")
+rec("D4", '"exercise"' not in rdm, "the panel never checks a row's exercise style against the protocol")
+
+# ---- E: bounds wording
+am = (ROOT / "src/amopt/forecasting/arch_ml.py").read_text()
+rec("E1", "model-free price bounds" in (ROOT / "src/amopt/forecasting/methods.py").read_text() or "model-free bounds" in (ROOT / "docs/phase9/specification.md").read_text(),
+    "the put bound K exp(-r tau') uses the FROZEN origin rate, yet is described as model-free and 'known'")
+print("\n".join(out))

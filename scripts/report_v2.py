@@ -276,6 +276,9 @@ def main() -> None:
                 ("secondary_point_tests", "Secondary: point losses (absolute error of the median)"),
                 ("secondary_with_fallback_tests", "Secondary: with fallbacks"),
                 ("secondary_model_uncertainty_tests", "Secondary: parameter and model uncertainty"),
+                ("ablation_tests", "Secondary S2: ablations"),
+                ("vs_strongest_g_tests", "Secondary S3: against the strongest G method"),
+                ("point_tests", "Secondary S4: point losses (absolute error of the median)"),
             ):
                 if key in b:
                     rows = [

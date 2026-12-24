@@ -55,7 +55,7 @@ import hashlib
 import math
 import time
 from collections import Counter, defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -63,10 +63,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from amopt.forecasting.arch_g import make_g_methods
+from amopt.forecasting.arch_ml import ML_METHODS, make_ml_methods
 from amopt.forecasting.engine import (
     ContractSpec,
     DayObs,
     History,
+    LookaheadError,
     TableCache,
     dividend_schedule,
     observe,
@@ -89,6 +91,7 @@ from amopt.forecasting.methods import (
 from amopt.models.fd1d import FD1DConfig, price_fd1d
 from amopt.validation.inference import date_level, dm_test, holm
 from amopt.validation.metrics import crps_sample
+from amopt.validation.ml_audit import ml_audit
 from amopt.validation.splits import SplitConfig, walk_forward
 from amopt.validation.synthetic_market import SyntheticMarket
 
@@ -272,9 +275,13 @@ def _forecast_origin(
             }
         )
 
+    reads: dict[str, int] = {}
+    current = [""]
+
     def obs_at(d: int) -> DayObs:
         if d > t:
-            raise RuntimeError("lookahead in obs_at")
+            raise LookaheadError(f"{current[0]}: read day {d} at origin {t}")
+        reads[current[0]] = max(reads.get(current[0], -(10**9)), d)
         return obs[d]
 
     def one(name: str) -> None:
@@ -296,7 +303,16 @@ def _forecast_origin(
             out[name], status[name] = P, st
             return
         try:
+            current[0] = name
             dr = m.draw(h, t, obs_at, specs, tau2, n, rng)
+            if name in reads:  # runtime evidence: the latest day this method read (<= t)
+                rk = f"{name}:max_obs_read_minus_origin"
+                fails[rk] = max(fails.get(rk, -(10**9)), reads[name] - t)
+        except LookaheadError as e:  # never a crash, never silent: counted, ERROR status
+            fails[f"{name}:lookahead"] += 1
+            fails[f"{name}:lookahead_detail:{str(e)[:60]}"] += 1
+            status[name] = np.full(len(tgt), ERROR, np.int8)
+            return
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
             fails[f"{name}:{type(e).__name__}"] += 1
             status[name] = np.full(len(tgt), ERROR, np.int8)
@@ -304,6 +320,15 @@ def _forecast_origin(
         fails[f"{name}:numerical"] += dr.numerical_failures
         if dr.status is not None:
             st = dr.status.astype(np.int8).copy()
+        if dr.price is not None:  # a direct price forecast (Phase 9): scored as drawn
+            fails[f"{name}:bound_violation_draws"] += dr.bound_violations
+            fails[f"{name}:price_draws"] += int(dr.price.size)
+            P = np.array(dr.price, float)
+            live = np.isin(st, (GENUINE, FALLBACK))
+            P[~live] = math.nan
+            st[live & ~np.all(np.isfinite(P), axis=1)] = NUMERICAL
+            out[name], status[name] = P, st
+            return
         P = np.full((len(tgt), n), math.nan)
         for k, (c, _, _) in enumerate(tgt):
             if st[k] not in (GENUINE, FALLBACK):
@@ -343,6 +368,27 @@ def _forecast_origin(
     return meta, out, fails, status
 
 
+class GuardedObs(Mapping[int, DayObs]):
+    """The training observations of a fit: any day after the cutoff raises
+    ``LookaheadError``; the latest day read is recorded (``max_read``) as runtime evidence."""
+
+    def __init__(self, obs: Mapping[int, DayObs], cut: int) -> None:
+        self._obs, self.cut = obs, cut
+        self.max_read: int | None = None
+
+    def __getitem__(self, d: int) -> DayObs:
+        if d > self.cut:
+            raise LookaheadError(f"training read day {d} after the cutoff {self.cut}")
+        self.max_read = d if self.max_read is None else max(self.max_read, d)
+        return self._obs[d]
+
+    def __iter__(self) -> Iterator[int]:
+        return iter(d for d in self._obs if d <= self.cut)
+
+    def __len__(self) -> int:
+        return sum(1 for d in self._obs if d <= self.cut)
+
+
 def _fit_all(
     mk: SyntheticMarket,
     obs: Mapping[int, DayObs],
@@ -357,18 +403,27 @@ def _fit_all(
     panel = build_panel(h, obs, cut)
     fitted: dict[str, Any] = {}
     failed, diag, cost = {}, {}, {"panel": time.perf_counter() - t_p}
-    made = factory(names) if factory else make_methods(names, window_policy) | make_g_methods(names)
-    train_obs = {d: obs[d] for d in range(cut + 1)}  # nothing after the cutoff
+    made = (
+        factory(names)
+        if factory
+        else make_methods(names, window_policy) | make_g_methods(names) | make_ml_methods(names)
+    )
     for name, m in made.items():
         require_p(m, "forecasting method")
         t0 = time.perf_counter()
+        train_obs = GuardedObs(obs, cut)  # nothing after the cutoff; every read recorded
         try:
             if hasattr(m, "fit_with_obs"):
                 m.fit_with_obs(h, panel, H, train_obs)
             else:
                 m.fit(h, panel, H)
             fitted[name] = m
-            diag[name] = dict(m.diagnostics)
+            diag[name] = dict(m.diagnostics) | {
+                "fit_cutoff": cut,
+                "fit_max_obs_day": train_obs.max_read,  # runtime evidence (None: no read)
+            }
+        except LookaheadError as e:
+            failed[name] = f"lookahead: {str(e)[:150]}"
         except (ValueError, np.linalg.LinAlgError) as e:
             failed[name] = str(e)[:160]
         cost[name] = time.perf_counter() - t0
@@ -416,6 +471,7 @@ def evaluate(
     diag_last: dict[str, Any] = {}
     max_target = -1
     excluded_unquoted = 0
+    fold_audit: list[dict[str, Any]] = []
     for f in folds:
         cut = max(f.train) + H
         assert cut < f.test[0] - f.embargo + H  # the training windows end before the embargo
@@ -427,6 +483,17 @@ def evaluate(
         for kc, vc in c_fit.items():
             cost[f"{kc}:fit_s"] += vc
         diag_last = diag
+        ml = [m for m in cfg.methods if m in ML_METHODS]
+        if ml:  # the ML audit of THIS evaluated fold (not a reconstructed demonstration fit)
+            t_first = f.test[0]
+            listed = [mk.contracts[int(obs[t_first].cids[i])].listed
+                      for i in universe(mk, obs, t_first, H)]  # fmt: skip
+            aud = ml_audit(diag, methods=ml, cut=cut, origin=t_first, H=H, listed=listed,
+                           failed=failed)  # fmt: skip
+            fold_audit.append({"fold": f.index, "cut": cut, "origin": t_first,
+                               "all_pass": aud["all_pass"],
+                               "fails": {ck: cv["fails"] for ck, cv in aud.items()
+                                         if isinstance(cv, dict) and cv["fails"]}})  # fmt: skip
         for t in f.test[:: cfg.origin_step]:
             if t + H >= mk.holdout_start:
                 raise AssertionError("a target entered the holdout")
@@ -485,6 +552,12 @@ def evaluate(
         "numerical": dict(fail),
         "cost_s": dict(cost),
         "fit_diagnostics_last_fold": diag_last,
+        "fold_audit": {
+            "ml_methods": [m for m in cfg.methods if m in ML_METHODS],
+            "folds_audited": len(fold_audit),
+            "all_pass": all(x["all_pass"] for x in fold_audit),
+            "failures": [x for x in fold_audit if not x["all_pass"]],
+        },
         "excluded_target_not_quoted": excluded_unquoted,
         "folds": len(folds),
         "max_target_day": max_target,

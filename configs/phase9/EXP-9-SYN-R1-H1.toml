@@ -1,0 +1,842 @@
+# Phase 9: machine-learning and hybrid forecasts against the strongest simple benchmarks.
+# Replication R1 after the PR #12 audit: same design, hypotheses, thresholds and
+# benchmarks as EXP-9-SYN-H* (preserved unchanged); needed because the ML audit now runs
+# on every evaluated fold with runtime access evidence. Forecasts are unchanged
+# (docs/phase9/review-pr12.md).
+# SYNTHETIC markets only (seed 31). Registered BEFORE any seed-31 market or result existed.
+# Protocol v2 (docs/phase7/review-pr10.md); specification docs/phase9/specification.md.
+# Run: scripts/phase9/experiments.py
+experiment_id = "EXP-9-SYN-R1-H1"
+title = "Machine-learning and hybrid option-price forecasts (direct, residual on frozen IV, state then repricing, ensemble) against probabilistic persistence, frozen IV and GARCH for European and American options at 1 trading days, two synthetic P-worlds"
+evaluation_track = "future_forecast"
+price_provenance = "synthetic"
+exercise_styles = ["european", "american"]
+synthetic_disclaimer = "Synthetic data-generating processes with known dynamics. Results show whether the methods and the evaluation discriminate; they say nothing about real-market forecasting performance, and no real-market superiority is claimed."
+success_criteria = [
+  "VALIDITY: the universe is fixed before any method runs; every method has a status for every eligible target; the L1, L2 and L6 leakage checks pass for EVERY configured method, and the ML audit (L3, L4, L5, L7, L8, L9) passes for every ML method, at every checked origin (untestable is a failure); no origin or target lies in the sealed holdout",
+  "each primary hypothesis is reported with its two-sided Diebold-Mariano p-value, matched sample size, dates, effective dates and Holm-adjusted p-value whatever the outcome; an untestable member stays in the family with p = 1",
+]
+failure_criteria = [
+  "INVALID: any leakage check or ML audit fails or is untestable, or any target enters the holdout (the results are then withdrawn, not reinterpreted)",
+  "a method that cannot be fitted on a fold is reported as not fitted there, never replaced by a tuned variant",
+]
+
+[[hypotheses]]
+id = "P01-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P02-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P03-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P04-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_quad and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P05-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_quad and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P06-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_quad and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P07-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_gbdt and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P08-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_gbdt and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P09-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_direct_gbdt and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P10-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P11-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P12-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P13-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_gbdt and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P14-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_gbdt and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P15-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_resid_gbdt and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P16-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_state_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P17-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_state_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P18-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_state_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P19-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_ens and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P20-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_ens and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P21-sv"
+kind = "primary"
+statement = "DGP sv, h = 1: ml_ens and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P22-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P23-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P24-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P25-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_quad and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P26-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_quad and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P27-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_quad and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P28-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_gbdt and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P29-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_gbdt and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P30-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_direct_gbdt and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P31-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P32-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P33-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P34-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_gbdt and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P35-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_gbdt and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P36-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_resid_gbdt and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P37-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_state_ridge and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P38-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_state_ridge and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P39-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_state_ridge and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P40-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_ens and persistence_dist have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B2"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P41-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_ens and frozen_iv have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "P42-sticky_strike"
+kind = "primary"
+statement = "DGP sticky_strike, h = 1: ml_ens and garch have equal expected CRPS per half-spread on the targets where BOTH forecasts are genuine (two-sided)"
+metric = "M1"
+benchmark = "B7"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S1"
+kind = "secondary"
+statement = "the primary comparisons repeated separately on European and on American targets (matched genuine targets, two-sided DM, Holm within each style's family)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S2"
+kind = "secondary"
+statement = "ablations by DM on CRPS (matched genuine targets): ml_direct_gbdt_noscale vs ml_direct_gbdt (value of the scale model); ml_direct_gbdt_c vs ml_direct_gbdt (the registered non-negativity and put-bound projection); ml_direct_quad vs ml_direct_ridge and ml_direct_gbdt vs ml_direct_ridge (nonlinearity); ml_ens vs ml_direct_ridge and vs ml_direct_gbdt (pooling); ml_resid_gbdt vs ml_resid_ridge"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S3"
+kind = "secondary"
+statement = "each primary candidate against g_lsc_boot, the strongest Phase 8 architecture-G method (lowest own-genuine CRPS per half-spread among the G methods with full coverage in EXP-8-SYN)"
+metric = "M1"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S4"
+kind = "secondary"
+statement = "point accuracy of every candidate against point persistence by DM on the absolute error of the median per half-spread"
+metric = "M2"
+benchmark = "B1"
+test = "diebold_mariano"
+direction = "two-sided"
+
+[[hypotheses]]
+id = "S5"
+kind = "secondary"
+statement = "calibration: PIT deciles, 50/80/95% coverage and 80% width with sample sizes, on own genuine forecasts and on the common sample"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S6"
+kind = "secondary"
+statement = "availability per method and status; numerical failures; for direct price methods the share of draws outside the PARTIAL bounds known at the origin (below zero; a put above its upper bound under the frozen origin curve; the scenario-dependent bounds are not imposed), never clipped except in the registered constrained variant"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S7"
+kind = "secondary"
+statement = "cost: fit seconds per fold and forecast milliseconds per origin per method"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S8"
+kind = "secondary"
+statement = "interpretability: the ten largest standardized ridge coefficients or GBDT split counts, ensemble weights and selected penalties per fold (last fold reported)"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[hypotheses]]
+id = "S9"
+kind = "secondary"
+statement = "the registered promotion rule: an ML method is promoted on synthetic data only if it beats persistence_dist, frozen_iv AND garch (Holm-rejected, negative mean difference) at h = 1 AND h = 5 in BOTH worlds; its genuine coverage is at least 95% of frozen_iv's; its 80% interval coverage lies in [0.75, 0.85] in both worlds; numerical and error statuses are at most 1% of eligible targets; and its forecast time per origin is at most 20 times frozen_iv's. Promotion on synthetic data is necessary, never sufficient, for any real-data claim"
+metric = "M2"
+benchmark = "B1"
+test = "descriptive"
+direction = "less"
+
+[[benchmarks]]
+id = "B1"
+description = "frozen implied volatility with time decay (protocol v2: own implied volatility, every training window of returns)"
+
+[[benchmarks]]
+id = "B2"
+description = "probabilistic persistence: today's mid plus training h-day mid changes in half-spreads by style, moneyness and maturity bucket (protocol v2)"
+
+[[benchmarks]]
+id = "B7"
+description = "garch, the strongest validated Phase 7/8 method: lowest mean own-genuine CRPS per half-spread in EXP-8-SYN (seed 17) at h = 1 and 5 over both worlds among methods with genuine coverage >= 95% of frozen_iv (10.016; next sticky_strike 10.287; strongest G method g_lsc_boot 10.381), fixed before any Phase 9 market existed"
+
+[[metrics]]
+id = "M1"
+loss = "crps"
+normalisation = "half_spread"
+aggregation = "date_level_mean"
+
+[[metrics]]
+id = "M2"
+loss = "absolute_error"
+normalisation = "half_spread"
+aggregation = "mean"
+
+[splits]
+scheme = "expanding walk-forward"
+horizon = 1
+initial_window = 250
+test_size = 21
+embargo = 1
+holdout = 250
+origin_step = 1
+
+[inference]
+alpha = 0.05
+holm_family = ["P01-sv", "P02-sv", "P03-sv", "P04-sv", "P05-sv", "P06-sv", "P07-sv", "P08-sv", "P09-sv", "P10-sv", "P11-sv", "P12-sv", "P13-sv", "P14-sv", "P15-sv", "P16-sv", "P17-sv", "P18-sv", "P19-sv", "P20-sv", "P21-sv", "P22-sticky_strike", "P23-sticky_strike", "P24-sticky_strike", "P25-sticky_strike", "P26-sticky_strike", "P27-sticky_strike", "P28-sticky_strike", "P29-sticky_strike", "P30-sticky_strike", "P31-sticky_strike", "P32-sticky_strike", "P33-sticky_strike", "P34-sticky_strike", "P35-sticky_strike", "P36-sticky_strike", "P37-sticky_strike", "P38-sticky_strike", "P39-sticky_strike", "P40-sticky_strike", "P41-sticky_strike", "P42-sticky_strike"]
+hac_lag = 0
+hac_kernel = "rectangular"
+bootstrap_block = 5
+bootstrap_reps = 0
+bootstrap_seed = 0
+power_target = 0.0
+economic_threshold = 0.0
+economic_threshold_status = "provisional: no economic threshold is used on synthetic data (statistical tests only, Holm-adjusted)"
+
+[holdout]
+definition = "the last 250 trading days of each synthetic market: generated, sealed, never an origin or a target; not opened in Phase 9"
+
+[data]
+dataset = "synthetic-9-markets-seed-31"
+fingerprint = "computed by scripts/phase9/experiments.py and written to docs/phase9/data/meta.json"
+vintage = "known (generated)"
+
+[seeds]
+markets = 31
+draws_rng = 20261223
+
+[runtime]
+code_sha256 = "a48f8b01a4fcfbd752391ad65fa8671ebb2e73a6813e3d19013cdc6d128ed5d1"
+lock_sha256 = "864ab5d5a39cd79fc547379d6ba47527eb4ef2b979224f4fe73426342671c5f4"
+dataset_vintage = "generated: seed 31"
+methods = ["persistence", "persistence_dist", "frozen_iv", "garch", "g_lsc_boot", "ml_direct_ridge", "ml_direct_quad", "ml_direct_gbdt", "ml_direct_gbdt_c", "ml_direct_gbdt_noscale", "ml_resid_ridge", "ml_resid_gbdt", "ml_state_ridge", "ml_ens"]
+horizons = [1]
+styles = ["all", "european", "american"]
+n_draws = 200
+benchmark_methods = { B1 = "frozen_iv", B2 = "persistence_dist", B7 = "garch" }
+
+[[runtime.comparisons]]
+hypothesis = "P01-sv"
+candidate = "ml_direct_ridge"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P02-sv"
+candidate = "ml_direct_ridge"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P03-sv"
+candidate = "ml_direct_ridge"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P04-sv"
+candidate = "ml_direct_quad"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P05-sv"
+candidate = "ml_direct_quad"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P06-sv"
+candidate = "ml_direct_quad"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P07-sv"
+candidate = "ml_direct_gbdt"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P08-sv"
+candidate = "ml_direct_gbdt"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P09-sv"
+candidate = "ml_direct_gbdt"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P10-sv"
+candidate = "ml_resid_ridge"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P11-sv"
+candidate = "ml_resid_ridge"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P12-sv"
+candidate = "ml_resid_ridge"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P13-sv"
+candidate = "ml_resid_gbdt"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P14-sv"
+candidate = "ml_resid_gbdt"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P15-sv"
+candidate = "ml_resid_gbdt"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P16-sv"
+candidate = "ml_state_ridge"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P17-sv"
+candidate = "ml_state_ridge"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P18-sv"
+candidate = "ml_state_ridge"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P19-sv"
+candidate = "ml_ens"
+benchmark = "persistence_dist"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P20-sv"
+candidate = "ml_ens"
+benchmark = "frozen_iv"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P21-sv"
+candidate = "ml_ens"
+benchmark = "garch"
+world = "sv"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P22-sticky_strike"
+candidate = "ml_direct_ridge"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P23-sticky_strike"
+candidate = "ml_direct_ridge"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P24-sticky_strike"
+candidate = "ml_direct_ridge"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P25-sticky_strike"
+candidate = "ml_direct_quad"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P26-sticky_strike"
+candidate = "ml_direct_quad"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P27-sticky_strike"
+candidate = "ml_direct_quad"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P28-sticky_strike"
+candidate = "ml_direct_gbdt"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P29-sticky_strike"
+candidate = "ml_direct_gbdt"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P30-sticky_strike"
+candidate = "ml_direct_gbdt"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P31-sticky_strike"
+candidate = "ml_resid_ridge"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P32-sticky_strike"
+candidate = "ml_resid_ridge"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P33-sticky_strike"
+candidate = "ml_resid_ridge"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P34-sticky_strike"
+candidate = "ml_resid_gbdt"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P35-sticky_strike"
+candidate = "ml_resid_gbdt"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P36-sticky_strike"
+candidate = "ml_resid_gbdt"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P37-sticky_strike"
+candidate = "ml_state_ridge"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P38-sticky_strike"
+candidate = "ml_state_ridge"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P39-sticky_strike"
+candidate = "ml_state_ridge"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P40-sticky_strike"
+candidate = "ml_ens"
+benchmark = "persistence_dist"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P41-sticky_strike"
+candidate = "ml_ens"
+benchmark = "frozen_iv"
+world = "sticky_strike"
+style = "all"
+
+[[runtime.comparisons]]
+hypothesis = "P42-sticky_strike"
+candidate = "ml_ens"
+benchmark = "garch"
+world = "sticky_strike"
+style = "all"

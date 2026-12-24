@@ -171,8 +171,11 @@ def test_the_real_data_path_streams_seals_the_holdout_and_serves_the_engine(
     assert days
     assert max(days) <= p.validation_end
     mk = rd.RealMarket.from_panel(
-        panel, p, spots=spots, dividends={"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 13))]},
-        curves={d: [(10, 4.4), (60, 4.6)] for d in days},
+        # PR #12 audit D: the inputs as the validated adapters give them: the dividend's
+        # third field is the session it became public (declared 03-13 -> public 03-14) and
+        # rates are decimal
+        panel, p, spots=spots, dividends={"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 14))]},
+        curves={d: [(10, 0.044), (60, 0.046)] for d in days},
     )  # fmt: skip
     assert mk.realized_variance("SPY") is None  # HAR-RV must refuse: no intraday data
     assert set(mk.underlyings) == {"SPX", "SPY"}

@@ -1,5 +1,11 @@
 # Phase 8 real-data entry point (prepared, not run on real data)
 
+> **Superseded (PR #12 audit C, 2026-12-24).** The real-data commands, paths and
+> registration instructions on this page are replaced by `docs/real-data/workflow.md`
+> (`scripts/real/research.py`; registry `artifacts/real/registry.jsonl`; reports under
+> `data/wrds/reports/{local,shareable}/<experiment>/`). The page is kept as the Phase 8 record.
+
+
 **Nothing here has run on real data.** No WRDS connection was made, no licensed data was read,
 and no real-market result exists. This page describes what will run on your Mac once the full
 download is processed. Everything that decides a real result is fixed in
