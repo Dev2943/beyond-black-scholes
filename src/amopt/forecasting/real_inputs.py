@@ -16,7 +16,9 @@ normalizers in ``amopt.data.adapters.optionmetrics``, which carry the approved r
   - non-cash types (sent to corporate-action review);
   - ``approx_flag`` set;
   - non-USD;
-  - no declaration date or amount;
+  - no declaration date or amount. A declaration date outside the calendar range (a
+    placeholder such as 1900-01-01) or more than 366 days before the ex-date counts as NO
+    declaration date: it is never replaced by another date (``normalize_distributions``);
   - an ex-date that is not a session.
 
   Regular and special cash dividends are both kept; the ex-date forecaster uses the
@@ -136,6 +138,8 @@ def supporting_inputs(
         divs[d.underlying].append((d.ex_date, float(d.amount), known))
     report["dividends_kept"] = {u: len(v) for u, v in divs.items()}
     report["dividends_excluded"] = db.excluded
+    report["dividends_excluded_by_underlying"] = db.excluded_by_underlying
+    report["dividends_flagged"] = db.flagged
     report["dividends_special_kept"] = sum(1 for d in db.dividends if d.kind == "special")
     # zero curve
     curves: dict[date, list[tuple[int, float]]] = defaultdict(list)

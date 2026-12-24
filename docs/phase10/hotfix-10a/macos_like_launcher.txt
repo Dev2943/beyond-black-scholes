@@ -1,0 +1,23 @@
+"""Run a script the way `python <script>` does, but resolve stdlib modules that this
+interpreter compiles in (builtins such as `select`) through sys.path FIRST, as macOS
+python.org/Homebrew/uv builds do (there `select` is a lib-dynload extension)."""
+import importlib.machinery, runpy, sys
+from pathlib import Path
+
+script = Path(sys.argv[1]).resolve()
+sys.argv = [str(script), *sys.argv[2:]]
+sys.path[0] = str(script.parent)          # what `python <script>` puts first
+
+class PathFirst:
+    """For built-in stdlib names, look on sys.path first (macOS order)."""
+    @classmethod
+    def find_spec(cls, name, path=None, target=None):
+        if name in sys.builtin_module_names and name in sys.stdlib_module_names and "." not in name:
+            spec = importlib.machinery.PathFinder.find_spec(name, sys.path)
+            if spec is not None and spec.origin and not spec.origin.startswith(sys.base_prefix):
+                return spec                # a file on sys.path shadows the stdlib module
+        return None
+
+assert not {"select", "selectors", "subprocess"} & set(sys.modules), "already imported"
+sys.meta_path.insert(0, PathFirst)
+runpy.run_path(str(script), run_name="__main__")

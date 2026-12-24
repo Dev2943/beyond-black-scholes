@@ -6,7 +6,7 @@ audit C). **Nothing in this repository connects to WRDS, reads a password, or re
 licensed data.** The sealed 2024–2025 holdout is never read by this workflow.
 
 Entry point: `scripts/real/research.py`.
-- Protocol: `configs/real/protocol.toml` (v4).
+- Protocol: `configs/real/protocol.toml` (v5).
 - Registry: `artifacts/real/registry.jsonl` (private, git-ignored).
 - Generated drafts: `configs/real/drafts/` (private, git-ignored).
 - Private outputs (git-ignored):
@@ -47,7 +47,7 @@ uv run --no-sync python scripts/real/research.py authorize --experiment REAL-10A
 uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
     --registration configs/real/drafts/REAL-10A-DEV-H1.toml
 # 8. model selection from the h = 1 and h = 5 runs (inputs checked first)
-uv run --no-sync python scripts/real/select.py --h1 <h1 run directory> --h5 <h5 run directory>
+uv run --no-sync python scripts/real/select_models.py --h1 <h1 run directory> --h5 <h5 run directory>
 ```
 
 ## What the drafts contain

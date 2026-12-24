@@ -4,7 +4,7 @@
 # (2024-2025) is never read by the development workflow.
 # v3 (PR #12 audit D): supporting inputs through the validated adapters; contract exclusions.
 # configs/phase8/REAL-8-protocol.toml (v2) is preserved; it was never used on real data.
-protocol_id = "REAL-protocol-v4"  # v4 (Phase 10A, before any real result): calibration rows capped to 6 expiries
+protocol_id = "REAL-protocol-v5"  # v5 (Phase 10A hotfix, before any real result): placeholder dividend dates handled; v4: calibration rows capped to 6 expiries
 
 [data]
 acknowledge_vendor_revisions = true   # IvyDB history may contain vendor revisions; results are
@@ -55,6 +55,6 @@ quotes = "the vendor's end-of-day snapshot of the trade date; available after th
 spot = "that day's official close through optionmetrics.normalize_security_prices: a negative close (the closing bid/ask average) is used as the mid of bid/ask only when low/high carry them; otherwise the session has no spot and no origin for that underlying (counted)"
 rate = "the zero curve OBSERVED at the origin through optionmetrics.normalize_zero_curve (continuously compounded, Actual/365, unit percent confirmed by the owner), linearly interpolated to each contract's maturity; frozen for scenario repricing (no future rate is read)"
 times = "observation: the IvyDB snapshot (15:59 ET); publication: published_ts (next session's open, Phase 5); forecast origin: the next session's open; pricing time: Actual/365 from the snapshot to the AM (open) or PM (close) settlement"
-dividends = "declared USD cash distributions (regular and special) through optionmetrics.normalize_distributions, public from the open of the session after the declaration date; excluded and counted: cancelled, projected, non-cash (corporate-action review), approx_flag set, non-USD, no declaration date or amount, ex-date not a session. No published ex-dividend schedule: future ex-dates are declared ones or forecasts from the ex-dates known at the origin (median spacing of the last five), undeclared amounts at the last declared amount"
+dividends = "declared USD cash distributions (regular and special) through optionmetrics.normalize_distributions, public from the open of the session after the declaration date; excluded and counted: cancelled, projected, non-cash (corporate-action review), approx_flag set, non-USD, no declaration date or amount (a declaration date outside the calendar range, such as the undocumented 1900-01-01 placeholder, or more than 366 days before the ex-date counts as none and is never replaced by another date), ex-date not a session or outside the calendar range; a declaration after the ex-date is kept, public only after it, and counted. No published ex-dividend schedule: future ex-dates are declared ones or forecasts from the ex-dates known at the origin (median spacing of the last five), undeclared amounts at the last declared amount"
 contracts = "persistent contract_id (amopt.data.contracts); settlement AM/PM from the normalized row, else the product definition, unknown -> excluded; excluded and counted: adjusted contracts (non-standard deliverable), multiplier other than 100, exercise style disagreeing with the protocol"
 realized_variance = "none (no intraday data): HAR-RV is not run"

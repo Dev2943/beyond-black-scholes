@@ -1,0 +1,23 @@
+"""H2 on de57cfd: a 1900-01-01 declaration date crashes normalize_distributions; and the
+same placeholder inside the calendar range would make the dividend public far too early."""
+from datetime import date
+from amopt.data.adapters import optionmetrics as om
+from amopt.data.calendar import TradingCalendar
+
+def row(decl, ex="2019-03-15"):
+    return {"secid": 109820, "record_date": "2019-03-18", "seq_num": 0, "ex_date": ex, "amount": 1.23,
+            "adj_factor": 1.0, "declare_date": decl, "payment_date": "2019-04-30", "distr_type": "1",
+            "frequency": "3", "currency": "USD", "approx_flag": "0", "cancel_flag": "0"}
+
+tick = {109820: "SPY"}
+try:
+    om.normalize_distributions([row("1900-01-01")], ticker_by_secid=tick, calendar=TradingCalendar())
+    print("no error")
+except Exception as e:
+    print(f"DEFECT REPRODUCED (crash): {type(e).__name__}: {e}")
+# a calendar that covers 1900 shows the lookahead such a placeholder would cause
+wide = TradingCalendar(start=date(1990, 1, 1))
+b = om.normalize_distributions([row("1990-01-02")], ticker_by_secid=tick, calendar=wide)
+d = b.dividends[0]
+print(f"declare_date 1990-01-02 for an ex-date of {d.ex_date}: public from {d.declaration_ts.date()} "
+      f"({(d.ex_date - d.declaration_ts.date()).days} days early) -> DEFECT REPRODUCED (implausible date accepted)")

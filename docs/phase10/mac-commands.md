@@ -1,7 +1,11 @@
 # Phase 10A: exact commands on your Mac (dataset ready → development-period evaluation)
 
-For your existing clone `~/beyond-black-scholes-wrds`, after PR #13 is merged. Corrected
-by the PR #13 review (`docs/phase10/review-pr13.md`).
+For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A hotfix
+(`docs/phase10/hotfix-10a.md`), which followed the PR #13 review
+(`docs/phase10/review-pr13.md`). **Run the commands exactly as written, without `-P`.**
+The hotfix renamed the model-selection script to `scripts/real/select_models.py`: the old
+`select.py` shadowed Python's `select` module and broke every script in `scripts/real/` on
+macOS.
 
 **Status of your data (your report of 2026-12-23):**
 - acquisition, deep verification, reconciliation and normalization are complete;
@@ -28,7 +32,10 @@ uv sync --locked --all-groups   # the same command as CI and the README
 export UV_SYSTEM_CERTS=1       # if your network needs it, as for the acquisition
 ```
 
-If `git status --short` lists files, stop and send me the list (file names only).
+If `git status --short` lists files, stop and send me the list (file names only). An old
+`scripts/real/select.py` must not remain: `git pull` removes it, and
+`ls scripts/real/select.py` should then say "No such file or directory". If it still
+exists, run `rm scripts/real/select.py`.
 
 If you pull new code after registering, the binding no longer matches and `evaluate`
 refuses. Re-run §5 with a NEW experiment prefix (e.g. `--prefix REAL-10A-DEV2`). The
@@ -58,15 +65,27 @@ uv run --no-sync python scripts/real/readiness.py quality
 - **`coverage`** reads only `data/wrds/full/manifest.json` and
   `data/wrds/normalized/manifest.json`. For every month it checks that the normalized month
   was made from the verified download part (same sha256 and row count), and that every
-  partition file has a manifest entry. It should end with
-  `coverage: 2015-01 to 2025-08 (128 months with quotes; empty: 2025-09, 2025-10, 2025-11, 2025-12)`.
-  It also says whether August 2025 has a trade date for every session. **If it stops, or
-  reports other months, stop here and send me
-  `data/wrds/reports/shareable/coverage/<stamp>.json`** (counts only).
+  partition file has a manifest entry. It should end with two lines:
+  - `coverage: 2015-01 to 2025-08 (128 months with quotes; empty: 2025-09, 2025-10, 2025-11, 2025-12)`;
+  - `sessions: ... XNYS sessions, ... downloaded dates; 21 early-close sessions have no
+    quotes by the approved rule; short months: none ...`.
+
+  The 21 expected early-close sessions are 17 in 2015–2023 and 4 in the sealed months
+  (calendar and manifest counts only). If that number differs, it alone is not a reason to
+  stop: the `quality` reconciliation below is the check. The manifests count DOWNLOADED dates, so they can show a month short but
+  cannot prove that every session has quotes; `quality` checks that on the development
+  months. **If `coverage` stops, or reports other months or a short month, stop here and send
+  me `data/wrds/reports/shareable/coverage/<stamp>.json`** (counts only).
 - **`estimate-check`** compares the estimate with your records (specification
   `24f6186f…e7d3`, 80,628,011 rows).
 - **`quality`** reads the 108 development months one trading day at a time and never opens
-  a holdout month. Its outputs:
+  a holdout month. It splits the sessions without quotes into early-close sessions (every
+  quote excluded by the approved rule, since the vendor's quote time is undocumented) and
+  unexplained ones, and reconciles them with the coverage manifests. Your 17 sessions
+  without quotes should be the 17 early closes of 2015–2023. Expect
+  `sessions without quotes: 17 = 17 early-close (excluded by the approved rule) + 0 unexplained; coverage manifests: 17 early-close`.
+  **If any session is unexplained, it stops: send me the shareable quality report.** Its
+  outputs:
   - private: `data/wrds/reports/local/quality/<stamp>.json`;
   - shareable (counts only): `data/wrds/reports/shareable/quality/<stamp>.json`.
 
@@ -83,11 +102,20 @@ uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
   - the contract exclusions (adjusted, non-standard multiplier, exercise mismatch,
     unknown settlement);
   - the publication-time rule.
+- **Dividends:** a declaration date outside the calendar range, such as IvyDB's undocumented
+  1900-01-01 placeholder, or more than 366 days before the ex-date counts as NO
+  declaration date. The dividend is excluded and counted, and never given another date
+  (the registered rule, protocol v5). The printed input report shows
+  `dividends_excluded`, `dividends_excluded_by_underlying` and `dividends_flagged`. **Please
+  send me those three lines** (counts only). If SPY has more than a few exclusions, we
+  discuss a sensitivity run before any evaluation (risk R-8-18).
 - **Output:** one part per month with a checkpoint, under
   `data/wrds/research/real/panel.parquet.parts/`, then `data/wrds/research/real/panel.parquet`
   and `inputs-report.json`.
 - **If interrupted,** run the same command again. It reuses every completed month whose
-  input, settings and incoming state are unchanged.
+  input, settings and incoming state are unchanged. Your earlier attempt crashed while
+  reading the supporting inputs, before any panel month was written, so nothing needs
+  cleaning up.
 
 ## 4. Computational smoke test (no forecast performance)
 
@@ -178,7 +206,7 @@ estimate.
 ## 7. Model-selection report
 
 ```bash
-uv run --no-sync python scripts/real/select.py \
+uv run --no-sync python scripts/real/select_models.py \
     --h1 data/wrds/reports/local/REAL-10A-DEV-H1/<stamp-of-the-h1-run> \
     --h5 data/wrds/reports/local/REAL-10A-DEV-H5/<stamp-of-the-h5-run>
 ```

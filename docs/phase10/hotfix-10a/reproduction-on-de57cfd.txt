@@ -1,0 +1,16 @@
+Phase 10A hotfix: reproductions on de57cfddc7f6167bf0c6dc908ad21e3680eae2df (clean checkout, PYTHONPATH=<checkout>/src; synthetic fixtures only)
+
+== H1: python scripts/real/<script>.py --help under the macOS import order (macos_like_launcher.txt)
+select.py: AttributeError: partially initialized module 'selectors' has no attribute 'SelectSelector' (most likely due to a circular import)
+readiness.py: AttributeError: partially initialized module 'selectors' has no attribute 'SelectSelector' (most likely due to a circular import)
+research.py: AttributeError: partially initialized module 'selectors' has no attribute 'SelectSelector' (most likely due to a circular import)
+plain subprocess on this Linux interpreter (select compiled in): exit 0 (the clash cannot occur natively here)
+
+== H2 (repro_h2.txt)
+DEFECT REPRODUCED (crash): CalendarCoverageError: 1900-01-01 is outside the calendar range 2010-01-01..2028-12-31
+declare_date 1990-01-02 for an ex-date of 2019-03-15: public from 1990-01-03 (10663 days early) -> DEFECT REPRODUCED (implausible date accepted)
+
+== H3 (repro_h3.txt)
+quality: sessions with quotes 2247 | without quotes 17
+coverage: short months {} | last month complete True
+DEFECT REPRODUCED: coverage reports no short months; the quality report finds 17 sessions without quotes, unexplained by either report

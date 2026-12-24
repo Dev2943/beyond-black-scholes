@@ -1,0 +1,42 @@
+"""H3 on de57cfd: the coverage report shows no short month while the quality report finds
+sessions without quotes. Fixture: the owner's pattern. Every XNYS session is downloaded
+(manifest trade_dates = sessions); on the 17 early-close sessions of 2015-2023 every row is
+excluded by the approved early-close rule, so the normalized files have no rows for them."""
+import json, sys, tempfile
+from datetime import date
+from pathlib import Path
+import pyarrow as pa, pyarrow.parquet as pq
+from amopt.data.calendar import TradingCalendar
+from amopt.data.readiness import quality_report, verified_coverage
+
+cal = TradingCalendar()
+out = Path(tempfile.mkdtemp()); q = out / "normalized" / "option_quotes"; q.mkdir(parents=True)
+months, parts = {}, {}
+for y in range(2015, 2026):
+    for m in range(1, 13):
+        label = f"{y}-{m:02d}"
+        end = date.fromordinal(date(y + (m == 12), m % 12 + 1, 1).toordinal() - 1)
+        has = (y, m) <= (2025, 8)
+        ss = cal.sessions(date(y, m, 1), end) if has else []
+        early = [d for d in ss if cal.is_early_close(d)]
+        f = q / f"{label}.parquet"
+        if y < 2024:   # development months: real (tiny) parquet, one row group per session with quotes
+            with pq.ParquetWriter(f, pa.schema([("trade_date", pa.date32()), ("root", pa.string()), ("bid", pa.float64()), ("ask", pa.float64())])) as w:
+                for d in ss:
+                    if d not in early:
+                        w.write_table(pa.table({"trade_date": [d], "root": ["SPX"], "bid": [1.0], "ask": [1.1]}))
+        else:
+            f.write_bytes(b"holdout: never opened")
+        parts[f"option_price/{label}"] = {"rows": 10 * len(ss), "sha256": label}
+        months[label] = {"dependencies": {"inputs": {f"option_price/{label}": label}}, "rows_in": 10 * len(ss),
+                         "quotes": 10 * (len(ss) - len(early)), "trade_dates": len(ss),
+                         "excluded_by_reason": {"early-close session (quote time undocumented)": 10 * len(early)} if early else {}}
+(out / "normalized" / "manifest.json").write_text(json.dumps({"months": months}))
+(out / "full").mkdir(); (out / "full" / "manifest.json").write_text(json.dumps({"parts": parts}))
+qr = quality_report(out / "normalized", holdout_start=date(2024, 1, 1))
+cov = verified_coverage(out)
+print("quality: sessions with quotes", qr["sessions_with_quotes"], "| without quotes", len(qr["sessions_without_quotes"]))
+print("coverage: short months", cov.short_months(), "| last month complete", cov.last_month_complete)
+print("DEFECT REPRODUCED: coverage reports no short months; the quality report finds",
+      len(qr["sessions_without_quotes"]), "sessions without quotes, unexplained by either report"
+      if not cov.short_months() and qr["sessions_without_quotes"] else "not reproduced")

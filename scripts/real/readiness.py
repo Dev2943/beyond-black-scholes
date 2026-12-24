@@ -45,6 +45,25 @@ OUT = ROOT / "data" / "wrds"
 PROTOCOL = ROOT / "configs" / "real" / "protocol.toml"
 
 
+def _reconcile(rep: dict[str, object], hold: object) -> dict[str, object]:
+    """The quality report's sessions without quotes against the coverage manifests: every
+    one should be an early-close session (excluded by the approved rule)."""
+    try:
+        cov = verified_coverage(OUT)
+    except CoverageError as e:
+        return {"coverage": f"unavailable: {str(e)[:80]}"}
+    before = f"{hold}"[:7]
+    early = len(rep["sessions_without_quotes_early_close"])  # type: ignore[arg-type]
+    other = len(rep["sessions_without_quotes_unexplained"])  # type: ignore[arg-type]
+    return {
+        "development_sessions_without_quotes": early + other,
+        "early_close_by_quality_report": early,
+        "early_close_by_coverage_manifests": cov.sessions_excluded_by_rule(before=before),
+        "unexplained": other,
+        "agrees": other == 0 and early == cov.sessions_excluded_by_rule(before=before),
+    }
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("step", choices=["estimate-check", "quality", "coverage"])
@@ -69,6 +88,11 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(rec, indent=1))
         print(f"coverage: {cov.first_month} to {cov.last_month} ({len(cov.covered)} months "
               f"with quotes; empty: {', '.join(cov.empty) or 'none'})")  # fmt: skip
+        print(f"sessions: {rec['xnys_sessions']} XNYS sessions, {rec['downloaded_dates']} "
+              f"downloaded dates; {rec['early_close_sessions_excluded_by_rule']} early-close "
+              "sessions have no quotes by the approved rule; short months: "
+              f"{', '.join(cov.short_months()) or 'none'} (counts cannot prove every session "
+              "has quotes: `quality` checks that on the development months)")  # fmt: skip
         return
     hold = tomllib.loads(PROTOCOL.read_text())["splits"]["holdout_start"]
     rep = quality_report(OUT / "normalized", holdout_start=hold)
@@ -78,9 +102,19 @@ def main(argv: list[str] | None = None) -> None:
     sh.mkdir(parents=True, exist_ok=True)
     (loc / f"{stamp}.json").write_text(json.dumps(rep, indent=1, default=str))
     s = shareable(rep)
+    s["reconciliation"] = _reconcile(rep, hold)
     acq.assert_shareable(json.loads(json.dumps(s, default=str)))
     (sh / f"{stamp}.json").write_text(json.dumps(s, indent=1, default=str))
     print(json.dumps(s, indent=1, default=str)[:4000])
+    r = s["reconciliation"]
+    if "unexplained" in r:
+        print(f"sessions without quotes: {r['development_sessions_without_quotes']} = "
+              f"{r['early_close_by_quality_report']} early-close (excluded by the approved rule) + "
+              f"{r['unexplained']} unexplained; coverage manifests: "
+              f"{r['early_close_by_coverage_manifests']} early-close")  # fmt: skip
+        if not r["agrees"]:
+            sys.exit("STOP: sessions without quotes are not all explained: send me the shareable "
+                     "quality report")  # fmt: skip
 
 
 if __name__ == "__main__":
