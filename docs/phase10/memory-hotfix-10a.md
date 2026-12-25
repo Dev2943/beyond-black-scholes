@@ -182,4 +182,8 @@ against the old algorithm itself. Measurements: `memory-hotfix-10a/benchmarks.js
 harness: `scripts/real/benchmark_memory.py`; old-loader runner and GARCH reproduction:
 `memory-hotfix-10a/*.txt`.
 
-Local gate and CI: GATES.
+- **Local gate** (a27f1a2, the code merged; later commits are this report only): ruff,
+  format and mypy --strict clean (191 files); 1348 passed (default), 107 (`-m reference`),
+  27 (`-m benchmark`).
+- **Genuine CI** on Python 3.12 and 3.13 on the merged head: recorded from the job logs in
+  the PR merge comment.
