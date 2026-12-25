@@ -1,0 +1,12 @@
+/tmp/wt-rd/src/amopt/__init__.py
+# code: phase-10a-readiness; script: repro_cov.py
+maturities (0.03,): success=True cond=4.47e+07 sqrt warnings=0 NaN correlations=0/10
+maturities (0.02, 0.04): success=True cond=6.47e+04 sqrt warnings=0 NaN correlations=0/10
+maturities (0.1, 0.25, 0.5, 1.0, 2.0): success=True cond=684 sqrt warnings=0 NaN correlations=0/10
+FLAT smile, maturities (0.03,): success=True cond=1.75e+08 at_bound=[] sqrt warnings=0 NaN correlations=0/10 params={'v0': 0.0339, 'kappa': 6.5815, 'theta': 0.1002, 'xi': 0.0102, 'rho': 0.0001}
+FLAT smile, maturities (0.03, 0.06, 0.1): success=True cond=2.92e+05 at_bound=[] sqrt warnings=0 NaN correlations=0/10 params={'v0': 0.04, 'kappa': 10.4719, 'theta': 0.04, 'xi': 0.0103, 'rho': 0.0003}
+FLAT smile, maturities (0.1, 0.25, 0.5): success=True cond=5.48e+05 at_bound=[] sqrt warnings=0 NaN correlations=0/10 params={'v0': 0.04, 'kappa': 13.8144, 'theta': 0.04, 'xi': 0.0103, 'rho': 0.0003}
+--- rank-deficient information: one strike, one maturity, repeated
+8 quotes, maturities (0.03,), k [0.0]: success=True cond=3.68e+68 sqrt warnings=0 NaN correlations=0/0 corr=0 status=unidentified (rank 1 of 5)
+8 quotes, maturities (0.03, 0.06), k [0.0]: success=True cond=1.64e+36 sqrt warnings=0 NaN correlations=0/0 corr=0 status=unidentified (rank 2 of 5)
+8 quotes, maturities (0.05,), k [0.0, 0.01]: success=True cond=2.39e+34 sqrt warnings=0 NaN correlations=0/0 corr=0 status=unidentified (rank 2 of 5)

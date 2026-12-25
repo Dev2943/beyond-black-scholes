@@ -23,6 +23,16 @@ is read in bounded memory; `smoke` loads only its sessions; `smoke` and `evaluat
 sessions in parallel (`--workers N`; identical results; default CPU cores − 2, at most 6,
 within 60% of memory) and print time-stamped progress.
 
+Research readiness (Phase 10A, `docs/phase10/readiness-10a.md`):
+- `observe` builds the shared observation cache once, for every horizon and resumption.
+  Its chunks are atomic and checksummed, bound to the code, lock, vintage and input
+  fingerprints, and resumable. `evaluate` loads it, verifies two sessions against a fresh
+  computation and records both; the leakage checks never read it.
+- HAR-RV is unavailable on real data: there is no intraday realized-variance series, and
+  none is fabricated.
+- `draft` pre-registers the SPY dividend sensitivity analysis when dividends are lost.
+- Calibration reports unidentified parameters instead of NaN correlations.
+
 Run every command from the clone's top folder. Relative paths (`--registration`,
 `--resume`, the selection run directories) are taken from the current folder.
 
@@ -39,7 +49,10 @@ uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
 uv run --no-sync python scripts/real/research.py smoke --zero-unit percent
 # 3. the binding (code, lock, dataset vintage, panel/inputs/protocol fingerprints)
 uv run --no-sync python scripts/real/research.py fingerprints --zero-unit percent
-# 4. validated registration drafts, H1 and H5 (complete: every hypothesis and comparison)
+# 3b. the shared observation cache (once; rerun to resume; --status; --repair)
+uv run --no-sync python scripts/real/research.py observe --zero-unit percent
+# 4. validated registration drafts, H1 and H5 (complete: every hypothesis and comparison;
+#    plus the pre-registered SPY dividend sensitivity section when dividends are lost)
 uv run --no-sync python scripts/real/research.py draft --zero-unit percent --prefix REAL-10A-DEV
 #    -> configs/real/drafts/REAL-10A-DEV-H1.toml and -H5.toml (NOT registered)
 # 5. review the drafts; then register each (refused unless consistent)
@@ -100,7 +113,11 @@ other implemented models remain available: add them to `DraftConfig.candidates`.
 - a complete inference family of the registered size, where an untestable comparison stays
   in it with p = 1;
 - the selection evidence: every method's `forecast_ms` and `lookahead` counters, persisted
-  in `results.json` with the horizon and the rows.
+  in `results.json` with the horizon and the rows;
+- with the cache: `observations_verified` (every chunk checked; two sessions recomputed
+  and identical);
+- with a sensitivity section: `sensitivity_as_registered` (the inputs still lose exactly
+  the registered dividends).
 
 Otherwise the run is INVALID. Its shareable summary names the checks that did not run or
 failed and carries no performance number.

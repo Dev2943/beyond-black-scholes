@@ -20,7 +20,7 @@ from __future__ import annotations
 import multiprocessing
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import replace
 from typing import Any
@@ -57,6 +57,16 @@ def _observe_chunk(a: int, blocks: list[QuoteBlock]) -> tuple[dict[int, DayObs],
     return out, tables.iv_memo, tables.built, tables.failures
 
 
+#: called with (first session, end session, observations, memo entries, tables built,
+#: table failures) as each chunk finishes
+ChunkSink = Callable[[int, int, dict[int, DayObs], dict[bytes, Any], int, Counter[str]], None]
+
+
+def default_chunk(n_sessions: int, workers: int) -> int:
+    """At least four tasks per worker, at most 20 sessions each."""
+    return max(1, min(20, -(-n_sessions // (4 * max(1, workers)))))
+
+
 def observe_parallel(
     mk: Any,
     tables: TableCache,
@@ -65,19 +75,28 @@ def observe_parallel(
     workers: int,
     chunk: int | None = None,
     progress: Callable[[str], None] | None = None,
+    spans: Sequence[tuple[int, int]] | None = None,
+    on_chunk: ChunkSink | None = None,
+    keep: bool = True,
 ) -> dict[int, DayObs]:
     """``observe_all(mk, tables, last)`` in ``workers`` processes, for a ``RealMarket``.
     Results, the memo and the table counters are merged into the parent's ``tables``.
-    ``chunk``: sessions per task; default at least four tasks per worker, at most 20
-    sessions each, so that no worker idles while another works through a long chunk."""
-    if chunk is None:
-        chunk = max(1, min(20, -(-(last + 1) // (4 * workers))))
-    skeleton = replace(mk.truncated(last), _quotes=[_empty()] * (last + 1))
-    spans = [(a, min(a + chunk, last + 1)) for a in range(0, last + 1, chunk)]
+    ``chunk``: sessions per task (``default_chunk``). ``spans``: observe only these
+    [first, end) session ranges (the missing chunks of a cache). ``on_chunk`` receives each
+    finished chunk; with ``keep`` False nothing is accumulated here (bounded memory) and
+    the parent's ``tables`` are left unchanged."""
+    if spans is None:
+        c = chunk or default_chunk(last + 1, workers)
+        spans = [(a, min(a + c, last + 1)) for a in range(0, last + 1, c)]
+    spans = list(spans)
+    if not spans:
+        return {}
+    top = max(e for _, e in spans) - 1
+    skeleton = replace(mk.truncated(top), _quotes=[_empty()] * (top + 1))
     obs: dict[int, DayObs] = {}
     t0 = time.perf_counter()
     done_days = 0
-    total = last + 1
+    total = sum(e - a for a, e in spans)
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(workers, mp_context=ctx, initializer=_init,
                              initargs=(skeleton, tables.rate)) as ex:  # fmt: skip
@@ -89,10 +108,13 @@ def observe_parallel(
             for f in fin:
                 a, e = pending.pop(f)
                 part, memo, built, fails = f.result()
-                obs.update(part)
-                tables.iv_memo.update(memo)
-                tables.built += built
-                tables.failures.update(fails)
+                if on_chunk is not None:
+                    on_chunk(a, e, part, memo, built, fails)
+                if keep:
+                    obs.update(part)
+                    tables.iv_memo.update(memo)
+                    tables.built += built
+                    tables.failures.update(fails)
                 done_days += e - a
             el = time.perf_counter() - t0
             if progress is not None and (el >= next_report or not pending):
@@ -101,4 +123,4 @@ def observe_parallel(
                 progress(f"observed {done_days:,}/{total:,} sessions in {el:.0f} s "
                          f"({workers} workers); about {eta / 60:.0f} min left")  # fmt: skip
                 next_report = el + 60.0
-    return {d: obs[d] for d in range(last + 1)}
+    return {d: obs[d] for d in sorted(obs)}

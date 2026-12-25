@@ -44,6 +44,7 @@ import hashlib
 import json
 import math
 import re
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -109,6 +110,28 @@ def supported_methods() -> set[str]:
     from amopt.forecasting.arch_g import G_METHODS
 
     return {*fe.METHODS_V2, *G_METHODS, *ML_METHODS}
+
+
+#: methods the real panel cannot support, with the reason: never registered on it
+REAL_UNAVAILABLE = {
+    "har_rv": "no realized-variance (intraday) series in the real data; none is fabricated, "
+    "so HAR-RV is unavailable (its fit fails explicitly)",
+}
+
+
+def supported_real_methods() -> set[str]:
+    """``supported_methods`` minus ``REAL_UNAVAILABLE``: what a real-data registration may name."""
+    return supported_methods() - set(REAL_UNAVAILABLE)
+
+
+def unavailable_method_errors(prereg: Preregistration) -> list[str]:
+    """An explicit reason for each registered method the real panel cannot support."""
+    rt = prereg.content.get("runtime") or {}
+    named = {*rt.get("methods", []), *rt.get("benchmark_methods", [])}
+    for c in rt.get("comparisons", []) or []:
+        named |= {c.get("candidate"), c.get("benchmark")}
+    return [f"{m} is unavailable on the real panel: {why}"
+            for m, why in REAL_UNAVAILABLE.items() if m in named]  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -326,12 +349,15 @@ def run_registered(
     progress: Callable[[str], None] | None = None,
     resume: Path | None = None,
     observe_workers: int = 1,
+    obs_cache: Path | None = None,
 ) -> dict[str, Any]:
     """``actual_binding``: code, lock, vintage, seeds, inputs (panel_sha256, inputs_sha256,
     protocol_sha256) as computed for THIS run. ``resume``: an INCOMPLETE run directory of the
     same experiment, started with the identical binding (Phase 10A); its completed folds are
     reused, and the resumption is logged. ``observe_workers``: processes observing sessions
-    in parallel (identical observations; not part of the binding)."""
+    in parallel (identical observations; not part of the binding). ``obs_cache``: the root
+    of the shared observation cache (``obs_cache``): observations are built once for the
+    binding, reused by every horizon and resumption, and spot-verified on each run."""
     prereg = Preregistration.from_toml(registration)
     reg = Registry(registry)
     entries = reg.verify()
@@ -341,7 +367,7 @@ def run_registered(
     reg.check_unchanged(prereg)
     if prereg.content["price_provenance"] != "observed_market":
         raise SystemExit('STOP: a real-data run needs price_provenance = "observed_market"')
-    bad = validate_runtime(prereg, supported_methods())
+    bad = unavailable_method_errors(prereg) + validate_runtime(prereg, supported_real_methods())
     if bad:
         raise SystemExit("STOP: the registration is not runnable:\n  " + "\n  ".join(bad))
     rs, rr = RuntimeSpec.from_prereg(prereg), RealRun.from_prereg(prereg)
@@ -368,7 +394,15 @@ def run_registered(
         if not bf.exists() or json.loads(bf.read_text()) != started:
             raise SystemExit("STOP: the run to resume was started with a different binding")
         reg.log("resume", prereg.experiment_id, {"run_dir": str(resume.relative_to(out_local))})
-        args = (out_local, out_shareable, assert_shareable, rerun_reason, progress, observe_workers)
+        args = (
+            out_local,
+            out_shareable,
+            assert_shareable,
+            rerun_reason,
+            progress,
+            observe_workers,
+            obs_cache,
+        )
         return _execute(prereg, reg, market, rs, rr, H, actual_binding, resume, resume.name, *args)
     done = [
         e for e in entries if e["experiment_id"] == prereg.experiment_id and e["kind"] == "results"
@@ -384,7 +418,7 @@ def run_registered(
     (run_dir / "binding.json").write_text(json.dumps(started))
     return _execute(prereg, reg, market, rs, rr, H, actual_binding, run_dir, stamp, out_local,
                     out_shareable, assert_shareable, rerun_reason, progress,
-                    observe_workers)  # fmt: skip
+                    observe_workers, obs_cache)  # fmt: skip
 
 
 def _execute(
@@ -403,15 +437,41 @@ def _execute(
     rerun_reason: str | None,
     progress: Callable[[str], None] | None,
     observe_workers: int = 1,
+    obs_cache: Path | None = None,
 ) -> dict[str, Any]:
     # every rate is explicit (rate_on / frozen at origins). Bounded memory (Phase 10A memory
     # hotfix): observation tables are not kept, only their inverted values (memo), and at
     # most 4,096 target tables (one origin needs far fewer); values are unchanged
     tables = TableCache(rate=math.nan, max_tables=4096, memo_observations=True)
-    if progress is not None:
-        progress(f"observing {market.holdout_start:,} sessions with {observe_workers} worker(s)")
-    obs = fe.observe_all(market, tables, market.holdout_start - 1,  # type: ignore[arg-type]
-                         workers=observe_workers, progress=progress)  # fmt: skip
+    obs_info: dict[str, Any] = {"source": "computed", "verified_sessions": []}
+    if obs_cache is not None:
+        # the shared observation cache (Phase 10A readiness): built or resumed, then loaded
+        # with every integrity check, then spot-verified against a fresh computation
+        from amopt.validation.obs_cache import CacheError, CacheKey, ObservationCache
+
+        cache = ObservationCache(obs_cache, CacheKey.from_binding(actual_binding, market))
+        try:
+            built = cache.build(market, workers=observe_workers, progress=progress)
+            t_load = time.perf_counter()
+            obs = cache.load(tables, progress=progress)
+            t_load = time.perf_counter() - t_load
+            vs = cache.verification_sessions(market)
+            if progress is not None:
+                progress(f"verifying sessions {vs} of the cache against a fresh computation")
+            t_ver = time.perf_counter()
+            verified = cache.verify(market, obs, vs)
+            t_ver = time.perf_counter() - t_ver
+        except CacheError as e:
+            raise SystemExit(f"STOP: observation cache: {e}") from e
+        obs_info = {"source": "cache", "key": cache.key.digest, "dir": cache.dir.name, **built,
+                    "load_seconds": round(t_load, 1), "verified_sessions": verified,
+                    "verify_seconds": round(t_ver, 1)}  # fmt: skip
+    else:
+        if progress is not None:
+            progress(f"observing {market.holdout_start:,} sessions with {observe_workers} "
+                     "worker(s) (no cache)")  # fmt: skip
+        obs = fe.observe_all(market, tables, market.holdout_start - 1,  # type: ignore[arg-type]
+                             workers=observe_workers, progress=progress)  # fmt: skip
     cfg = fe.EvalConfig(horizon=H, n_draws=rs.n_draws, initial_window=rr.initial_window,
                         test_size=rr.test_size, origin_step=rr.origin_step, methods=rs.methods,
                         seed=int(rs.seeds.get("draws", 0)))  # fmt: skip
@@ -434,6 +494,20 @@ def _execute(
                            style=None if c.style == "all" else c.style)  # fmt: skip
         tests += [dict(x, hypothesis=c.hypothesis, style=c.style) for x in got]
     fe.holm_adjust(tests)
+    # the pre-registered SECONDARY dividend sensitivity analysis: computed after the primary
+    # family is complete, from the same rows, and never mixed into it
+    from amopt.validation.sensitivity import run_sensitivity, spec_of
+
+    spec = spec_of(prereg.content)
+    sens: dict[str, Any] | None = None
+    sens_inputs_ok = True
+    if spec is not None:
+        dx = (market.params.get("inputs") or {}).get("dividends_excluded_declaration") or {}
+        lost = dx.get("without_one (dividends unknown to the market)")
+        registered = len(spec["lost_ex_dates"]) + int(spec.get("lost_outside_period", 0))
+        sens_inputs_ok = lost is None or int(lost) == registered
+        pairs = [(c.hypothesis, c.candidate, c.benchmark) for c in prim if c.style == spec["style"]]
+        sens = run_sensitivity(res, spec, pairs, days=market.days, H=H, origin_step=rr.origin_step)
     ml = [m for m in rs.methods if m in ML_METHODS]
     audit: dict[str, Any] = {"methods": ml, "origins": {}}
     for t in origins if ml else ():
@@ -455,6 +529,11 @@ def _execute(
         "ml_fold_audit": (not ml) or fold.get("folds_audited") == res.get("folds"),
         "inference_family_complete": len(tests) == len(prim) and len(prim) > 0,
         "selection_evidence_recorded": isinstance(res.get("rows"), list) and not absent,
+        # a cached run must have checked the cache against fresh observations
+        "observations_verified": obs_info["source"] == "computed"
+        or len(obs_info["verified_sessions"]) >= 1,
+        # a registered sensitivity analysis ran, on the inputs it was registered for
+        "sensitivity_as_registered": spec is None or (sens is not None and sens_inputs_ok),
     }
     passed = {
         "leakage": bool(leak.get("all_pass")),
@@ -467,6 +546,7 @@ def _execute(
              "checks_ran": ran, "checks_passed": passed, "leakage": leak, "ml_audit": audit,
              "fold_audit": fold, "summary": summ, "tests": tests, "rerun_reason": rerun_reason,
              "horizon": H, "methods": list(rs.methods), "numerical": dict(num),
+             "observations": obs_info, "sensitivity": sens,
              "missing_selection_evidence": absent, "fit_failures": res.get("fit_failures"),
              "cost_s": res.get("cost_s"), "folds": res.get("folds"),
              "excluded_target_not_quoted": res.get("excluded_target_not_quoted"),
@@ -479,6 +559,12 @@ def _execute(
                 "mean_diff", "p", "p_holm", "reject_holm", "untestable")  # fmt: skip
         share |= {"availability": summ["availability"], "own_genuine": summ["own_genuine"],
                   "tests": [{k: t.get(k) for k in keys} for t in tests]}  # fmt: skip
+        if sens is not None:  # aggregate tests and counts only (no dates)
+            share["sensitivity"] = {
+                **{k: sens[k] for k in ("id", "kind", "underlying", "excluded_origin_sessions",
+                                        "excluded_rows", "rows_kept")},
+                "tests": [{k: t.get(k) for k in keys} for t in sens["tests"]],
+            }  # fmt: skip
     else:
         share["note"] = "INVALID: a mandatory check did not run or failed; results withdrawn"
     assert_shareable(json.loads(json.dumps(share, default=str)))

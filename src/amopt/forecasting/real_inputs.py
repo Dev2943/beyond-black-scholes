@@ -61,6 +61,9 @@ class SupportingInputs:
     report: dict[str, Any] = field(default_factory=dict)
     #: LOCAL diagnostics (dates, raw vendor values): never in the report, never shared
     local_issues: list[str] = field(default_factory=list)
+    #: LOCAL: (underlying, ex-date) of excluded dividends with no kept dividend on the same
+    #: ex-date: dividends the market does not know (for the sensitivity analysis)
+    lost_dividends: list[tuple[str, date]] = field(default_factory=list)
 
     def fingerprint_view(self) -> dict[str, Any]:
         return {"spots": self.spots, "dividends": self.dividends, "curves": self.curves,
@@ -178,4 +181,5 @@ def supporting_inputs(
         yields[u] = sum(vals) / len(vals) / (100.0 if unit == "percent" else 1.0)
         report[f"yield_unit:{u}"] = unit
     return SupportingInputs(dict(spots), dict(divs), dict(curves), yields, report,
-                            [*local, *db.issues])  # fmt: skip
+                            [*local, *db.issues],
+                            sorted({(u, ex) for u, ex, _a, _w in lost}))  # fmt: skip

@@ -27,7 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from amopt.validation.governance import Preregistration
-from amopt.validation.real_research import check_leakage_origins, supported_methods
+from amopt.validation.real_research import (
+    check_leakage_origins,
+    supported_real_methods,
+    unavailable_method_errors,
+)
 from amopt.validation.runtime_spec import validate_runtime
 
 __all__ = ["DraftConfig", "draft", "toml_text"]
@@ -70,6 +74,7 @@ def toml_text(
     leakage_origins: Sequence[str],
     period: tuple[date, date],
     holdout: str,
+    sensitivity: Mapping[str, Any] | None = None,
 ) -> str:
     eid = f"{cfg.experiment_prefix}-H{H}"
     methods = list(dict.fromkeys([*ALWAYS, *cfg.benchmarks.values(), *cfg.candidates]))
@@ -147,6 +152,16 @@ def toml_text(
     for hid, c, bm, st in comps:
         L += ["[[runtime.comparisons]]", f"hypothesis = {_q(hid)}", f"candidate = {_q(c)}",
               f"benchmark = {_q(bm)}", 'world = "real"', f"style = {_q(st)}", ""]  # fmt: skip
+    if sensitivity:  # pre-registered secondary analysis (amopt.validation.sensitivity)
+        L.append("[sensitivity.spy_dividends]")
+        for name, val in sensitivity.items():
+            if isinstance(val, list):
+                L.append(f"{name} = {_arr(val)}")
+            elif isinstance(val, int):
+                L.append(f"{name} = {val}")
+            else:
+                L.append(f"{name} = {_q(str(val))}")
+        L.append("")
     return "\n".join(L)
 
 
@@ -171,8 +186,11 @@ def draft(
     days: Sequence[date],
     holdout_start: int,
     holdout: str,
+    sensitivity: Mapping[str, Any] | None = None,
 ) -> list[Path]:
-    """Write validated drafts, one per horizon; raise with every problem otherwise."""
+    """Write validated drafts, one per horizon; raise with every problem otherwise.
+    ``sensitivity``: the ``[sensitivity.spy_dividends]`` section (``sensitivity.
+    registration_section``), the same in every horizon's draft."""
     out_dir.mkdir(parents=True, exist_ok=True)
     written = []
     period = (days[0], days[holdout_start - 1])
@@ -181,15 +199,32 @@ def draft(
             days, initial_window=cfg.initial_window, H=H, holdout_start=holdout_start
         )
         text = toml_text(
-            cfg, H, binding=binding, leakage_origins=lo, period=period, holdout=holdout
+            cfg,
+            H,
+            binding=binding,
+            leakage_origins=lo,
+            period=period,
+            holdout=holdout,
+            sensitivity=sensitivity,
         )
         p = out_dir / f"{cfg.experiment_prefix}-H{H}.toml"
         tmp = p.with_suffix(".toml.tmp")
         tmp.write_text(text)
         pr = Preregistration.from_toml(tmp)
-        errs = validate_runtime(pr, supported_methods())
+        errs = unavailable_method_errors(pr) + validate_runtime(pr, supported_real_methods())
         errs += check_leakage_origins(lo, days, initial_window=cfg.initial_window, H=H,
                                       holdout_start=holdout_start)  # fmt: skip
+        if sensitivity:
+            from amopt.validation.sensitivity import excluded_origins, spec_of
+
+            try:
+                sp = spec_of(pr.content)
+                if sp is None:
+                    errs.append("the sensitivity section did not survive the TOML round trip")
+                else:
+                    excluded_origins(sp, days[:holdout_start], H)
+            except ValueError as e:
+                errs.append(f"sensitivity: {e}")
         if errs:
             tmp.unlink()
             raise ValueError(f"{p.name}: draft invalid:\n  " + "\n  ".join(errs))
