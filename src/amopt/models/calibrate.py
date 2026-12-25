@@ -50,6 +50,7 @@ __all__ = [
     "iv_errors",
     "make_quotes",
     "model_from",
+    "parameter_uncertainty",
     "synthetic_quotes",
 ]
 
@@ -114,6 +115,11 @@ class ModelFit:
     condition_number: float
     correlations: dict[str, float] = field(default_factory=dict)
     at_bound: list[str] = field(default_factory=list)
+    #: "identified", "unidentified (rank r of p)" or "invalid variance (...)": whether the
+    #: Jacobian at the optimum supports parameter uncertainty (``parameter_uncertainty``)
+    uncertainty_status: str = "not computed"
+    #: parameters whose uncertainty cannot be estimated (flat directions or invalid variances)
+    uncertainty_invalid: list[str] = field(default_factory=list)
     optimizer_success: bool = False
     failed_evaluations: int = 0  # search points with at least one failed COS price
     failures: list[str] = field(default_factory=list)  # at the optimum (price or IV)
@@ -178,6 +184,44 @@ def iv_errors(
     return IVErrors(tuple(errs), tuple(fails))
 
 
+def parameter_uncertainty(J: F64, names: Sequence[str]) -> tuple[str, dict[str, float], list[str]]:
+    """Parameter correlations from the Jacobian ``J`` of the scaled residuals at an optimum,
+    as ``inv(J'J)`` normalized to unit diagonal, with its validity stated explicitly.
+
+    * **unidentified:** ``J`` has numerical rank below the parameter count (singular values
+      at or below ``max(J.shape) * eps * s_max``, numpy's ``matrix_rank`` rule). Some
+      direction of parameter space does not change the fitted prices, so ``inv(J'J)`` is
+      numerical noise: no correlation is reported, and the parameters with weight in the
+      flat directions (|V| > 0.1) are listed. It used to come out as garbage, with
+      ``sqrt`` of a negative "variance" and NaN correlations, or as finite meaningless ones.
+    * **invalid variance:** full rank, but a diagonal entry of ``inv(J'J)`` is not positive
+      and finite (rounding at extreme conditioning): those parameters are listed, and no
+      correlation is reported.
+    * **identified:** the correlations, exactly as before.
+
+    Diagnostics only: no forecast reads them (``g_heston`` uses the parameters)."""
+    p = len(names)
+    sv, V = np.linalg.svd(J, full_matrices=False)[1:]
+    tol = max(J.shape) * np.finfo(float).eps * (sv[0] if sv.size else 0.0)
+    rank = int(np.sum(sv > tol))
+    if rank < p or J.shape[0] < p:
+        flat = np.abs(V[rank:, :]).max(axis=0) if rank < V.shape[0] else np.ones(p)
+        bad = [n for n, w in zip(names, flat, strict=True) if w > 0.1] or list(names)
+        return f"unidentified (rank {rank} of {p})", {}, bad
+    try:
+        cov = np.linalg.inv(J.T @ J)
+    except np.linalg.LinAlgError:
+        return f"unidentified (rank {rank} of {p}; singular)", {}, list(names)
+    var = np.diag(cov)
+    bad = [n for n, v in zip(names, var, strict=True) if not (math.isfinite(v) and v > 0)]
+    if bad:
+        return f"invalid variance ({', '.join(bad)})", {}, bad
+    d = np.sqrt(var)
+    C = cov / np.outer(d, d)
+    corr = {f"{names[i]}~{names[j]}": float(C[i, j]) for i in range(p) for j in range(i + 1, p)}
+    return "identified", corr, []
+
+
 def calibrate(
     kind: str,
     quotes: Sequence[Quote],
@@ -234,17 +278,7 @@ def calibrate(
     J = np.asarray(best.jac, dtype=np.float64)
     sv = np.linalg.svd(J, compute_uv=False)
     cond = float(sv[0] / sv[-1]) if sv[-1] > 0 else math.inf
-    corr: dict[str, float] = {}
-    try:
-        cov = np.linalg.inv(J.T @ J)
-        d = np.sqrt(np.diag(cov))
-        C = cov / np.outer(d, d)
-        names = [b[0] for b in spec]
-        for i in range(len(names)):
-            for j in range(i + 1, len(names)):
-                corr[f"{names[i]}~{names[j]}"] = float(C[i, j])
-    except np.linalg.LinAlgError:
-        corr = {}
+    u_status, corr, u_invalid = parameter_uncertainty(J, [b[0] for b in spec])
     m_fit = model_from(kind, x)
     _, price_fail = prices(x)
     ive = iv_errors(m_fit, [qu.point for qu in quotes], [qu.point.iv_mid for qu in quotes],
@@ -261,7 +295,7 @@ def calibrate(
     return ModelFit(
         kind, dict(zip(names, map(float, x), strict=True)), success, message,
         float(best.cost), int(best.nfev), time.perf_counter() - t0, ive.rmse, cond, corr,
-        at_bound, opt_ok, failed_evals, failures,
+        at_bound, u_status, u_invalid, opt_ok, failed_evals, failures,
     )  # fmt: skip
 
 

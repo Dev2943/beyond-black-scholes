@@ -7,6 +7,8 @@ of the owner's (Phase 10A memory hotfix). No licensed data is read.
         --through 2016-01-13
     uv run --no-sync python scripts/real/benchmark_memory.py observe --out /tmp/bench --sessions 20
     uv run --no-sync python scripts/real/benchmark_memory.py fold --out /tmp/bench --workers 2
+    uv run --no-sync python scripts/real/benchmark_memory.py cache --out /tmp/bench \
+        --panel european --sessions 0 --workers 2 --compare
 
 ``generate``: ``mixed.parquet`` (2,264 sessions; SPX 1,800 and SPY 1,200 rows a session:
 6.79 million rows) and ``european.parquet`` (the same size, SPX only).
@@ -17,6 +19,10 @@ per American quote, and the memory of this process and of the workers.
 stays in memory, without American pricing tables, which take days of CPU here), then
 evaluate the first walk-forward fold (63 origins, the ten registered methods, 200 draws).
 That is the evaluation's working memory, and its time per origin.
+``cache``: the shared observation cache (Phase 10A readiness) on the first ``--sessions``
+sessions (0: all) of ``--panel``: build time, a rerun's reuse, load and verification
+time, size on disk, peak memory; with ``--compare`` also the uncached observation, its
+time, and whether the cached observations are bitwise identical to it.
 
 Each step prints one JSON line. Peak memory is ``ru_maxrss``: this process, and the
 largest child process (the observation workers).
@@ -58,11 +64,13 @@ def _load(out: Path, name: str, through: date | None = None) -> Any:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("step", choices=["generate", "load", "observe", "fold"])
+    ap.add_argument("step", choices=["generate", "load", "observe", "fold", "cache"])
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--through", type=date.fromisoformat)
     ap.add_argument("--sessions", type=int, default=20)
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--panel", choices=["mixed", "european"], default="european")
+    ap.add_argument("--compare", action="store_true")
     a = ap.parse_args(argv)
     t0 = time.perf_counter()
     if a.step == "generate":
@@ -92,6 +100,9 @@ def main(argv: list[str] | None = None) -> None:
     from amopt.forecasting.real_data import session_days
     from amopt.validation import forecast_eval as fe
 
+    if a.step == "cache":
+        _cache_step(a)
+        return
     if a.step == "observe":
         days = session_days(_proto().start, _proto().validation_end)
         mk = _load(a.out, "mixed", days[a.sessions - 1])
@@ -136,6 +147,57 @@ def main(argv: list[str] | None = None) -> None:
                       "rows_bytes_per_origin": len(pickle.dumps(res["rows"])) // max(origins, 1),
                       "peak_gib": _gib(resource.RUSAGE_SELF),
                       "peak_worker_gib": _gib(resource.RUSAGE_CHILDREN)}))  # fmt: skip
+
+
+def _cache_step(a: argparse.Namespace) -> None:
+    import shutil
+
+    from amopt.forecasting.engine import TableCache
+    from amopt.forecasting.real_data import session_days
+    from amopt.validation import forecast_eval as fe
+    from amopt.validation.obs_cache import CacheKey, ObservationCache, identical
+
+    days = session_days(_proto().start, _proto().validation_end)
+    mk = _load(a.out, a.panel, days[a.sessions - 1] if a.sessions else None)
+    binding = {"code": "benchmark", "lock": "benchmark", "vintage": "synthetic",
+               "inputs": {"panel": a.panel, "sessions": mk.n_days}}  # fmt: skip
+    root = a.out / "obs-cache"
+    shutil.rmtree(root, ignore_errors=True)
+    c = ObservationCache(root, CacheKey.from_binding(binding, mk))
+    t = time.perf_counter()
+    built = c.build(mk, workers=a.workers)
+    t_build = time.perf_counter() - t
+    t = time.perf_counter()
+    rerun = c.build(mk, workers=a.workers)
+    t_rerun = time.perf_counter() - t
+    tables = TableCache(rate=float("nan"), memo_observations=True)
+    t = time.perf_counter()
+    obs = c.load(tables)
+    t_load = time.perf_counter() - t
+    peak_load = _gib(resource.RUSAGE_SELF)
+    vs = c.verification_sessions(mk)
+    t = time.perf_counter()
+    c.verify(mk, obs, vs)
+    t_verify = time.perf_counter() - t
+    res: dict[str, Any] = {
+        "step": "cache", "panel": a.panel, "sessions": mk.n_days, "quotes": mk.params["rows"],
+        "american": mk.params["american_quotes"], "workers": a.workers,
+        "chunks": len(c.spans), "build_seconds": round(t_build, 1),
+        "rerun_seconds": round(t_rerun, 2), "rerun_reused_chunks": rerun["reused_chunks"],
+        "rerun_computed_chunks": rerun["computed_chunks"], "load_seconds": round(t_load, 1),
+        "verify_sessions": vs, "verify_seconds": round(t_verify, 1),
+        "disk_mib": round(built["bytes"] / 2**20, 1), "memo_entries": len(tables.iv_memo),
+        "peak_after_load_gib": peak_load, "peak_worker_gib": _gib(resource.RUSAGE_CHILDREN),
+    }  # fmt: skip
+    if a.compare:
+        del obs
+        t = time.perf_counter()
+        fresh = fe.observe_all(mk, TableCache(rate=float("nan"), memo_observations=True),
+                               mk.n_days - 1, workers=a.workers)  # type: ignore[arg-type]  # fmt: skip
+        res["uncached_seconds"] = round(time.perf_counter() - t, 1)
+        res["identical_to_uncached"] = identical(c.load(), fresh)
+    res["peak_gib"] = _gib(resource.RUSAGE_SELF)
+    print(json.dumps(res))
 
 
 if __name__ == "__main__":

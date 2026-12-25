@@ -387,6 +387,7 @@ class GHeston(Method):
         if key in _HESTON_CACHE:
             return _HESTON_CACHE[key]
         fits = []
+        unidentified = 0  # successful fits whose Jacobian does not identify every parameter
         for _d, quotes, S, r, q in cal:
             if len(quotes) < 8:
                 continue
@@ -396,12 +397,16 @@ class GHeston(Method):
                           max_nfev=200)  # fmt: skip
             if f.success:
                 fits.append(f.params)
+                unidentified += f.uncertainty_status != "identified"
         if len(fits) < 3:
             raise ValueError(f"{self.name}: fewer than 3 successful Heston calibrations")
         med = {k: float(np.median([f[k] for f in fits])) for k in ("kappa", "theta", "xi", "rho")}
         m = Heston(med["theta"], med["kappa"], med["theta"], med["xi"], med["rho"])
         tab = heston_iv_table(m)
+        # the registered method takes the median of every successful fit, identified or not;
+        # how many were not is reported (calibrate.parameter_uncertainty), not acted on
         info = {"params": med, "calibrated_days": [int(d) for d in days], "successful": len(fits),
+                "unidentified_successful": unidentified,
                 "table": TABLE_VERSION,
                 "table_nan_share": float(np.mean(~np.isfinite(tab.values)))}  # fmt: skip
         _HESTON_CACHE[key] = (m, tab, info)

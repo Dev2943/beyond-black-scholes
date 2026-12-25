@@ -4,6 +4,7 @@ phase from the PR #12 corrections on; docs/real-data/workflow.md has the full se
     uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
     uv run --no-sync python scripts/real/research.py fingerprints --zero-unit percent
     uv run --no-sync python scripts/real/research.py smoke --zero-unit percent [--sessions 260]
+    uv run --no-sync python scripts/real/research.py observe --zero-unit percent [--repair]
     uv run --no-sync python scripts/real/research.py draft --zero-unit percent --prefix REAL-10A-DEV
     uv run --no-sync python scripts/real/research.py register \
         --registration configs/real/drafts/REAL-10A-DEV-H1.toml
@@ -21,7 +22,12 @@ Paths (all git-ignored, private):
 
 Supporting inputs come from the validated adapters (``amopt.forecasting.real_inputs``). The
 sealed holdout (2024-2025) is never read. Nothing here connects to WRDS or reads a password.
-``smoke`` scores no target. ``evaluate`` refuses unless the experiment is registered,
+``observe`` builds (or resumes, or with ``--repair`` repairs) the shared observation cache
+of the development sessions, for this code and these inputs: once, for every horizon and
+resumption; ``--status`` reports it. ``evaluate`` uses it (building what is missing), and
+verifies two cached sessions against a fresh computation; ``--no-obs-cache`` observes
+directly instead. ``smoke`` scores no target.
+``evaluate`` refuses unless the experiment is registered,
 authorized by the owner and bound to this exact code, lock, vintage and inputs.
 """
 
@@ -61,6 +67,8 @@ OUT = ROOT / "data" / "wrds"
 PROTOCOL = ROOT / "configs" / "real" / "protocol.toml"
 PANEL = OUT / "research" / "real" / "panel.parquet"
 REG = ROOT / "artifacts" / "real" / "registry.jsonl"
+#: the shared observation cache (private, git-ignored under data/)
+OBS_CACHE = OUT / "research" / "real" / "observations"
 LICENCES = ROOT / "data" / "licences.toml"
 DRAFTS = ROOT / "configs" / "real" / "drafts"
 
@@ -121,8 +129,8 @@ def _default_workers() -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("step", choices=["prepare", "fingerprints", "smoke", "draft", "register",
-                                     "authorize", "evaluate"])  # fmt: skip
+    ap.add_argument("step", choices=["prepare", "fingerprints", "smoke", "observe", "draft",
+                                     "register", "authorize", "evaluate"])  # fmt: skip
     ap.add_argument("--zero-unit", choices=["percent", "decimal"])
     ap.add_argument("--registration", type=Path)
     ap.add_argument("--experiment")
@@ -132,6 +140,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rerun-reason")
     ap.add_argument("--resume", type=Path, help="evaluate: an incomplete run directory to resume")
     ap.add_argument("--sessions", type=int, default=260)
+    ap.add_argument("--repair", action="store_true",
+                    help="observe: recompute cached chunks that fail their checks")  # fmt: skip
+    ap.add_argument("--status", action="store_true",
+                    help="observe: report the cache's state without computing")  # fmt: skip
+    ap.add_argument("--no-obs-cache", action="store_true",
+                    help="evaluate: observe directly, without the shared cache")  # fmt: skip
     ap.add_argument("--workers", type=int, default=None,
                     help="processes observing sessions in parallel (identical results); "
                          "default: CPU cores - 2, at most 6, within 60%% of memory")  # fmt: skip
@@ -142,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
     a = build_parser().parse_args(argv)
     if a.step == "register":
         p = Preregistration.from_toml(a.registration)
-        errs = validate_runtime(p, rr.supported_methods())
+        errs = rr.unavailable_method_errors(p) + validate_runtime(p, rr.supported_real_methods())
         if errs:
             sys.exit("STOP: not registrable:\n  " + "\n  ".join(errs))
         print(json.dumps(Registry(REG).register(p), indent=1))
@@ -213,8 +227,19 @@ def main(argv: list[str] | None = None) -> None:
             f"the development evaluation ends {proto.validation_end}"
         )
         # the market's sessions and holdout index, without loading the panel
+        from amopt.validation.sensitivity import registration_section
+
+        # the pre-registered SPY dividend sensitivity analysis, when dividends are lost
+        sec = registration_section([ex for u, ex in inp.lost_dividends if u == "SPY"],
+                                   inp.dividends.get("SPY", []),
+                                   period=(all_days[0], all_days[-1]))  # fmt: skip
+        if sec is not None:
+            _say(f"registering the SPY dividend sensitivity analysis: {len(sec['lost_ex_dates'])} "
+                 f"lost ex-date(s) in the period, window {sec['declaration_lead_sessions']} "
+                 "sessions before each, plus the horizon")  # fmt: skip
         for p in rg.draft(rg.DraftConfig(a.prefix), DRAFTS, binding=binding, days=all_days,
-                          holdout_start=len(all_days), holdout=hold):  # fmt: skip
+                          holdout_start=len(all_days), holdout=hold,
+                          sensitivity=sec):  # fmt: skip
             print("validated draft (not registered):", p)
         return
     if a.step == "smoke":
@@ -252,6 +277,34 @@ def main(argv: list[str] | None = None) -> None:
         print("no target was scored (no real-market outcome was examined)")
         return
     mk = _market(proto, inp)
+    if a.step == "observe":
+        from amopt.validation.obs_cache import CacheError, CacheKey, ObservationCache
+
+        cache = ObservationCache(OBS_CACHE, CacheKey.from_binding(binding, mk))
+        try:
+            if a.status:
+                print(json.dumps(cache.status(), indent=1))
+                return
+            t0 = time.perf_counter()
+            info = cache.build(mk, workers=workers, progress=_say, repair=a.repair)
+            t_build = time.perf_counter() - t0
+            t1 = time.perf_counter()
+            obs = cache.load(progress=_say)
+            t_load = time.perf_counter() - t1
+            vs = cache.verification_sessions(mk)
+            _say(f"verifying sessions {vs} against a fresh computation")
+            t2 = time.perf_counter()
+            cache.verify(mk, obs, vs)
+            t_ver = time.perf_counter() - t2
+        except CacheError as e:
+            sys.exit(f"STOP: observation cache: {e}")
+        _say(f"observation cache complete: {len(obs):,} sessions, "
+             f"{info['bytes'] / 2**20:.0f} MiB at {os.path.relpath(cache.dir, ROOT)}; built or "
+             f"resumed in {t_build:.0f} s ({info['computed_chunks']} chunks computed, "
+             f"{info['reused_chunks']} reused, {info['repaired_chunks']} repaired); loads in "
+             f"{t_load:.0f} s; sessions {vs} verified identical in {t_ver:.0f} s; "
+             f"peak memory {peak_rss_gib():.2f} GiB")  # fmt: skip
+        return
     if a.registration is None:
         sys.exit("evaluate needs --registration")
     seeds = dict(tomllib.loads(a.registration.read_text()).get("seeds", {}))
@@ -261,6 +314,7 @@ def main(argv: list[str] | None = None) -> None:
         out_local=OUT / "reports" / "local", out_shareable=OUT / "reports" / "shareable",
         assert_shareable=acq.assert_shareable, rerun_reason=a.rerun_reason, progress=_say,
         resume=a.resume, observe_workers=workers,
+        obs_cache=None if a.no_obs_cache else OBS_CACHE,
     )  # fmt: skip
     print(json.dumps(res, indent=1))
 
