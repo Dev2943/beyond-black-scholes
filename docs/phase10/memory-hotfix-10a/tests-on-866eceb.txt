@@ -1,0 +1,16 @@
+>       fitted, failed, _, _ = fe._fit_all(mk, obs, ("garch", "frozen_iv"), 60, 1)
+PASSED tests/integration/test_memory_10a.py::test_m1_the_streaming_loader_equals_the_whole_table_loader
+FAILED tests/integration/test_memory_10a.py::test_m1_through_is_an_exact_prefix_of_the_full_market
+FAILED tests/integration/test_memory_10a.py::test_m1_holdout_rows_are_refused_with_or_without_statistics
+FAILED tests/integration/test_memory_10a.py::test_m1_loader_memory_is_bounded
+FAILED tests/integration/test_memory_10a.py::test_m1_the_loader_reports_progress
+FAILED tests/integration/test_memory_10a.py::test_m2_the_table_cache_is_bounded_and_least_recently_used_goes_first
+FAILED tests/integration/test_memory_10a.py::test_m2_memoized_observation_values_equal_the_table_path
+FAILED tests/integration/test_memory_10a.py::test_m2_a_memoized_failure_is_counted_again_like_a_rebuild
+FAILED tests/integration/test_memory_10a.py::test_m3_parallel_observation_equals_serial
+FAILED tests/integration/test_memory_10a.py::test_m4_the_governed_run_uses_the_bounded_cache_and_the_workers
+FAILED tests/integration/test_memory_10a.py::test_m4_smoke_loads_only_its_sessions_and_projects_the_full_run
+FAILED tests/integration/test_memory_10a.py::test_m5_excluded_dividends_are_classified_as_duplicate_or_lost
+FAILED tests/integration/test_memory_10a.py::test_m6_garch_no_longer_crashes_on_constant_volatility_returns
+FAILED tests/integration/test_memory_10a.py::test_m6_an_arithmetic_error_in_a_fit_is_a_fit_failure_not_a_crash
+13 failed, 1 passed in 215.29s (0:03:35)

@@ -264,7 +264,7 @@ def _stub(
     monkeypatch.setattr(fe, "observe_all", observe)
     monkeypatch.setattr(fe, "evaluate", evaluate)
     monkeypatch.setattr(fe, "summarize", lambda *a, **k: {"availability": {}, "own_genuine": {}})
-    monkeypatch.setattr(fe, "leakage_checks", lambda mk, tb, ob, cfg, origins: (
+    monkeypatch.setattr(fe, "leakage_checks", lambda mk, tb, ob, cfg, origins, **k: (
         {"all_pass": leak_pass} | {f"{t}:detail": {} for t in origins}))  # fmt: skip
     monkeypatch.setattr(fe, "dm_family", lambda res, pairs, Hh, origin_step, style: [
         {"candidate": pairs[0][0], "benchmark": pairs[0][1], "p": 0.5}])  # fmt: skip

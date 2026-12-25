@@ -1,0 +1,10 @@
+{"environment": "Linux workspace, 2 cores, 7 GB RAM, Python 3.12; synthetic panel: 2,264 sessions x 3,000 rows (SPX 1,800, SPY 1,200); peak = ru_maxrss of a fresh process"}
+{"code": "866eceb", "step": "load (whole table, to_pylist)", "rows": 756000, "seconds": 43.3, "peak_gib": 1.17}
+{"code": "866eceb", "step": "load (whole table, to_pylist)", "rows": 1512000, "seconds": 98.2, "peak_gib": 2.19}
+{"code": "866eceb", "step": "load (whole table, to_pylist)", "rows": 3018000, "seconds": 176.4, "peak_gib": 4.2}
+{"code": "this hotfix", "step": "generate", "rows": {"mixed": 6792000, "european": 6792000}, "seconds": 52}
+{"code": "this hotfix", "step": "load", "through": "None", "sessions": 2264, "rows": 6792000, "american": 2716800, "contracts": 278064, "seconds": 19.2, "peak_gib": 0.89}
+{"code": "this hotfix", "step": "load", "through": "2016-01-13", "sessions": 260, "rows": 780000, "american": 312000, "contracts": 35670, "seconds": 2.8, "peak_gib": 0.28}
+{"code": "this hotfix", "step": "fold", "sessions_observed": 2264, "quotes": 6792000, "observe_seconds": 2270, "peak_after_observation_gib": 1.27, "fold_origins": 65, "fold_rows": 1629, "fold_seconds": 42, "seconds_per_origin": 0.6, "rows_bytes_per_origin": 18761, "peak_gib": 1.27, "peak_worker_gib": 0.94}
+{"code": "this hotfix (before the chunk-size fix)", "step": "observe", "sessions": 20, "workers": 2, "quotes": 60000, "american": 24000, "seconds": 2176.5, "wall_ms_per_american": 90.7, "cpu_ms_per_american": 181.4, "obs_bytes_per_session": 150855, "memo_entries": 24000, "peak_gib": 0.24, "peak_worker_gib": 0.22, "note": "ran as ONE task (fixed 20-session chunks, since corrected): the one-core cost; cpu_ms_per_american double-counts and is not used"}
+{"code": "this hotfix", "step": "memo of 2,716,800 American observations", "peak_gib": 0.4, "bytes_per_entry": 158}

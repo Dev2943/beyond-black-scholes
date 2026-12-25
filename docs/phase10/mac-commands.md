@@ -1,8 +1,9 @@
 # Phase 10A: exact commands on your Mac (dataset ready → development-period evaluation)
 
-For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A hotfix
-(`docs/phase10/hotfix-10a.md`), which followed the PR #13 review
-(`docs/phase10/review-pr13.md`). **Run the commands exactly as written, without `-P`.**
+For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A memory
+hotfix (`docs/phase10/memory-hotfix-10a.md`), which followed the Phase 10A hotfix
+(`docs/phase10/hotfix-10a.md`) and the PR #13 review (`docs/phase10/review-pr13.md`).
+**Run the commands exactly as written, without `-P`.**
 The hotfix renamed the model-selection script to `scripts/real/select_models.py`: the old
 `select.py` shadowed Python's `select` module and broke every script in `scripts/real/` on
 macOS.
@@ -13,6 +14,11 @@ macOS.
 - 79,031,536 raw option quotes; 78,294,164 normalized; 737,372 excluded (99.07% retained);
 - 132 monthly partitions (2015-01 to 2025-12). September to December 2025 are empty: the
   data covers **January 2015 to August 2025**.
+
+**Your panel is built** (your report of 2026-12-24): 6,768,856 rows, 2,264 sessions, 39
+SPY dividends kept and 3 excluded, no late-published rows. **Do not rebuild it:** skip §2
+and §3, which are already done, and continue at §4. The memory hotfix changed how the
+panel is READ, not its contents.
 
 No further download or normalization is needed, and none of the steps below repeats one.
 
@@ -119,13 +125,46 @@ uv run --no-sync python scripts/real/research.py prepare --zero-unit percent
 
 ## 4. Computational smoke test (no forecast performance)
 
+First the dividend counts (seconds; it also writes a private list of the excluded
+dividends, which you should not send):
+
+```bash
+uv run --no-sync python scripts/real/research.py fingerprints --zero-unit percent
+```
+
+Its first line is a count-only dividend summary:
+`dividends kept: {...}; excluded for their declaration date: 3, of which N have a kept
+dividend on the same ex-date (no dividend lost) and M do not (details, private: ...)`.
+**Send me that line** (it has counts only). The private details file,
+`data/wrds/research/real/dividend-issues.local.txt`, lists the ex-dates and amounts. Read
+it yourself if you like (`cat` it), but do not send it.
+
+Then the smoke test:
+
 ```bash
 uv run --no-sync python scripts/real/research.py smoke --zero-unit percent --sessions 260
 ```
 
-It fits all 24 implemented methods once on the first 260 sessions, and prints the fit
-failures, fit seconds, peak memory and the input report. **No target is scored.** Please
-send me its output: it contains no prices.
+- It loads **only the first 260 sessions**: an exact prefix of the market, about 0.3 GiB
+  and a few seconds.
+- It observes them in parallel, with **CPU cores − 2 workers** (at most 6; `--workers N`
+  overrides; the default also keeps within 60% of your memory). Each worker uses up to
+  about 1 GiB.
+- It then fits all 24 implemented methods once. **No target is scored.**
+- Every line is time-stamped. Observation reports about once a minute with the time left.
+
+**Expect it to take a while.** Each American (SPY) quote needs its own pricing table,
+about 0.09 s of CPU; on the synthetic benchmark of your panel's size that is about 8
+CPU-hours for 260 sessions, so about 1.3 hours with 6 workers. Your Mac may well be faster
+per core. At the end it prints:
+- `observed 260 sessions in ... s: ... ms of CPU per American quote`;
+- `projection for one evaluation run (... American quotes): about ... h with N worker(s)`,
+  which is the observation time of each `evaluate` run on your real panel;
+- the fit seconds and peak memory.
+
+**Please send me its whole output.** It contains no prices or dates. Activity Monitor
+should show the Python processes together well under 8 GB, and swap should not grow. If
+it grows, stop the run (Ctrl-C) and send me the last lines.
 
 ## 5. Experiment registration (your review and explicit authorization)
 
@@ -161,7 +200,10 @@ The registry is `artifacts/real/registry.jsonl` (private, git-ignored, hash-chai
 
 ## 6. Development-period evaluation (2015–2023; resumable)
 
-Run the two horizons one after the other, not at the same time (memory):
+Run the two horizons one after the other, not at the same time. Each run loads the full
+market (about 1 GiB) and observes all 2,264 sessions in parallel; the smoke test's
+projection says how long that takes. Then it forecasts fold by fold, with progress lines.
+Expected peak memory: see `docs/phase10/memory-hotfix-10a.md` §3, well within 16 GB.
 
 ```bash
 uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
@@ -197,8 +239,10 @@ uv run --no-sync python scripts/real/research.py evaluate --zero-unit percent \
 `<stamp>` is the directory name `ls` printed, for example `20261226T140512123456Z`. A
 relative path is taken from the current folder (the clone), and an absolute path also
 works. Completed folds are reused only under the identical binding, and the resumption is
-logged. Expect several hours per horizon; the smoke step's fit seconds give a better
-estimate.
+logged. A resumed run observes all sessions again before reusing the completed folds.
+Expect many hours per horizon (see the smoke projection); leave the Mac plugged in, with
+sleep disabled (`caffeinate -i` before the command keeps it awake, for example
+`caffeinate -i uv run --no-sync python scripts/real/research.py evaluate ...`).
 - results (private): `data/wrds/reports/local/REAL-10A-DEV-H<h>/<stamp>/results.json`;
 - summary (shareable): `data/wrds/reports/shareable/REAL-10A-DEV-H<h>/<stamp>.json`
   (status, and the aggregate tests only if VALID).

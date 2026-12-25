@@ -99,6 +99,7 @@ __all__ = [
     "COLUMNS",
     "COLUMNS_SHA256",
     "DATASET",
+    "DECLARATION_REASONS",
     "MISSING",
     "DistributionBatch",
     "OptionIdMap",
@@ -644,6 +645,8 @@ class DistributionBatch:
     flagged: dict[str, int] = field(default_factory=dict)
     #: shareable exclusion counts per underlying and reason
     excluded_by_underlying: dict[str, dict[str, int]] = field(default_factory=dict)
+    #: LOCAL: (underlying, ex-date, amount or None, reason) of each excluded row with an ex-date
+    excluded_rows: list[tuple[str, date, float | None, str]] = field(default_factory=list)
 
 
 #: a declaration this long before its ex-date is not a plausible declaration of that dividend
@@ -654,6 +657,8 @@ _BAD_DECLARATION = "declaration date invalid (placeholder or outside the calenda
 _EARLY_DECLARATION = (
     f"declaration date implausible (more than {MAX_DECLARATION_LEAD_DAYS} days before the ex-date)"
 )
+#: the exclusion reasons that mean "no usable declaration date"
+DECLARATION_REASONS = frozenset({_NO_DECLARATION, _BAD_DECLARATION, _EARLY_DECLARATION})
 
 
 def _in_calendar(x: Any, calendar: TradingCalendar) -> date | None:
@@ -693,11 +698,16 @@ def normalize_distributions(
     by_und: dict[str, Counter[str]] = {}
     c = "distribution"
 
-    def drop(und: str, reason: str, note: str | None = None) -> None:
+    dropped: list[tuple[str, date, float | None, str]] = []
+
+    def drop(und: str, reason: str, note: str | None = None, ex_: date | None = None,
+             amount_: float | None = None) -> None:  # fmt: skip
         excluded[reason] += 1
         by_und.setdefault(und, Counter())[reason] += 1
         if note:
             issues.append(note)
+        if ex_ is not None:
+            dropped.append((und, ex_, amount_, reason))
 
     for row in rows:
         und = ticker_by_secid.get(int(_col(row, c, "secid")))
@@ -732,14 +742,17 @@ def normalize_distributions(
         decl_raw = _col(row, c, "declare_date")
         amount = _plain(_col(row, c, "amount"))
         if decl_raw is None or amount is None or amount < 0:
-            drop(und, _NO_DECLARATION)
+            drop(und, _NO_DECLARATION, f"{und} {ex}: declare_date {decl_raw!r}, amount {amount!r}"
+                 " -> excluded", ex, amount)  # fmt: skip
             continue
         decl = _in_calendar(decl_raw, calendar)
         if decl is None:  # never replaced by another date: the amount's publication is unknown
-            drop(und, _BAD_DECLARATION, f"{und} {ex}: declare_date {decl_raw!r} -> excluded")
+            drop(und, _BAD_DECLARATION, f"{und} {ex}: declare_date {decl_raw!r}, amount {amount}"
+                 " -> excluded", ex, amount)  # fmt: skip
             continue
         if (ex - decl).days > MAX_DECLARATION_LEAD_DAYS:
-            drop(und, _EARLY_DECLARATION, f"{und} {ex}: declare_date {decl} -> excluded")
+            drop(und, _EARLY_DECLARATION, f"{und} {ex}: declare_date {decl}, amount {amount}"
+                 " -> excluded", ex, amount)  # fmt: skip
             continue
         if not calendar.is_session(ex):
             drop(und, "ex-date is not a session")
@@ -778,6 +791,7 @@ def normalize_distributions(
         dict(sorted(excluded.items())),
         dict(sorted(flagged.items())),
         {u: dict(sorted(v.items())) for u, v in sorted(by_und.items())},
+        dropped,
     )
 
 
