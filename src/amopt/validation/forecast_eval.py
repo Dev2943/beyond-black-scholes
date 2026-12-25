@@ -136,9 +136,37 @@ class EvalConfig:
     window_policy: str = "returns_only"
 
 
-def observe_all(mk: SyntheticMarket, tables: TableCache, last: int) -> dict[int, DayObs]:
-    """Observations of days 0..last, each from information up to that day only."""
-    return {d: observe(History(mk, d), d, tables) for d in range(last + 1)}
+def observe_all(
+    mk: SyntheticMarket,
+    tables: TableCache,
+    last: int,
+    *,
+    workers: int = 1,
+    progress: Callable[[str], None] | None = None,
+) -> dict[int, DayObs]:
+    """Observations of days 0..last, each from information up to that day only. With
+    ``workers`` > 1 and a real market, the days are observed in parallel processes
+    (``parallel_observe``): the same observations. ``progress`` gets a line about every
+    minute, with an estimate of the time left."""
+    if workers > 1:
+        from amopt.forecasting.real_data import RealMarket
+        from amopt.validation.parallel_observe import observe_parallel
+
+        real: Any = mk  # the signature names the synthetic market; RealMarket is also one
+        if isinstance(real, RealMarket):  # synthetic markets are observed serially
+            return observe_parallel(real, tables, last, workers=workers, progress=progress)
+    out: dict[int, DayObs] = {}
+    t0 = time.perf_counter()
+    next_report = 60.0
+    for d in range(last + 1):
+        out[d] = observe(History(mk, d), d, tables)
+        el = time.perf_counter() - t0
+        if progress is not None and (el >= next_report or d == last):
+            eta = (last - d) * el / (d + 1)
+            progress(f"observed {d + 1:,}/{last + 1:,} sessions in {el:.0f} s; "
+                     f"about {eta / 60:.0f} min left")  # fmt: skip
+            next_report = el + 60.0
+    return out
 
 
 def _bucket_m(x: float) -> str:
@@ -317,7 +345,7 @@ def _forecast_origin(
             fails[f"{name}:lookahead_detail:{str(e)[:60]}"] += 1
             status[name] = np.full(len(tgt), ERROR, np.int8)
             return
-        except (ValueError, FloatingPointError, np.linalg.LinAlgError) as e:
+        except (ValueError, ArithmeticError, np.linalg.LinAlgError) as e:  # never a crash
             fails[f"{name}:{type(e).__name__}"] += 1
             status[name] = np.full(len(tgt), ERROR, np.int8)
             return
@@ -440,6 +468,8 @@ def _fit_all(
             failed[name] = f"lookahead: {str(e)[:150]}"
         except (ValueError, np.linalg.LinAlgError) as e:
             failed[name] = str(e)[:160]
+        except ArithmeticError as e:  # overflow etc.: a fit failure, never a crashed run
+            failed[name] = f"{type(e).__name__}: {str(e)[:140]}"
         cost[name] = time.perf_counter() - t0
     if "persistence_dist" in names:
         pdm = PersistenceDist()
@@ -1040,6 +1070,7 @@ def leakage_checks(
     cfg: EvalConfig,
     origins: Sequence[int],
     factory: MethodFactory | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """L1 (future deleted) and L2 (future perturbed): the run at origin t on the altered
     market must equal the run on the full market in method set, fit failures, targets,
@@ -1056,7 +1087,9 @@ def leakage_checks(
             ("L1_truncated", mk.truncated(t)),
             ("L2_perturbed", mk.perturbed(t, 99)),
         ):
-            o2 = observe_all(alt, tables, t)
+            if progress is not None:
+                progress(f"leakage {label} at origin {t}: re-observing {t + 1:,} sessions")
+            o2 = observe_all(alt, tables, t, progress=progress)
             checks[label] = _compare_runs(base, _run_origin(alt, o2, tables, cfg, cut, t, factory),
                                           cfg.methods)  # fmt: skip
         alt6 = mk.truncated(cut)

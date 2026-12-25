@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import Counter
 from collections.abc import Sequence
@@ -231,7 +232,22 @@ def dividend_schedule(
 
 @dataclass
 class TableCache:
-    """American tables keyed by (contract, valuation day, dividend schedule)."""
+    """American tables keyed by (contract, valuation day, dividend schedule, rate, tau).
+
+    A table is a deterministic function of its key, so what the cache keeps changes cost,
+    never a value. By default it keeps every table (the synthetic studies). For the real
+    panel (Phase 10A memory hotfix) two options bound memory:
+
+    * ``max_tables``: keep at most that many tables, least recently used first out. An
+      origin's target tables are built once and shared by every method, so a capacity
+      above one origin's American targets loses nothing.
+    * ``memo_observations``: an observation needs a table only to invert ONE implied
+      volatility. With this set, ``observe`` keeps the inverted value (or the failure), keyed
+      by a digest of every input (table key, mid and spot), and drops the table: 24 bytes
+      per American quote instead of about 15 KiB. An identical re-observation (the leakage
+      checks re-observe the days before each origin) gets the identical value; any differing
+      input, which is what a leak would look like, is a different key and is recomputed.
+    """
 
     rate: float
     tables: dict[tuple[int, int, tuple[tuple[float, float], ...], float], AmericanTable] = field(
@@ -239,6 +255,10 @@ class TableCache:
     )
     built: int = 0
     failures: Counter[str] = field(default_factory=Counter)
+    max_tables: int | None = None
+    memo_observations: bool = False
+    iv_memo: dict[bytes, float | str] = field(default_factory=dict)
+    memo_hits: int = 0
 
     def get(
         self,
@@ -256,14 +276,62 @@ class TableCache:
         r = self.rate if rate is None else rate
         T = (c.expiry - day) * dt if tau is None else tau
         key = (c.cid, day, schedule, r)
-        if key not in self.tables:
+        tb = self.tables.get(key)
+        if tb is None:
             try:
-                self.tables[key] = build_table(c.strike, T, r, q, call=c.call, dividends=schedule)
+                tb = build_table(c.strike, T, r, q, call=c.call, dividends=schedule)
                 self.built += 1
             except (TableError, ValueError) as e:
                 self.failures[type(e).__name__] += 1
                 return None
-        return self.tables[key]
+            self.tables[key] = tb
+            if self.max_tables is not None and len(self.tables) > self.max_tables:
+                del self.tables[next(iter(self.tables))]  # the least recently used
+        elif self.max_tables is not None:  # mark as most recently used
+            del self.tables[key]
+            self.tables[key] = tb
+        return tb
+
+    def observed_iv(
+        self,
+        c: ContractSpec,
+        day: int,
+        dt: float,
+        q: float,
+        schedule: tuple[tuple[float, float], ...],
+        rate: float,
+        tau: float,
+        mid: float,
+        spot: float,
+    ) -> float:
+        """The implied volatility of an American quote, exactly as
+        ``get(...).implied_vol(mid, spot)`` (NaN when the table fails): memoized without the
+        table when ``memo_observations`` is set."""
+        if not self.memo_observations:
+            tb = self.get(c, day, dt, q, schedule, rate, tau)
+            return tb.implied_vol(mid, spot) if tb is not None else math.nan
+        key = hashlib.blake2b(
+            repr((c.cid, c.strike, c.call, day, schedule, rate, tau, q, mid, spot)).encode(),
+            digest_size=16,
+        ).digest()
+        hit = self.iv_memo.get(key)
+        if hit is not None:
+            self.memo_hits += 1
+            if isinstance(hit, str):  # a failed build: counted again, as a rebuild would be
+                self.failures[hit] += 1
+                return math.nan
+            return hit
+        T = (c.expiry - day) * dt if tau is None else tau
+        try:
+            tb = build_table(c.strike, T, rate, q, call=c.call, dividends=schedule)
+            self.built += 1
+        except (TableError, ValueError) as e:
+            self.failures[type(e).__name__] += 1
+            self.iv_memo[key] = type(e).__name__
+            return math.nan
+        v = tb.implied_vol(mid, spot)
+        self.iv_memo[key] = float(v)
+        return float(v)
 
 
 def bs_price(S: F64, K: F64, T: F64, r: float, q: float, sig: F64, call: F64) -> F64:
@@ -321,8 +389,7 @@ def observe(h: History, day: int, tables: TableCache) -> DayObs:
         if c.american:
             sched = dividend_schedule(h, c.underlying, day, day, c.expiry)
             r_d = h.rate(day, T)  # the day's own curve: information at ``day``
-            tb = tables.get(c, day, data.dt, q, sched, r_d, T)
-            v = tb.implied_vol(float(mid[i]), S) if tb is not None else math.nan
+            v = tables.observed_iv(c, day, data.dt, q, sched, r_d, T, float(mid[i]), S)
         else:
             res = implied_vol(float(mid[i]), S, c.strike, T, h.rate(day, T), q, is_call=c.call)
             v = res.iv if res.ok else math.nan

@@ -18,6 +18,11 @@ Entry point: `scripts/real/research.py`.
 The full-download verification, reconciliation and processing steps are in
 `docs/phase10/mac-commands.md` (Phase 10A).
 
+Memory and runtime (Phase 10A memory hotfix, `docs/phase10/memory-hotfix-10a.md`): the panel
+is read in bounded memory; `smoke` loads only its sessions; `smoke` and `evaluate` observe
+sessions in parallel (`--workers N`; identical results; default CPU cores − 2, at most 6,
+within 60% of memory) and print time-stamped progress.
+
 Run every command from the clone's top folder. Relative paths (`--registration`,
 `--resume`, the selection run directories) are taken from the current folder.
 

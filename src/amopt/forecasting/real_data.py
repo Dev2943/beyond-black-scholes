@@ -47,11 +47,12 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import itertools
 import json
 import math
 import tomllib
 from collections import Counter, defaultdict
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -509,6 +510,37 @@ def holdout_sessions(
     return list(cal.sessions(max(protocol.holdout_start, protocol.start), end))
 
 
+def _filled(t: pa.Table, name: str, fill: Any, dtype: Any) -> NDArray[Any]:
+    """A column as numpy, nulls replaced by ``fill`` (the whole-table read's ``or 0.0`` and
+    ``bool(None)``)."""
+    return np.asarray(t.column(name).fill_null(fill).to_numpy(zero_copy_only=False), dtype)
+
+
+def peak_rss_gib() -> float:
+    """This process's peak resident memory in GiB (ru_maxrss: bytes on macOS, KiB on Linux)."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return float(peak / 2**30 if sys.platform == "darwin" else peak / 2**20)
+
+
+def panel_counts(panel: Path, through: date | None = None) -> dict[str, int]:
+    """Rows and American rows of a panel (optionally up to ``through``), from two columns
+    read one row group at a time: cheap, for runtime projections."""
+    pf = pq.ParquetFile(panel)
+    rows = american = 0
+    for g in range(pf.metadata.num_row_groups):
+        t = pf.read_row_group(g, columns=["date", "american"])
+        if through is not None:
+            keep = t.column("date").to_numpy().astype("datetime64[D]") <= np.datetime64(through)
+            t = t.filter(pa.array(keep))
+        rows += t.num_rows
+        american += int(np.asarray(t.column("american").fill_null(False).to_numpy(
+            zero_copy_only=False), bool).sum())  # fmt: skip
+    return {"rows": rows, "american": american}
+
+
 # ------------------------------------------------------------------- the market
 @dataclass
 class RealMarket:
@@ -643,76 +675,183 @@ class RealMarket:
         curves: Mapping[date, Sequence[tuple[int, float]]],
         cal: TradingCalendar | None = None,
         input_report: Mapping[str, Any] | None = None,
+        through: date | None = None,
+        progress: Callable[[str], None] | None = None,
     ) -> RealMarket:
         """Inputs as produced by ``real_inputs.supporting_inputs`` (the validated adapters):
         ``spots``: the underlying per date (absent where the adapter has no usable value);
         ``dividends``: per underlying (ex date, cash amount, the session from whose open the
         dividend is public); ``curves``: per date, (days, decimal continuously compounded
         rate) points. Dividends the adapter excludes (no declaration date, cancelled,
-        approximate, non-USD, non-cash) never reach the market."""
+        approximate, non-USD, non-cash) never reach the market.
+
+        **Bounded memory** (Phase 10A memory hotfix): the panel is read one row group (one
+        session) at a time, with only the columns the market uses, into numpy arrays. No
+        Python object is made per row: contracts are dictionary-encoded per row group, and
+        a ``ContractSpec`` is made once per contract. Contract numbering and the order of
+        quotes within a session equal a whole-table read in file order.
+
+        ``through``: the market of the sessions up to ``through`` only, for runs that need
+        no later session (the smoke test). It equals ``from_panel(...).truncated(t)`` for the
+        session t = ``through``: the same sessions, quotes, spots, curves, contract numbers
+        and day indices (indices are taken on the full development calendar), and only
+        dividends public by then. Later row groups are not read (their dates come from the
+        file's statistics). ``progress`` receives a line about every 5% of the row groups."""
+        import time
+
         cal = cal or TradingCalendar()
-        t = pq.read_table(panel)
-        if t.num_rows and max(t.column("date").to_pylist()) >= protocol.holdout_start:
-            raise ValueError("the panel contains holdout days: rebuild it")
-        days = session_days(protocol.start, protocol.validation_end, cal)
-        idx = {d: i for i, d in enumerate(days)}
+        full_days = session_days(protocol.start, protocol.validation_end, cal)
+        if through is not None and through < full_days[0]:
+            raise ValueError(f"through {through} is before the first session {full_days[0]}")
+        days = full_days if through is None else [d for d in full_days if d <= through]
+        end = days[-1]
+        idx = {d: i for i, d in enumerate(full_days)}
+        days64 = np.array(full_days, dtype="datetime64[D]")
 
         def day_index(d: date) -> int:
-            """The session index of ``d``, or of the first session after it."""
+            """The session index of ``d``, or of the first session after it (full calendar)."""
             if d in idx:
                 return idx[d]
-            if d <= days[-1]:
-                return idx[cal.next_session(d)] if d >= days[0] else 0
-            return len(days) - 1 + cal.sessions_between(days[-1], d)
+            if d <= full_days[-1]:
+                return idx[cal.next_session(d)] if d >= full_days[0] else 0
+            return len(full_days) - 1 + cal.sessions_between(full_days[-1], d)
 
+        pf = pq.ParquetFile(panel)
+        names = pf.schema_arrow.names
+        di = names.index("date")
+        n_groups = pf.metadata.num_row_groups
+        # the holdout guard over the WHOLE file, before anything is built: statistics first,
+        # the date column where a row group has none
+        bounds: list[tuple[date, date] | None] = []
+        for g in range(n_groups):
+            rg = pf.metadata.row_group(g)
+            st = rg.column(di).statistics
+            if rg.num_rows == 0:
+                bounds.append(None)
+                continue
+            if st is not None and st.has_min_max:
+                lo, hi = st.min, st.max
+            else:
+                col = pf.read_row_group(g, columns=["date"]).column(0).to_numpy()
+                lo, hi = (x.astype("datetime64[D]").astype(object) for x in (col.min(), col.max()))
+            if hi >= protocol.holdout_start:
+                raise ValueError("the panel contains holdout days: rebuild it")
+            bounds.append((lo, hi))
+        use = ["date", "contract_id", "underlying", "american", "call", "strike", "expiry",
+               "root", "settlement", "bid", "ask", "origin_ok", "calib_ok"]  # fmt: skip
         cid_of: dict[str, int] = {}
         contracts: list[ContractSpec] = []
         exp_dates: dict[int, date] = {}
-        per_day: dict[int, list[tuple[int, float, float, bool, bool]]] = defaultdict(list)
-        for r in t.to_pylist():
-            i = idx.get(r["date"])
-            if i is None:
-                continue
-            k = r["contract_id"]
-            if k not in cid_of:
-                cid_of[k] = len(contracts)
-                contracts.append(
-                    ContractSpec(len(contracts), r["underlying"], r["american"], r["call"],
-                                 r["strike"], day_index(r["expiry"]), i, root=r["root"],
-                                 settlement=r["settlement"], key=k)
-                )  # fmt: skip
-                exp_dates[cid_of[k]] = r["expiry"]
-            per_day[i].append((cid_of[k], r["bid"] or 0.0, r["ask"] or 0.0,
-                               bool(r["origin_ok"]), bool(r["calib_ok"])))  # fmt: skip
-        quotes = []
-        for i in range(len(days)):
-            q = per_day.get(i, [])
-            quotes.append(
-                QuoteBlock(
-                    np.array([x[0] for x in q], np.int64),
-                    np.array([x[1] for x in q], float),
-                    np.array([x[2] for x in q], float),
-                    np.array([x[3] for x in q], bool),
-                    np.array([x[4] for x in q], bool),
-                )
-            )
+        exp_index: dict[date, int] = {}
+        parts: dict[str, list[NDArray[Any]]] = {
+            k: [] for k in ("day", "cid", "bid", "ask", "o", "c")
+        }
+        t0, rows_seen, rows_kept, every = time.perf_counter(), 0, 0, max(1, n_groups // 20)
+        spans = [x for x in bounds if x is not None]
+        # prepare_panel writes sessions in date order: then a contract's number never depends on
+        # a later row group, and the row groups after ``through`` need not be read. Otherwise
+        # (any other file) every row group numbers contracts, as a whole-table read would.
+        ordered = all(a_[1] <= b_[0] for a_, b_ in itertools.pairwise(spans))
+        for g in range(n_groups):
+            b = bounds[g]
+            if b is not None and (b[0] <= end or not ordered):
+                t = pf.read_row_group(g, columns=use)
+                rows_seen += t.num_rows
+                d64 = t.column("date").to_numpy().astype("datetime64[D]")
+                pos = np.minimum(np.searchsorted(days64, d64), len(days64) - 1)
+                keep = days64[pos] == d64  # sessions of the development calendar
+                if ordered:
+                    keep &= pos < len(days)  # and of this market
+                if keep.any():
+                    t = t.filter(pa.array(keep))
+                    pos = pos[keep]
+                    enc = t.column("contract_id").combine_chunks().dictionary_encode()
+                    local = enc.indices.to_numpy(zero_copy_only=False).astype(np.int64)
+                    uniq = enc.dictionary.to_pylist()
+                    # new contracts in order of first appearance (a whole-table read's order)
+                    first = np.full(len(uniq), len(local), np.int64)
+                    np.minimum.at(first, local, np.arange(len(local)))
+                    new = [k for k in np.argsort(first, kind="stable") if uniq[k] not in cid_of]
+                    if new:
+                        rows = t.take(pa.array(first[new])).to_pylist()
+                        for k, r in zip(new, rows, strict=True):
+                            n = len(contracts)
+                            ex = r["expiry"]
+                            if ex not in exp_index:
+                                exp_index[ex] = day_index(ex)
+                            cid_of[uniq[k]] = n
+                            contracts.append(
+                                ContractSpec(n, r["underlying"], r["american"], r["call"],
+                                             r["strike"], exp_index[ex], int(pos[first[k]]),
+                                             root=r["root"], settlement=r["settlement"],
+                                             key=uniq[k])
+                            )  # fmt: skip
+                            exp_dates[n] = ex
+                    gid = np.array([cid_of[u] for u in uniq], np.int64)[local]
+                    inside = pos < len(days)  # quotes of this market's sessions only
+                    if not inside.all():
+                        t, pos, gid = t.filter(pa.array(inside)), pos[inside], gid[inside]
+                    parts["day"].append(pos.astype(np.int32))
+                    parts["cid"].append(gid)
+                    parts["bid"].append(_filled(t, "bid", 0.0, float))
+                    parts["ask"].append(_filled(t, "ask", 0.0, float))
+                    parts["o"].append(_filled(t, "origin_ok", False, bool))
+                    parts["c"].append(_filled(t, "calib_ok", False, bool))
+                    rows_kept += len(pos)
+                del t
+            if progress is not None and ((g + 1) % every == 0 or g + 1 == n_groups):
+                progress(f"panel: row group {g + 1:,}/{n_groups:,}; {rows_kept:,} rows, "
+                         f"{len(contracts):,} contracts; {time.perf_counter() - t0:.0f} s; "
+                         f"peak memory {peak_rss_gib():.2f} GiB")  # fmt: skip
+        cat = {k: (np.concatenate(v) if v else np.zeros(0)) for k, v in parts.items()}
+        del parts
+        order = np.argsort(cat["day"], kind="stable")  # file order kept within a session
+        for name in cat:
+            cat[name] = cat[name][order]
+        del order
+        cuts = np.searchsorted(cat["day"], np.arange(1, len(days)))
+        split = {k: np.split(cat[k], cuts) for k in ("cid", "bid", "ask", "o", "c")}
+        quotes = [
+            QuoteBlock(split["cid"][i].astype(np.int64, copy=False), split["bid"][i],
+                       split["ask"][i], split["o"][i].astype(bool, copy=False),
+                       split["c"][i].astype(bool, copy=False))
+            for i in range(len(days))
+        ]  # fmt: skip
+        del cat, split
         sp = {u: np.array([spots.get(u, {}).get(d, math.nan) for d in days])
               for u in protocol.underlyings}  # fmt: skip
+        last = len(days) - 1
         divs: dict[str, list[DividendInfo]] = {}
         for u, v in dividends.items():
             lst = []
             for ex, amt, known_on in v:
                 if known_on is None:
                     raise ValueError("every dividend needs the session it became public")
-                lst.append(DividendInfo(u, day_index(ex), float(amt), day_index(known_on)))
+                info_ = DividendInfo(u, day_index(ex), float(amt), day_index(known_on))
+                if through is None or info_.declared <= last:  # truncated(): public by then
+                    lst.append(info_)
             divs[u] = lst
-        cv = {idx[d]: list(c) for d, c in curves.items() if d in idx}
+        cv = {idx[d]: list(c) for d, c in curves.items() if d in idx and idx[d] <= last}
+        n_am = 0
+        is_am = np.array([c.american for c in contracts], bool)
+        for q in quotes:
+            if q.cids.size:
+                n_am += int(is_am[q.cids].sum())
         info = {
             "source": "OptionMetrics (local, private)",
             "panel": str(panel),
+            "through": None if through is None else end.isoformat(),
+            "rows": rows_kept,
+            "american_quotes": n_am,
+            "contracts": len(contracts),
             "sessions_without_quotes": sum(1 for q in quotes if q.cids.size == 0),
             "sessions_without_spot": {u: int(np.isnan(s).sum()) for u, s in sp.items()},
             "inputs": dict(input_report or {}),
         }
+        if progress is not None:
+            progress(f"market: {len(days):,} sessions, {rows_kept:,} quotes "
+                     f"({n_am:,} American), {len(contracts):,} contracts in "
+                     f"{time.perf_counter() - t0:.0f} s; "
+                     f"peak memory {peak_rss_gib():.2f} GiB")  # fmt: skip
         return cls(days, contracts, quotes, sp, divs, cv, dict(protocol.index_yield),
                    len(days), exp_dates, params=info, _cal=cal)  # fmt: skip

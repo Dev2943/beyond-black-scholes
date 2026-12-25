@@ -99,9 +99,12 @@ def fit_garch(r: F64) -> GARCH:
     v0 = float(np.var(x))
 
     def nll(z: F64) -> float:
-        a = 1 / (1 + math.exp(-z[1]))
-        b = (1 - a) / (1 + math.exp(-z[2]))  # alpha + beta < 1 by construction
-        om = v0 * (1 - a - b) * math.exp(z[0])
+        try:
+            a = 1 / (1 + math.exp(-z[1]))
+            b = (1 - a) / (1 + math.exp(-z[2]))  # alpha + beta < 1 by construction
+            om = v0 * (1 - a - b) * math.exp(z[0])
+        except OverflowError:  # the search left the representable region: infeasible, as
+            return 1e12  # below (it used to crash the fit; every other value is unchanged)
         s2 = _garch_path(np.array([om, a, b]), x, v0)
         if np.any(s2 <= 0) or not np.all(np.isfinite(s2)):
             return 1e12
@@ -118,9 +121,12 @@ def fit_garch(r: F64) -> GARCH:
         if best is None or res.fun < best.fun:
             best = res
     assert best is not None
-    a = 1 / (1 + math.exp(-best.x[1]))
-    b = (1 - a) / (1 + math.exp(-best.x[2]))
-    om = v0 * (1 - a - b) * math.exp(best.x[0])
+    try:
+        a = 1 / (1 + math.exp(-best.x[1]))
+        b = (1 - a) / (1 + math.exp(-best.x[2]))
+        om = v0 * (1 - a - b) * math.exp(best.x[0])
+    except OverflowError as e:
+        raise ValueError("GARCH fit left the representable parameter region") from e
     s2 = _garch_path(np.array([om, a, b]), x, v0)
     return GARCH(om, a, b, mu, s2, x / np.sqrt(s2), bool(best.success), str(best.message))
 

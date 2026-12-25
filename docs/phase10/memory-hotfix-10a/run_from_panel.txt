@@ -1,0 +1,19 @@
+"""Peak memory and time of RealMarket.from_panel in a fresh process (benchmark harness)."""
+import json, pickle, resource, sys, time
+from datetime import date
+from pathlib import Path
+from amopt.forecasting.real_data import RealMarket, RealProtocol
+panel, inputs, root = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+through = date.fromisoformat(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != "-" else None
+inp = pickle.load(open(inputs, "rb"))
+proto = RealProtocol.from_toml(root / "configs/real/protocol.toml")
+base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+t0 = time.perf_counter()
+kw = {"through": through} if through else {}
+mk = RealMarket.from_panel(panel, proto, spots=inp["spots"], dividends=inp["dividends"], curves=inp["curves"], **kw)
+el = time.perf_counter() - t0
+peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+n_q = sum(mk.quotes(i).cids.size for i in range(mk.n_days))
+print(json.dumps({"rows_in_market": n_q, "sessions": mk.n_days, "contracts": len(mk.contracts),
+                  "seconds": round(el, 1), "peak_rss_gib": round(peak / 2**20, 2),
+                  "rss_before_load_gib": round(base / 2**20, 2)}))

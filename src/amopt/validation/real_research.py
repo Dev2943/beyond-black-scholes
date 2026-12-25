@@ -325,11 +325,13 @@ def run_registered(
     rerun_reason: str | None = None,
     progress: Callable[[str], None] | None = None,
     resume: Path | None = None,
+    observe_workers: int = 1,
 ) -> dict[str, Any]:
     """``actual_binding``: code, lock, vintage, seeds, inputs (panel_sha256, inputs_sha256,
     protocol_sha256) as computed for THIS run. ``resume``: an INCOMPLETE run directory of the
     same experiment, started with the identical binding (Phase 10A); its completed folds are
-    reused, and the resumption is logged."""
+    reused, and the resumption is logged. ``observe_workers``: processes observing sessions
+    in parallel (identical observations; not part of the binding)."""
     prereg = Preregistration.from_toml(registration)
     reg = Registry(registry)
     entries = reg.verify()
@@ -366,7 +368,7 @@ def run_registered(
         if not bf.exists() or json.loads(bf.read_text()) != started:
             raise SystemExit("STOP: the run to resume was started with a different binding")
         reg.log("resume", prereg.experiment_id, {"run_dir": str(resume.relative_to(out_local))})
-        args = (out_local, out_shareable, assert_shareable, rerun_reason, progress)
+        args = (out_local, out_shareable, assert_shareable, rerun_reason, progress, observe_workers)
         return _execute(prereg, reg, market, rs, rr, H, actual_binding, resume, resume.name, *args)
     done = [
         e for e in entries if e["experiment_id"] == prereg.experiment_id and e["kind"] == "results"
@@ -381,7 +383,8 @@ def run_registered(
     run_dir.mkdir(parents=True)
     (run_dir / "binding.json").write_text(json.dumps(started))
     return _execute(prereg, reg, market, rs, rr, H, actual_binding, run_dir, stamp, out_local,
-                    out_shareable, assert_shareable, rerun_reason, progress)  # fmt: skip
+                    out_shareable, assert_shareable, rerun_reason, progress,
+                    observe_workers)  # fmt: skip
 
 
 def _execute(
@@ -399,9 +402,16 @@ def _execute(
     assert_shareable: Callable[[Any], None],
     rerun_reason: str | None,
     progress: Callable[[str], None] | None,
+    observe_workers: int = 1,
 ) -> dict[str, Any]:
-    tables = TableCache(rate=math.nan)  # every rate is explicit (rate_on / frozen at origins)
-    obs = fe.observe_all(market, tables, market.holdout_start - 1)  # type: ignore[arg-type]
+    # every rate is explicit (rate_on / frozen at origins). Bounded memory (Phase 10A memory
+    # hotfix): observation tables are not kept, only their inverted values (memo), and at
+    # most 4,096 target tables (one origin needs far fewer); values are unchanged
+    tables = TableCache(rate=math.nan, max_tables=4096, memo_observations=True)
+    if progress is not None:
+        progress(f"observing {market.holdout_start:,} sessions with {observe_workers} worker(s)")
+    obs = fe.observe_all(market, tables, market.holdout_start - 1,  # type: ignore[arg-type]
+                         workers=observe_workers, progress=progress)  # fmt: skip
     cfg = fe.EvalConfig(horizon=H, n_draws=rs.n_draws, initial_window=rr.initial_window,
                         test_size=rr.test_size, origin_step=rr.origin_step, methods=rs.methods,
                         seed=int(rs.seeds.get("draws", 0)))  # fmt: skip
@@ -412,7 +422,10 @@ def _execute(
                       checkpoint=run_dir / "folds", run_key=run_key)  # fmt: skip
     summ = fe.summarize(res, cfg.methods)
     origins = [market.days.index(date.fromisoformat(d)) for d in rr.leakage_origins]
-    leak = fe.leakage_checks(market, tables, obs, cfg, origins)  # type: ignore[arg-type]
+    if progress is not None:
+        progress(f"leakage checks at {len(origins)} origins (re-observation uses the memo)")
+    leak = fe.leakage_checks(market, tables, obs, cfg, origins,  # type: ignore[arg-type]
+                             progress=progress)  # fmt: skip
     # the registered family, in registration order, every member kept (untestable: p = 1)
     prim = rs.primary(prereg)
     tests: list[dict[str, Any]] = []

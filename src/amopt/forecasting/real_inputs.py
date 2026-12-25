@@ -44,6 +44,7 @@ from typing import Any
 import pyarrow.parquet as pq
 
 from amopt.data.adapters import optionmetrics as om
+from amopt.data.adapters.optionmetrics import DECLARATION_REASONS
 from amopt.data.calendar import NEW_YORK, TradingCalendar
 
 __all__ = ["SupportingInputs", "supporting_inputs", "yield_unit"]
@@ -58,6 +59,8 @@ class SupportingInputs:
     curves: dict[date, list[tuple[int, float]]]
     yields: dict[str, float]
     report: dict[str, Any] = field(default_factory=dict)
+    #: LOCAL diagnostics (dates, raw vendor values): never in the report, never shared
+    local_issues: list[str] = field(default_factory=list)
 
     def fingerprint_view(self) -> dict[str, Any]:
         return {"spots": self.spots, "dividends": self.dividends, "curves": self.curves,
@@ -140,6 +143,20 @@ def supporting_inputs(
     report["dividends_excluded"] = db.excluded
     report["dividends_excluded_by_underlying"] = db.excluded_by_underlying
     report["dividends_flagged"] = db.flagged
+    # an excluded row whose ex-date also has a KEPT dividend of the same underlying loses no
+    # dividend (a vendor duplicate); the others are dividends the market will not know
+    kept_ex = {(d.underlying, d.ex_date) for d in db.dividends}
+    decl = DECLARATION_REASONS
+    dup = [r for r in db.excluded_rows if r[3] in decl and (r[0], r[1]) in kept_ex]
+    lost = [r for r in db.excluded_rows if r[3] in decl and (r[0], r[1]) not in kept_ex]
+    report["dividends_excluded_declaration"] = {
+        "with_a_kept_dividend_on_the_same_ex_date": len(dup),
+        "without_one (dividends unknown to the market)": len(lost),
+    }
+    same = "a kept dividend has the same ex-date (no dividend lost)"
+    alone = "NO kept dividend on this ex-date (unknown to the market)"
+    local = [f"{u} ex {ex}: amount {amt}; {why}; {same if (u, ex) in kept_ex else alone}"
+             for u, ex, amt, why in db.excluded_rows if why in decl]  # fmt: skip
     report["dividends_special_kept"] = sum(1 for d in db.dividends if d.kind == "special")
     # zero curve
     curves: dict[date, list[tuple[int, float]]] = defaultdict(list)
@@ -160,4 +177,5 @@ def supporting_inputs(
         unit = yield_unit(vals)
         yields[u] = sum(vals) / len(vals) / (100.0 if unit == "percent" else 1.0)
         report[f"yield_unit:{u}"] = unit
-    return SupportingInputs(dict(spots), dict(divs), dict(curves), yields, report)
+    return SupportingInputs(dict(spots), dict(divs), dict(curves), yields, report,
+                            [*local, *db.issues])  # fmt: skip

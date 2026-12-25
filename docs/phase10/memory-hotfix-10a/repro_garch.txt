@@ -1,0 +1,11 @@
+"""fit_garch overflow on constant-volatility (iid) returns: the benchmark's SPX path."""
+import numpy as np
+from amopt.forecasting.timeseries import fit_garch
+crashes = 0
+for seed in range(20):
+    r = np.random.default_rng(seed).normal(0.0003, 0.0107, 820)
+    try:
+        fit_garch(r)
+    except OverflowError as e:
+        crashes += 1
+print(f"OverflowError in {crashes} of 20 iid return series of 820 days")

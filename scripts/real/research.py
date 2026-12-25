@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import resource
+import os
 import sys
 import time
 import tomllib
@@ -46,7 +46,10 @@ from amopt.forecasting.real_data import (  # noqa: E402
     RealMarket,
     RealProtocol,
     holdout_months,
+    panel_counts,
+    peak_rss_gib,
     prepare_panel,
+    session_days,
 )
 from amopt.forecasting.real_inputs import supporting_inputs  # noqa: E402
 from amopt.validation import real_registration as rg  # noqa: E402
@@ -95,9 +98,25 @@ def _binding(inp: Any) -> dict[str, Any]:
     }
 
 
-def _market(proto: RealProtocol, inp: Any) -> RealMarket:
+def _market(proto: RealProtocol, inp: Any, through: Any = None) -> RealMarket:
     return RealMarket.from_panel(PANEL, proto, spots=inp.spots, dividends=inp.dividends,
-                                 curves=inp.curves, input_report=inp.report)  # fmt: skip
+                                 curves=inp.curves, input_report=inp.report, through=through,
+                                 progress=_say)  # fmt: skip
+
+
+def _say(line: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {line}", flush=True)
+
+
+def _default_workers() -> int:
+    """Leave two cores free, at most 6, and no more than fit in 60% of physical memory at
+    1 GiB each beside 2 GiB for the main process (benchmark: a worker peaks at ~0.9 GiB)."""
+    cores = (os.cpu_count() or 2) - 2
+    try:
+        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30
+    except (ValueError, OSError, AttributeError):
+        ram = 16.0
+    return max(1, min(6, cores, int(0.6 * ram - 2)))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -113,6 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rerun-reason")
     ap.add_argument("--resume", type=Path, help="evaluate: an incomplete run directory to resume")
     ap.add_argument("--sessions", type=int, default=260)
+    ap.add_argument("--workers", type=int, default=None,
+                    help="processes observing sessions in parallel (identical results); "
+                         "default: CPU cores - 2, at most 6, within 60%% of memory")  # fmt: skip
     return ap
 
 
@@ -147,6 +169,17 @@ def main(argv: list[str] | None = None) -> None:
     proto, splits = _protocol()
     inp = _inputs(proto, splits, a.zero_unit)
     proto = replace(proto, index_yield=inp.yields)
+    # PRIVATE: which dividends were excluded or flagged, and why (dates, raw vendor values)
+    issues = PANEL.parent / "dividend-issues.local.txt"
+    issues.parent.mkdir(parents=True, exist_ok=True)
+    issues.write_text("".join(f"{x}\n" for x in inp.local_issues))
+    dx = inp.report.get("dividends_excluded_declaration", {})
+    dup = dx.get("with_a_kept_dividend_on_the_same_ex_date", 0)
+    _say(f"dividends kept: {inp.report.get('dividends_kept')}; excluded for their declaration "
+         f"date: {sum(dx.values())}, of which {dup} "
+         f"have a kept dividend on the same ex-date (no dividend lost) and "
+         f"{dx.get('without_one (dividends unknown to the market)', 0)} do not (details, private: "
+         f"{os.path.relpath(issues, ROOT)})")  # fmt: skip
     if a.step == "prepare":
         for line in prepare_panel(OUT / "normalized", inp.spots, proto, PANEL):
             print(line, flush=True)
@@ -159,7 +192,8 @@ def main(argv: list[str] | None = None) -> None:
     if a.step == "fingerprints":
         print(json.dumps(binding, indent=1))
         return
-    mk = _market(proto, inp)
+    workers = a.workers or _default_workers()
+    all_days = session_days(proto.start, proto.validation_end)
     if a.step == "draft":
         from amopt.data.readiness import verified_coverage
 
@@ -178,8 +212,9 @@ def main(argv: list[str] | None = None) -> None:
             f"{cov.fingerprint()[:16]}); never read by the development workflow; "
             f"the development evaluation ends {proto.validation_end}"
         )
-        for p in rg.draft(rg.DraftConfig(a.prefix), DRAFTS, binding=binding, days=mk.days,
-                          holdout_start=mk.holdout_start, holdout=hold):  # fmt: skip
+        # the market's sessions and holdout index, without loading the panel
+        for p in rg.draft(rg.DraftConfig(a.prefix), DRAFTS, binding=binding, days=all_days,
+                          holdout_start=len(all_days), holdout=hold):  # fmt: skip
             print("validated draft (not registered):", p)
         return
     if a.step == "smoke":
@@ -188,20 +223,35 @@ def main(argv: list[str] | None = None) -> None:
         from amopt.forecasting.engine import TableCache
         from amopt.validation import forecast_eval as fe
 
+        n = min(a.sessions, len(all_days))
+        # only the sessions the smoke test uses: an exact prefix of the full market
+        mk = _market(proto, inp, through=all_days[n - 1])
+        am = int(mk.params["american_quotes"])
+        _say(f"smoke: observing {n} sessions ({mk.params['rows']:,} quotes, {am:,} American) "
+             f"with {workers} worker(s)")  # fmt: skip
         t0 = time.perf_counter()
-        tables = TableCache(rate=float("nan"))
-        last = min(a.sessions, mk.n_days) - 1
-        obs = fe.observe_all(mk, tables, last)  # type: ignore[arg-type]
-        print(f"observed {last + 1} sessions in {time.perf_counter() - t0:.0f} s")
+        tables = TableCache(rate=float("nan"), max_tables=4096, memo_observations=True)
+        obs = fe.observe_all(mk, tables, n - 1, workers=workers, progress=_say)  # type: ignore[arg-type]
+        t_obs = time.perf_counter() - t0
+        full = panel_counts(PANEL)
+        per = t_obs / max(am, 1)
+        _say(f"observed {n} sessions in {t_obs:.0f} s: {1000 * per * workers:.0f} ms of CPU per "
+             f"American quote (American tables built: {tables.built:,})")  # fmt: skip
+        hours = per * full["american"] / 3600
+        _say(f"projection for one evaluation run (observing all {len(all_days):,} development "
+             f"sessions, {full['american']:,} American quotes): about {hours:.1f} h with "
+             f"{workers} worker(s), before forecasting")  # fmt: skip
         names = (*fe.METHODS_V2, *G_METHODS, *ML_METHODS)  # every implemented method
-        _, failed, _, cost = fe._fit_all(mk, obs, names, last, 1)  # type: ignore[arg-type]
-        print("methods fitted:", len(names), "\nfit failures:", failed)
+        t1 = time.perf_counter()
+        _, failed, _, cost = fe._fit_all(mk, obs, names, n - 1, 1)  # type: ignore[arg-type]
+        _say(f"fitted {len(names)} methods in {time.perf_counter() - t1:.0f} s")
+        print("fit failures:", failed)
         print("fit seconds:", {k: round(v, 2) for k, v in cost.items()})
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        print(f"peak memory {peak / 2**30 if sys.platform == 'darwin' else peak / 2**20:.2f} GiB")
+        print(f"peak memory {peak_rss_gib():.2f} GiB (this process; each worker adds its own)")
         print("market:", json.dumps(mk.params, default=str)[:2000])
         print("no target was scored (no real-market outcome was examined)")
         return
+    mk = _market(proto, inp)
     if a.registration is None:
         sys.exit("evaluate needs --registration")
     seeds = dict(tomllib.loads(a.registration.read_text()).get("seeds", {}))
@@ -209,8 +259,8 @@ def main(argv: list[str] | None = None) -> None:
         registration=a.registration, registry=REG, market=mk,
         actual_binding=binding | {"seeds": seeds},
         out_local=OUT / "reports" / "local", out_shareable=OUT / "reports" / "shareable",
-        assert_shareable=acq.assert_shareable, rerun_reason=a.rerun_reason, progress=print,
-        resume=a.resume,
+        assert_shareable=acq.assert_shareable, rerun_reason=a.rerun_reason, progress=_say,
+        resume=a.resume, observe_workers=workers,
     )  # fmt: skip
     print(json.dumps(res, indent=1))
 
