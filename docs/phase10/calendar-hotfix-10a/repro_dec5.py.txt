@@ -1,0 +1,37 @@
+"""Reproduce the 2018-12-05 failure: a contract listed to expire on the 2018-12-05 closure
+(national day of mourning), observed on the sessions before it. Synthetic data only."""
+import sys, tempfile, traceback
+from datetime import date
+from pathlib import Path
+import pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
+from amopt.forecasting.engine import TableCache
+from amopt.forecasting.real_data import RealMarket, RealProtocol
+from amopt.validation import forecast_eval as fe
+from amopt.validation.synthetic_panel import panel_inputs, write_synthetic_panel
+
+ROOT = Path(sys.argv[1])
+P = RealProtocol.from_toml(ROOT / "configs/real/protocol.toml")
+tmp = Path(tempfile.mkdtemp())
+p = write_synthetic_panel(tmp / "p.parquet", start=date(2018, 11, 1), end=date(2018, 12, 14),
+                          rows_per_session={"SPX": 12, "SPY": 2}, expiries=3)
+t = pq.read_table(p.path)
+fri = pa.scalar(date(2018, 12, 7), pa.date32())
+hit = pc.equal(t["expiry"], fri)
+moved = t.filter(hit)
+moved = moved.set_column(moved.schema.get_field_index("expiry"), "expiry",
+                         pa.array([date(2018, 12, 5)] * moved.num_rows, pa.date32()))
+ids = [s.replace("2018-12-07", "2018-12-05") for s in moved["contract_id"].to_pylist()]
+moved = moved.set_column(moved.schema.get_field_index("contract_id"), "contract_id", pa.array(ids))
+# the listed 2018-12-05 contracts can only trade through 2018-12-04
+moved = moved.filter(pc.less_equal(moved["date"], pa.scalar(date(2018, 12, 4), pa.date32())))
+out = pa.concat_tables([t.filter(pc.invert(hit)), moved]).sort_by([("date", "ascending")])
+pq.write_table(out, tmp / "q.parquet")
+print("rows with expiry 2018-12-05:", moved.num_rows, "sessions", sorted(set(moved["date"].to_pylist()))[:2], "...")
+mk = RealMarket.from_panel(tmp / "q.parquet", P, through=date(2018, 12, 14), **panel_inputs(p))
+try:
+    fe.observe_all(mk, TableCache(rate=float("nan")), mk.n_days - 1)
+    print("observed without error")
+except Exception as e:
+    tb = traceback.extract_tb(e.__traceback__)
+    print("".join(f"{Path(f.filename).name}:{f.lineno} -> {f.name}()\n" for f in tb[-4:]), end="")
+    print(f"{type(e).__name__}: {e}")

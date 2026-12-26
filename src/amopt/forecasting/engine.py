@@ -137,14 +137,24 @@ def rate_at(data: Any, day: int, tau: float | None = None) -> float:
     return float(f(day, tau)) if f is not None else float(data.rate)
 
 
-def years(data: Any, from_day: int, to_day: int | None = None, contract: Any = None) -> float:
+def years(
+    data: Any,
+    from_day: int,
+    to_day: int | None = None,
+    contract: Any = None,
+    *,
+    as_of: int | None = None,
+) -> float:
     """Time in years from the observation of ``from_day`` to ``to_day`` or to ``contract``'s
     expiry: the market's own convention if it has one (real data: Actual/365 calendar time,
     observation at the close, expiry at its AM or PM settlement time), else trading days x dt
-    (the synthetic markets)."""
+    (the synthetic markets). ``as_of``: the day whose knowledge fixes the settlement time
+    (real data; default ``from_day``): a forecast made at t of day t + H passes t."""
     f = getattr(data, "years", None)
     if f is not None:
-        return float(f(from_day, to_day, contract))
+        if as_of is None:
+            return float(f(from_day, to_day, contract))
+        return float(f(from_day, to_day, contract, as_of=as_of))
     end = contract.expiry if contract is not None else to_day
     assert end is not None
     return (end - from_day) * float(data.dt)

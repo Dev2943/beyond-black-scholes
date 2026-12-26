@@ -52,6 +52,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -212,11 +213,16 @@ class ObservationCache:
         workers: int = 1,
         progress: Callable[[str], None] | None = None,
         repair: bool = False,
+        heartbeat: float = 60.0,
         _fail_after: int | None = None,
+        _task: Any = None,
     ) -> dict[str, Any]:
         """Observe and store every missing chunk; resumable. Returns what was done.
         ``repair``: recompute chunks whose bytes do not match the manifest (otherwise those
-        are an error). ``_fail_after``: tests only, simulate an interruption."""
+        are an error). ``heartbeat``: seconds between liveness lines. A failing chunk stops
+        the build at once (``ObservationWorkerError`` in parallel, the exception itself
+        serially); every chunk finished before it is kept. ``_fail_after``, ``_task``: tests
+        only (simulate an interruption; inject a failing chunk function)."""
         self.dir.mkdir(parents=True, exist_ok=True)
         kf = self.dir / "key.json"
         if kf.exists():
@@ -238,12 +244,13 @@ class ObservationCache:
         os.write(fd, str(os.getpid()).encode())
         os.close(fd)
         try:
-            return self._build(market, workers, progress, repair, _fail_after)
+            return self._build(market, workers, progress, repair, _fail_after, heartbeat, _task)
         finally:
             lock.unlink(missing_ok=True)
 
     def _build(self, market: Any, workers: int, progress: Callable[[str], None] | None,
-               repair: bool, fail_after: int | None) -> dict[str, Any]:  # fmt: skip
+               repair: bool, fail_after: int | None, heartbeat: float = 60.0,
+               task: Any = None) -> dict[str, Any]:  # fmt: skip
         for tmp in self.dir.glob(".*.tmp"):  # leftovers of an interrupted write
             tmp.unlink(missing_ok=True)
         m = self.manifest()
@@ -261,6 +268,7 @@ class ObservationCache:
             progress(f"observation cache {self.dir.name}: {reused}/{len(self.spans)} chunks "
                      f"present, {len(todo)} to compute, {len(bad)} repaired")  # fmt: skip
         done = 0
+        peak: list[float] = []
 
         def sink(a: int, e: int, part: dict[int, DayObs], memo: dict[bytes, Any], built: int,
                  fails: Counter[str]) -> None:  # fmt: skip
@@ -285,26 +293,32 @@ class ObservationCache:
 
                 observe_parallel(market, TableCache(rate=float("nan")), self.n - 1,
                                  workers=workers, progress=progress, spans=todo, on_chunk=sink,
-                                 keep=False)  # fmt: skip
+                                 keep=False, heartbeat=heartbeat, peak=peak,
+                                 _task=task)  # fmt: skip
             else:
-                next_report = 60.0
+                next_report = heartbeat
                 for a, e in todo:
                     tc = TableCache(rate=float("nan"), max_tables=64, memo_observations=True)
-                    part = {d: observe(History(market, d), d, tc) for d in range(a, e)}
+                    part = {}
+                    for d in range(a, e):  # a heartbeat at least once a session
+                        part[d] = observe(History(market, d), d, tc)
+                        el = time.perf_counter() - t0
+                        if progress is not None and el >= next_report:
+                            progress(f"heartbeat: chunk {done + 1}/{len(todo)}, session "
+                                     f"{d - a + 1}/{e - a}; {el:.0f} s")  # fmt: skip
+                            next_report = el + heartbeat
                     sink(a, e, part, tc.iv_memo, tc.built, tc.failures)
                     el = time.perf_counter() - t0
-                    if progress is not None and (el >= next_report or (a, e) == todo[-1]):
-                        left = el / done * (len(todo) - done)
-                        progress(f"observation cache: {done}/{len(todo)} chunks in {el:.0f} s; "
-                                 f"about {left / 60:.0f} min left")  # fmt: skip
-                        next_report = el + 60.0
+                    if progress is not None and (a, e) == todo[-1]:
+                        progress(f"observation cache: {done}/{len(todo)} chunks in {el:.0f} s")
         else:
             m["complete"] = True
             self._write_manifest(m)
         st = self.status()
         return {"reused_chunks": reused, "computed_chunks": len(todo), "repaired_chunks": len(bad),
                 "seconds": round(time.perf_counter() - t0, 1), "bytes": st["bytes"],
-                "complete": st["complete"]}  # fmt: skip
+                "complete": st["complete"],
+                "worker_peak_gib": round(max(peak), 2) if peak else None}  # fmt: skip
 
     # --------------------------------------------------------------- loading
     def load(self, tables: TableCache | None = None,
@@ -370,3 +384,172 @@ class ObservationCache:
             if pick is not None:
                 out.append(pick)
         return out
+
+
+# ------------------------------------------------------------------ migration
+#: Code fingerprints (``runtime_spec.code_sha256``) whose cached chunks may be migrated to
+#: the current code, and why their observations are unchanged where the checks below pass.
+#: df6b8e15...: main at 523c56a (Phase 10A readiness), whose build stopped at 2018-12-05.
+MIGRATE_FROM: dict[str, str] = {
+    "df6b8e156b15c5696bd85aacfb5d2c856f6747eb1e2f3220e250bed51cc8d61e": (
+        "523c56a -> calendar hotfix: only quotes whose expiry is not a session change (they "
+        "raised before; now a documented rule or exclusion), the parallel executor's failure "
+        "handling and heartbeat, and a forecast's knowledge date. A chunk 523c56a completed "
+        "observed no such quote, since it would have raised."
+    ),
+}
+
+
+def migrate(
+    root: Path,
+    old_dir: str,
+    new: ObservationCache,
+    market: Any,
+    *,
+    workers: int = 1,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Carry the completed chunks of the cache ``root/old_dir`` (built by a code in
+    :data:`MIGRATE_FROM`) into ``new``, the current key's cache, after proving each is what
+    the current code computes:
+
+    1. the old cache is intact: its key.json hashes to its directory name, its manifest is
+       its own, and every chunk's bytes match their sha256 and size, with the right sessions;
+    2. the old key equals the new one in every field except ``code`` (format, chunk size,
+       lock, vintage, panel, inputs, protocol, sessions);
+    3. per cached session: no quote was excluded by the new calendar rules, every quote's
+       contract expiry is a session, and the cached contract numbers, bids, asks, masks and
+       spots equal the current market's for that session;
+    4. one session per chunk (the one with most American quotes) is observed afresh with the
+       current code and must be bitwise identical.
+
+    The chunks are copied byte for byte into ``new`` (new manifest, the old one untouched),
+    with ``migration.json`` recording every check. The new cache is then used with all its
+    normal checks; missing chunks are built as usual. Raises :class:`CacheError`."""
+    src = root / old_dir
+    kf = src / "key.json"
+    if not kf.exists():
+        raise CacheError(f"{src} has no key.json: not a cache directory")
+    old_fields = json.loads(kf.read_text())
+    old = ObservationCache(root, CacheKey(old_fields))
+    if old.dir != src:
+        raise CacheError(f"{src}: key.json hashes to {old.key.digest[:24]}, not to its name")
+    code = str(old_fields.get("code"))
+    if code not in MIGRATE_FROM:
+        raise CacheError(f"{src} was built by code {code[:12]}..., not one this code can "
+                         "migrate from; build afresh")  # fmt: skip
+    diff = sorted(k for k in {*old_fields, *new.key.fields}
+                  if k != "code" and old_fields.get(k) != new.key.fields.get(k))  # fmt: skip
+    if diff:
+        raise CacheError(f"{src}: the old key differs in {diff} (not only the code): its "
+                         "observations belong to other inputs; build afresh")  # fmt: skip
+    if new.dir.exists() and any(new.dir.glob("chunk-*.pkl")):
+        raise CacheError(f"{new.dir} already holds chunks: migrate only into an empty cache")
+    m = old.manifest()
+    names = {old._name(a, e): (a, e) for a, e in old.spans}
+    excl = {int(k): v for k, v in
+            market.params.get("expiry_exclusions", {}).get("by_session", {}).items()}  # fmt: skip
+    exp_dates = market._expiry_dates
+    cal = market._cal
+    checked: dict[str, dict[str, Any]] = {}
+    sample: list[int] = []
+    for name in sorted(m["chunks"]):
+        meta = m["chunks"][name]
+        if name not in names:
+            raise CacheError(f"{src}: unexpected chunk {name}")
+        if not old._chunk_ok(name, meta):
+            raise CacheError(f"{src}/{name} does not match its manifest (sha256 or size)")
+        a, e = names[name]
+        part = pickle.loads((src / name).read_bytes())
+        obs = part["obs"]
+        if part["first"] != a or part["end"] != e or sorted(obs) != list(range(a, e)):
+            raise CacheError(f"{src}/{name} holds other sessions than {a}..{e - 1}")
+        best, best_n = a, -1
+        for d in range(a, e):
+            o, q = obs[d], market.quotes(d)
+            if o.day != d:
+                raise CacheError(f"{src}/{name}: session {d} is stored as {o.day}")
+            if excl.get(d):
+                raise CacheError(f"{name}: session {d} lost {excl[d]} quote(s) to the calendar "
+                                 "rules; its observation is not migratable")  # fmt: skip
+            bad = [int(c) for c in q.cids if not cal.is_session(exp_dates[int(c)])]
+            if bad:
+                raise CacheError(f"{name}: session {d} quotes {len(bad)} contract(s) whose "
+                                 "expiry is not a session; not migratable")  # fmt: skip
+            spots_ok = all(identical(o.spot[u], float(market.spot(u)[d])) for u in o.spot)
+            same = (identical(o.cids, q.cids) and identical(o.bid, q.bid)
+                    and identical(o.ask, q.ask) and identical(o.origin_mask, q.origin_ok)
+                    and identical(o.calib_mask, q.calib_ok) and spots_ok)  # fmt: skip
+            if not same:
+                raise CacheError(f"{name}: session {d}'s cached quotes or spots differ from "
+                                 "the current market's; not migratable")  # fmt: skip
+            n_am = sum(1 for c in q.cids if market.contracts[int(c)].american)
+            if n_am > best_n:
+                best, best_n = d, n_am
+        sample.append(best)
+        checked[name] = {"sha256": meta["sha256"], "bytes": meta["bytes"], "first": a,
+                         "last": e - 1, "recomputed_session": best,
+                         "american_quotes_recomputed": best_n}  # fmt: skip
+    if not checked:
+        raise CacheError(f"{src} holds no chunk to migrate")
+    if progress is not None:
+        progress(f"migration: {len(checked)} chunks intact and structurally identical; "
+                 f"re-observing {len(sample)} sessions (one per chunk) with this code")  # fmt: skip
+    t0 = time.perf_counter()
+    if workers > 1:
+        from amopt.validation.parallel_observe import observe_parallel
+
+        fresh = observe_parallel(market, TableCache(rate=float("nan")), market.n_days - 1,
+                                 workers=workers, progress=progress,
+                                 spans=[(d, d + 1) for d in sample])  # fmt: skip
+    else:
+        tc = TableCache(rate=float("nan"))
+        fresh = {d: observe(History(market, d), d, tc) for d in sample}
+    t_rec = time.perf_counter() - t0
+    for name, info in checked.items():
+        d = info["recomputed_session"]
+        old_obs = pickle.loads((src / name).read_bytes())["obs"][d]
+        if not identical(old_obs, fresh[d]):
+            raise CacheError(f"{name}: session {d} re-observed with the current code differs "
+                             "from the cached one; not migratable (build afresh)")  # fmt: skip
+    # copy, byte for byte; a fresh manifest under the new key; the old cache untouched
+    new.dir.mkdir(parents=True, exist_ok=True)
+    nk = new.dir / "key.json"
+    if nk.exists():
+        new._check_key()
+    else:
+        _atomic_write(nk, json.dumps(new.key.fields, indent=1, sort_keys=True).encode())
+    nm = new.manifest()
+    for name, info in checked.items():
+        blob = (src / name).read_bytes()
+        if hashlib.sha256(blob).hexdigest() != info["sha256"]:
+            raise CacheError(f"{src}/{name} changed during the migration")
+        _atomic_write(new.dir / name, blob)
+        nm["chunks"][name] = {"sha256": info["sha256"], "bytes": info["bytes"],
+                              "first": info["first"], "last": info["last"]}  # fmt: skip
+    nm["complete"] = len(nm["chunks"]) == len(new.spans)
+    record = {
+        "from": {"dir": old_dir, "key": old.key.digest, "code": code},
+        "to": {"dir": new.dir.name, "key": new.key.digest, "code": new.key.fields["code"]},
+        "rationale": MIGRATE_FROM[code],
+        "checks": ["old cache intact (key, manifest, sha256, sizes, sessions)",
+                   "keys equal except code",
+                   "no calendar exclusion and only session expiries in every cached session",
+                   "cached quotes, masks and spots equal the current market's",
+                   "one session per chunk re-observed and bitwise identical"],
+        "chunks": checked,
+        "recompute_seconds": round(t_rec, 1),
+        "migrated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }  # fmt: skip
+    _atomic_write(new.dir / "migration.json", json.dumps(record, indent=1).encode())
+    new._write_manifest(nm)
+    if progress is not None:
+        progress(f"migration: {len(checked)} chunks carried into {new.dir.name} "
+                 f"({len(new.spans) - len(nm['chunks'])} still to build); recomputation "
+                 f"{t_rec:.0f} s")  # fmt: skip
+    return {
+        "migrated_chunks": len(checked),
+        "recomputed_sessions": sample,
+        "recompute_seconds": round(t_rec, 1),
+        "remaining": len(new.spans) - len(nm["chunks"]),
+    }

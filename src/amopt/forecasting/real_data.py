@@ -66,6 +66,7 @@ from numpy.typing import NDArray
 from amopt.core.hashing import canonical_sha256
 from amopt.data.adapters.protocol import PRODUCTS
 from amopt.data.calendar import TradingCalendar
+from amopt.data.expiry import ExpiryClass, classify_expiry, settlement_utc
 from amopt.forecasting.engine import ContractSpec, DividendInfo, QuoteBlock
 
 __all__ = [
@@ -133,20 +134,26 @@ def _obs_ts(cal: TradingCalendar, d: date) -> datetime:
     return cal.close_utc(d) - SNAPSHOT_BEFORE_CLOSE
 
 
-def _expiry_ts(cal: TradingCalendar, d: date, settlement: str) -> datetime:
-    if settlement == "AM":
-        return cal.open_utc(d)
-    if settlement == "PM":
-        return cal.close_utc(d)
-    raise ValueError(f"unknown settlement timing {settlement!r}")
+def _expiry_ts(cal: TradingCalendar, d: date, settlement: str, as_of: date) -> datetime:
+    """The settlement time as known on session ``as_of`` (``amopt.data.expiry``): the
+    session's open (AM) or close (PM), or the documented rule of an unscheduled closure once
+    it is public; any other non-session date raises ``UnresolvedExpiryError``."""
+    return settlement_utc(cal, d, settlement, as_of)
 
 
 def year_fraction(
-    obs: date, expiry: date, settlement: str, cal: TradingCalendar | None = None
+    obs: date,
+    expiry: date,
+    settlement: str,
+    cal: TradingCalendar | None = None,
+    as_of: date | None = None,
 ) -> float:
-    """Actual/365 years from the snapshot of session ``obs`` to the settlement of ``expiry``."""
+    """Actual/365 years from the snapshot of session ``obs`` to the settlement of ``expiry``,
+    with the settlement time as known on ``as_of`` (default ``obs``; a forecast passes its
+    origin, so it never learns of a closure announced after the origin)."""
     c = cal or TradingCalendar()
-    return (_expiry_ts(c, expiry, settlement) - _obs_ts(c, obs)).total_seconds() / YEAR_SECONDS
+    ts = _expiry_ts(c, expiry, settlement, obs if as_of is None else as_of)
+    return (ts - _obs_ts(c, obs)).total_seconds() / YEAR_SECONDS
 
 
 def zero_rate(curve: Sequence[tuple[int, float]], tau: float) -> float:
@@ -601,11 +608,17 @@ class RealMarket:
             return math.nan
         return zero_rate(curve, 30 / 365 if tau is None else tau)
 
-    def years(self, from_day: int, to_day: int | None = None, contract: Any = None) -> float:
+    def years(
+        self, from_day: int, to_day: int | None = None, contract: Any = None,
+        as_of: int | None = None,
+    ) -> float:  # fmt: skip
+        """``as_of``: the session whose knowledge fixes a contract's settlement time
+        (default ``from_day``; a forecast at origin t of day t + H passes t)."""
         d0 = self._date(from_day)
         if contract is not None:
+            known = d0 if as_of is None else self._date(as_of)
             return year_fraction(d0, self._expiry_dates[contract.cid], contract.settlement,
-                                 self._cal)  # fmt: skip
+                                 self._cal, as_of=known)  # fmt: skip
         assert to_day is not None
         dt = _obs_ts(self._cal, self._date(to_day)) - _obs_ts(self._cal, d0)
         return dt.total_seconds() / YEAR_SECONDS
@@ -743,6 +756,12 @@ class RealMarket:
         contracts: list[ContractSpec] = []
         exp_dates: dict[int, date] = {}
         exp_index: dict[date, int] = {}
+        # expiries that are not sessions and have no documented rule (amopt.data.expiry):
+        # their contracts keep their numbers, their quotes are excluded and counted
+        unresolved: list[bool] = []
+        verdict: dict[tuple[date, str], ExpiryClass] = {}
+        excluded: Counter[tuple[str, str, str, str]] = Counter()
+        excluded_on: Counter[int] = Counter()  # day index -> rows excluded on that session
         parts: dict[str, list[NDArray[Any]]] = {
             k: [] for k in ("day", "cid", "bid", "ask", "o", "c")
         }
@@ -787,8 +806,26 @@ class RealMarket:
                                              key=uniq[k])
                             )  # fmt: skip
                             exp_dates[n] = ex
+                            vd = verdict.get((ex, r["settlement"]))
+                            if vd is None:
+                                vd = verdict[(ex, r["settlement"])] = classify_expiry(
+                                    cal, ex, r["settlement"]
+                                )
+                            unresolved.append(not vd.resolved)
                     gid = np.array([cid_of[u] for u in uniq], np.int64)[local]
                     inside = pos < len(days)  # quotes of this market's sessions only
+                    bad = np.asarray(unresolved, bool)[gid] & inside
+                    if bad.any():
+                        for k in np.unique(gid[bad]):
+                            c_ = contracts[int(k)]
+                            ex_ = exp_dates[int(k)]
+                            kind = verdict[(ex_, c_.settlement)].kind
+                            excluded[(c_.root, ex_.isoformat(), c_.settlement, kind)] += int(
+                                (gid[bad] == k).sum()
+                            )
+                        for d_, n_ in zip(*np.unique(pos[bad], return_counts=True), strict=True):
+                            excluded_on[int(d_)] += int(n_)
+                        inside &= ~bad
                     if not inside.all():
                         t, pos, gid = t.filter(pa.array(inside)), pos[inside], gid[inside]
                     parts["day"].append(pos.astype(np.int32))
@@ -846,6 +883,14 @@ class RealMarket:
             "contracts": len(contracts),
             "sessions_without_quotes": sum(1 for q in quotes if q.cids.size == 0),
             "sessions_without_spot": {u: int(np.isnan(s).sum()) for u, s in sp.items()},
+            "expiry_exclusions": {
+                "rows": sum(excluded.values()),
+                "contracts": int(sum(unresolved)),
+                "by_root_expiry_settlement_kind": {
+                    "|".join(k): n for k, n in sorted(excluded.items())
+                },
+                "by_session": {int(d): n for d, n in sorted(excluded_on.items())},
+            },
             "inputs": dict(input_report or {}),
         }
         if progress is not None:

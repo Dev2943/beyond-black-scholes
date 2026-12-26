@@ -119,7 +119,7 @@ observation.
 
 | Panel | Sessions | Quotes (American) | Build | Rerun (reuse) | Load | Verify (2 sessions) | Disk | Peak |
 |---|---|---|---|---|---|---|---|---|
-| European, the owner's panel size | 2,264 | 6,792,000 (0) | 1,512 s (114 chunks, 2 workers) | 1.05 s, 114 reused, 0 computed | 1.1 s | 2.5 s | 325 MiB | 0.98 GiB (worker 0.94) |
+| European, the owner's panel size | 2,264 | 6,792,000 (0) | 1,512 s (114 chunks, 2 workers) | 1.05 s, 114 reused, 0 computed | 1.1 s | 2.5 s | 325 MiB | 0.98 GiB (main; see the correction below) |
 | Mixed, first 10 sessions | 10 | 30,000 (12,000) | 1,042 s (1 chunk, so 1 worker busy) | 0.01 s, 1 reused | 0.0 s | 223 s (2,400 American quotes, serial) | 1.8 MiB (12,000 memo entries) | 0.23 GiB |
 
 - **Equivalence at benchmark scale:** with `--compare`, the mixed prefix was also
@@ -135,6 +135,11 @@ observation.
   sessions, and about 93 ms per American quote here, serially.
 - **Storage:** about 144 KiB per session for European quotes (325 MiB for 2,264
   sessions), and about 184 KiB per session with American quotes and their memo.
+- **Correction (calendar hotfix, 2026-12-25).** The worker figure first given here
+  ("worker 0.94") was `ru_maxrss` of the children. On Linux that keeps the parent's
+  resident size from before `exec`, so it measured the main process, not a worker. A
+  worker's own high-water mark (`VmHWM`) is 0.46 GiB on this panel's size
+  (`docs/phase10/calendar-hotfix-10a.md` §5).
 - **Memory:** the build accumulates nothing in the main process (`keep=False`), and the
   loaded observations need under 1 GiB for the full panel.
 

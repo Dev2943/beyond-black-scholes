@@ -33,6 +33,16 @@ Research readiness (Phase 10A, `docs/phase10/readiness-10a.md`):
 - `draft` pre-registers the SPY dividend sensitivity analysis when dividends are lost.
 - Calibration reports unidentified parameters instead of NaN correlations.
 
+Calendar and parallel-execution hotfix (Phase 10A, `docs/phase10/calendar-hotfix-10a.md`):
+- **Calendar preflight:** `smoke`, `observe` and `evaluate` first classify every expiry of
+  the panel. 2018-12-05 settles by its published rule, point in time; any other expiry on
+  a closed day is excluded and reported, never shifted.
+- **Fail fast:** a worker's exception stops parallel observation at once. Finished chunks
+  are kept, and a heartbeat comes every minute.
+- **Workers:** the default count is memory-safe, computed from the loaded market.
+- **Migration:** `observe --migrate-from <dir>` carries a 523c56a cache's chunks over after
+  checking them.
+
 Run every command from the clone's top folder. Relative paths (`--registration`,
 `--resume`, the selection run directories) are taken from the current folder.
 

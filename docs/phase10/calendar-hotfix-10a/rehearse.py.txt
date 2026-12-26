@@ -1,0 +1,51 @@
+"""Rehearsal of the owner's situation, synthetic data: 523c56a builds a cache on a panel with
+contracts listed to expire on 2018-12-05 and fails; the hotfix migrates its completed chunks,
+completes the build, and the result equals an uncached observation by the hotfix code."""
+import json, sys, time, pickle
+from datetime import date
+from pathlib import Path
+def main() -> None:
+    phase, root, work = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
+    sys.path.insert(0, str(root / "src"))
+    sys.path.insert(0, str(Path("/tmp/wt-cal/tests/integration")))
+    from amopt.forecasting.real_data import RealMarket, RealProtocol
+    from amopt.validation.runtime_spec import code_sha256
+    from amopt.validation.obs_cache import CacheKey, ObservationCache
+    import amopt
+    print("code", str(Path(amopt.__file__).parents[1]), code_sha256(root)[:12])
+    P = RealProtocol.from_toml(root / "configs/real/protocol.toml")
+    B = {"lock": "l" * 64, "vintage": "v" * 64, "inputs": {"panel_sha256": "p" * 64}}
+    panel = work / "q.parquet"
+    if phase == "make":  # with the hotfix code: only the synthetic panel
+        import test_calendar_10a as T
+        path, p = T._panel(work, date(2018, 9, 4), date(2018, 12, 14), [(date(2018, 12, 7), T.DEC5, None, None)])
+        from amopt.validation.synthetic_panel import panel_inputs
+        pickle.dump(panel_inputs(p), open(work / "inputs.pkl", "wb"))
+        return
+    inp = pickle.load(open(work / "inputs.pkl", "rb"))
+    mk = RealMarket.from_panel(panel, P, through=date(2018, 12, 14), **inp)
+    c = ObservationCache(work / "observations", CacheKey.from_binding(B | {"code": code_sha256(root)}, mk))
+    t0 = time.perf_counter()
+    if phase == "old":
+        try:
+            c.build(mk, workers=2)
+            print("old build completed (unexpected)")
+        except Exception as e:
+            print(f"old build failed after {time.perf_counter() - t0:.0f} s: {type(e).__name__}: {e}")
+        print("old cache", c.dir.name, json.dumps({k: v for k, v in c.status().items() if k in ("chunks", "of", "complete")}))
+    else:
+        from amopt.validation.obs_cache import identical, migrate
+        from amopt.forecasting.engine import TableCache
+        from amopt.validation import forecast_eval as fe
+        old_dir = sys.argv[4]
+        info = migrate(work / "observations", old_dir, c, mk, workers=2, progress=print)
+        print("migrated", json.dumps(info))
+        b = c.build(mk, workers=2, heartbeat=30, progress=print)
+        print("build", json.dumps(b))
+        got = c.load()
+        fresh = fe.observe_all(mk, TableCache(rate=float("nan")), mk.n_days - 1)
+        print("identical to an uncached observation by this code:", identical(got, fresh), f"({len(got)} sessions)")
+
+
+if __name__ == "__main__":
+    main()
