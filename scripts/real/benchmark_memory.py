@@ -64,7 +64,7 @@ def _load(out: Path, name: str, through: date | None = None) -> Any:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("step", choices=["generate", "load", "observe", "fold", "cache"])
+    ap.add_argument("step", choices=["generate", "load", "observe", "fold", "cache", "workers"])
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--through", type=date.fromisoformat)
     ap.add_argument("--sessions", type=int, default=20)
@@ -102,6 +102,9 @@ def main(argv: list[str] | None = None) -> None:
 
     if a.step == "cache":
         _cache_step(a)
+        return
+    if a.step == "workers":
+        _workers_step(a)
         return
     if a.step == "observe":
         days = session_days(_proto().start, _proto().validation_end)
@@ -198,6 +201,53 @@ def _cache_step(a: argparse.Namespace) -> None:
         res["identical_to_uncached"] = identical(c.load(), fresh)
     res["peak_gib"] = _gib(resource.RUSAGE_SELF)
     print(json.dumps(res))
+
+
+def _vmhwm() -> float:
+    from amopt.validation.parallel_observe import worker_peak_gib
+
+    return worker_peak_gib()
+
+
+def _workers_step(a: argparse.Namespace) -> None:
+    """Per-worker peak memory of the cache build's parallel observation, measured where it
+    is largest: every worker holds the skeleton of the whole market (the build's spans end
+    at the last session), plus its chunk's quotes and pricing tables. ``--workers`` chunks
+    of ``--sessions`` sessions each, at the END of the full ``--panel`` market."""
+    from amopt.forecasting.engine import TableCache
+    from amopt.validation.parallel_observe import observe_parallel
+
+    t = time.perf_counter()
+    mk = _load(a.out, a.panel)
+    t_load = time.perf_counter() - t
+    main_after_load = _gib(resource.RUSAGE_SELF)
+    n, k = mk.n_days, a.sessions
+    spans = [(n - (i + 1) * k, n - i * k) for i in range(a.workers)][::-1]
+    am = sum(1 for e0, e1 in spans for d in range(e0, e1) for c in mk.quotes(d).cids
+             if mk.contracts[int(c)].american)  # fmt: skip
+    peak: list[float] = []
+    tables = TableCache(rate=float("nan"), memo_observations=True)
+    t = time.perf_counter()
+
+    def say(line: str) -> None:
+        print(line, file=sys.stderr, flush=True)
+
+    observe_parallel(mk, tables, n - 1, workers=a.workers, spans=spans, peak=peak,
+                     heartbeat=60.0, progress=say)  # fmt: skip
+    t_obs = time.perf_counter() - t
+    print(json.dumps({
+        "step": "workers", "panel": a.panel, "sessions": n, "quotes": mk.params["rows"],
+        "american": mk.params["american_quotes"], "contracts": len(mk.contracts),
+        "workers": a.workers, "spans": spans, "american_observed": am,
+        "tables_built": tables.built, "load_seconds": round(t_load, 1),
+        "observe_seconds": round(t_obs, 1),
+        "cpu_ms_per_american": round(1000 * t_obs * a.workers / max(am, 1), 1),
+        "main_after_load_gib": main_after_load, "main_peak_gib": _gib(resource.RUSAGE_SELF),
+        "worker_peak_gib": round(max(peak), 2) if peak else None,
+        "worker_peaks_gib": [round(x, 3) for x in peak],
+        "main_vmhwm_gib": round(_vmhwm(), 2),
+        "ru_maxrss_children_gib_inherits_parent_on_linux": _gib(resource.RUSAGE_CHILDREN),
+    }))  # fmt: skip
 
 
 if __name__ == "__main__":

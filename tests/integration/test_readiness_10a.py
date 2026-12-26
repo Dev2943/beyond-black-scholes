@@ -647,7 +647,10 @@ def test_c8_the_observe_step_builds_resumes_and_reports(
     small: RealMarket,
 ) -> None:
     mod = _cli("research_cli_obs")
-    monkeypatch.setattr(mod, "PANEL", tmp_path / "panel.parquet")
+    # the calendar preflight (Phase 10A calendar hotfix) reads the panel: the market's own
+    monkeypatch.setattr(mod, "PANEL", Path(small.params["panel"]))
+    monkeypatch.setattr(mod, "OUT", tmp_path / "out")
+    monkeypatch.setattr(mod, "session_days", lambda *a, **k: list(small.days))
     monkeypatch.setattr(mod, "OBS_CACHE", tmp_path / "observations")
     monkeypatch.setattr(mod.acq, "require_licence", lambda *a, **k: None)
     monkeypatch.setattr(mod, "_inputs", lambda *a, **k: _cli_inputs())
@@ -661,7 +664,8 @@ def test_c8_the_observe_step_builds_resumes_and_reports(
     mod.main(["observe", "--zero-unit", "percent", "--workers", "1"])  # a rerun: nothing recomputed
     assert "0 chunks computed, 3 reused, 0 repaired" in capsys.readouterr().out
     mod.main(["observe", "--zero-unit", "percent", "--status"])
-    st = json.loads(capsys.readouterr().out.split("\n", 1)[1])  # after the dividend line
+    out = capsys.readouterr().out
+    st = json.loads(out[out.index("{\n") :])["current"]  # after the dividend and preflight lines
     assert st["complete"] is True
     assert st["chunks"] == 3
 

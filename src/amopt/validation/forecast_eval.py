@@ -278,7 +278,9 @@ def _forecast_origin(
         (mk.contracts[int(o.cids[i])], float(o.iv[i]), i) for i in idx
     ]
     specs = [(c, iv) for c, iv, _ in tgt]
-    tau2 = np.array([years(mk, t + H, contract=c) for c, _, _ in tgt])
+    # the target's remaining maturity as known at the ORIGIN t (a closure announced after t
+    # cannot move it; amopt.data.expiry)
+    tau2 = np.array([years(mk, t + H, contract=c, as_of=t) for c, _, _ in tgt])
     # the scenario rate of each target: the ORIGIN's curve at the target's remaining maturity
     # (frozen; no observed rate after t is read; History raises on any later day)
     r_fc = np.array([h.rate(t, max(float(x), 1e-6)) for x in tau2])

@@ -28,6 +28,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from amopt.data.calendar import TradingCalendar
+from amopt.data.expiry import classify_expiry
 from amopt.forecasting.engine import ContractSpec, DividendInfo, QuoteBlock, TableCache
 from amopt.forecasting.real_data import PANEL_SCHEMA, RealMarket, RealProtocol, session_days
 from amopt.validation.synthetic_panel import SyntheticPanel, panel_inputs, write_synthetic_panel
@@ -59,7 +60,10 @@ def _same(a: Any, b: Any) -> bool:
 def _oracle(
     panel: Path, protocol: RealProtocol, *, spots: Any, dividends: Any, curves: Any
 ) -> RealMarket:
-    """The whole-table loader of 866eceb (to_pylist), verbatim in substance: the reference."""
+    """The whole-table loader of 866eceb (to_pylist), verbatim in substance: the reference.
+    One deliberate addition (Phase 10A calendar hotfix): the quotes of a contract whose
+    expiry is not a session and has no documented rule are excluded (the contract keeps its
+    number), as ``amopt.data.expiry`` requires; 866eceb would have raised on them later."""
     cal = TradingCalendar()
     t = pq.read_table(panel)
     if t.num_rows and max(t.column("date").to_pylist()) >= protocol.holdout_start:
@@ -88,6 +92,8 @@ def _oracle(
             contracts.append(ContractSpec(len(contracts), r["underlying"], r["american"], r["call"], r["strike"],
                                           day_index(r["expiry"]), i, root=r["root"], settlement=r["settlement"], key=k))  # fmt: skip
             exp_dates[cid_of[k]] = r["expiry"]
+        if not classify_expiry(cal, r["expiry"], r["settlement"]).resolved:
+            continue  # the calendar hotfix's exclusion: never observed, never shifted
         per_day[i].append(
             (cid_of[k], r["bid"] or 0.0, r["ask"] or 0.0, bool(r["origin_ok"]), bool(r["calib_ok"]))
         )
@@ -205,6 +211,18 @@ def test_m1_the_streaming_loader_equals_the_whole_table_loader(tmp_path: Path) -
         assert _same(getattr(new, f), getattr(old, f)), f
     late = next(c for c in new.contracts if c.key == "SPY|X|late-first")
     assert new.days[late.listed] == date(2015, 2, 20)  # first in FILE order, as before
+    # its expiry (a Saturday after the development period) has no settlement rule: its two
+    # quotes are excluded and counted, the contract keeps its number and its day index
+    ex = new.params["expiry_exclusions"]
+    assert ex["rows"] == 2
+    assert ex["contracts"] == 1
+    assert ex["by_root_expiry_settlement_kind"] == {
+        f"{late.root}|2024-01-06|{late.settlement}|weekend": 2
+    }
+    assert not any(late.cid in q.cids for q in new._quotes)
+    assert late.expiry == len(new.days) - 1 + TradingCalendar().sessions_between(
+        new.days[-1], date(2024, 1, 5)
+    )
     assert all("saturday" not in c.key for c in new.contracts)
 
 

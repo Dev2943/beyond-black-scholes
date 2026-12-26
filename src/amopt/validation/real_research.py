@@ -350,6 +350,7 @@ def run_registered(
     resume: Path | None = None,
     observe_workers: int = 1,
     obs_cache: Path | None = None,
+    heartbeat: float = 60.0,
 ) -> dict[str, Any]:
     """``actual_binding``: code, lock, vintage, seeds, inputs (panel_sha256, inputs_sha256,
     protocol_sha256) as computed for THIS run. ``resume``: an INCOMPLETE run directory of the
@@ -402,6 +403,7 @@ def run_registered(
             progress,
             observe_workers,
             obs_cache,
+            heartbeat,
         )
         return _execute(prereg, reg, market, rs, rr, H, actual_binding, resume, resume.name, *args)
     done = [
@@ -418,7 +420,7 @@ def run_registered(
     (run_dir / "binding.json").write_text(json.dumps(started))
     return _execute(prereg, reg, market, rs, rr, H, actual_binding, run_dir, stamp, out_local,
                     out_shareable, assert_shareable, rerun_reason, progress,
-                    observe_workers, obs_cache)  # fmt: skip
+                    observe_workers, obs_cache, heartbeat)  # fmt: skip
 
 
 def _execute(
@@ -438,6 +440,7 @@ def _execute(
     progress: Callable[[str], None] | None,
     observe_workers: int = 1,
     obs_cache: Path | None = None,
+    heartbeat: float = 60.0,
 ) -> dict[str, Any]:
     # every rate is explicit (rate_on / frozen at origins). Bounded memory (Phase 10A memory
     # hotfix): observation tables are not kept, only their inverted values (memo), and at
@@ -448,10 +451,12 @@ def _execute(
         # the shared observation cache (Phase 10A readiness): built or resumed, then loaded
         # with every integrity check, then spot-verified against a fresh computation
         from amopt.validation.obs_cache import CacheError, CacheKey, ObservationCache
+        from amopt.validation.parallel_observe import ObservationWorkerError
 
         cache = ObservationCache(obs_cache, CacheKey.from_binding(actual_binding, market))
         try:
-            built = cache.build(market, workers=observe_workers, progress=progress)
+            built = cache.build(market, workers=observe_workers, progress=progress,
+                                heartbeat=heartbeat)  # fmt: skip
             t_load = time.perf_counter()
             obs = cache.load(tables, progress=progress)
             t_load = time.perf_counter() - t_load
@@ -463,6 +468,8 @@ def _execute(
             t_ver = time.perf_counter() - t_ver
         except CacheError as e:
             raise SystemExit(f"STOP: observation cache: {e}") from e
+        except ObservationWorkerError as e:
+            raise SystemExit(f"STOP: {e} (completed chunks are kept; rerun once fixed)") from e
         obs_info = {"source": "cache", "key": cache.key.digest, "dir": cache.dir.name, **built,
                     "load_seconds": round(t_load, 1), "verified_sessions": verified,
                     "verify_seconds": round(t_ver, 1)}  # fmt: skip

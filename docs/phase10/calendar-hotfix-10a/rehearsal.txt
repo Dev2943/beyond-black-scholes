@@ -1,0 +1,13 @@
+# rehearsal (synthetic panel 2018-09-04..2018-12-14 with contracts listed to expire 2018-12-05)
+# phase 1: the cache built by 523c56a (code fingerprint df6b8e156b15)
+code /tmp/wt-old/src df6b8e156b15
+old build failed after 32 s: ValueError: 2018-12-05 is not a session
+old cache 685c78127fd3a17c96152a39 {"complete": false, "chunks": 48, "of": 50}
+# phase 2: the hotfix migrates its completed chunks and completes the build
+code /tmp/wt-cal/src 33fb0cba8cd1
+migration: 48 chunks intact and structurally identical; re-observing 48 sessions (one per chunk) with this code
+migration: 48 chunks carried into 6e486d94a267f434504b4edc (2 still to build); recomputation 3 s
+migrated {"migrated_chunks": 48, "recomputed_sessions": [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 520, 540, 560, 580, 600, 620, 640, 660, 680, 700, 720, 740, 760, 780, 800, 820, 840, 860, 880, 900, 924, 940], "recompute_seconds": 2.6, "remaining": 2}
+observation cache 6e486d94a267f434504b4edc: 48/50 chunks present, 2 to compute, 0 repaired
+build {"reused_chunks": 48, "computed_chunks": 2, "repaired_chunks": 0, "seconds": 21.5, "bytes": 476140, "complete": true, "worker_peak_gib": 0.15}
+identical to an uncached observation by this code: True (996 sessions)

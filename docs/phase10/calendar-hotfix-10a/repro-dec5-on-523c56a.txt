@@ -1,0 +1,7 @@
+# code: 523c56a (main, unchanged); script: repro_dec5.py.txt (synthetic panel, contracts listed to expire 2018-12-05)
+rows with expiry 2018-12-05: 112 sessions [datetime.date(2018, 11, 12), datetime.date(2018, 11, 13)] ...
+real_data.py:607 -> years()
+real_data.py:149 -> year_fraction()
+real_data.py:140 -> _expiry_ts()
+calendar.py:169 -> close_utc()
+ValueError: 2018-12-05 is not a session

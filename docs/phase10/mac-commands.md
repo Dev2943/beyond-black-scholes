@@ -1,9 +1,11 @@
 # Phase 10A: exact commands on your Mac (dataset ready → development-period evaluation)
 
-For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A research
-readiness change (`docs/phase10/readiness-10a.md`: the shared observation cache, the
-calibration uncertainty report, HAR-RV and the SPY dividend sensitivity analysis). It
-followed the memory hotfix (`docs/phase10/memory-hotfix-10a.md`), the Phase 10A hotfix
+For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A calendar
+and parallel-execution hotfix (`docs/phase10/calendar-hotfix-10a.md`: expiries on closed
+days, the calendar preflight, fail-fast parallel observation with heartbeats, memory-safe
+workers, and the migration of your 44 cached chunks). It followed the research readiness
+change (`docs/phase10/readiness-10a.md`: the shared observation cache, the calibration
+uncertainty report, HAR-RV and the SPY dividend sensitivity analysis), which followed the memory hotfix (`docs/phase10/memory-hotfix-10a.md`), the Phase 10A hotfix
 (`docs/phase10/hotfix-10a.md`) and the PR #13 review (`docs/phase10/review-pr13.md`).
 **Run the commands exactly as written, without `-P`.**
 The hotfix renamed the model-selection script to `scripts/real/select_models.py`: the old
@@ -19,8 +21,11 @@ macOS.
 
 **Your panel is built** (your report of 2026-12-24): 6,768,856 rows, 2,264 sessions, 39
 SPY dividends kept and 3 excluded, no late-published rows. **Do not rebuild it.** Your
-smoke test (your report of 2026-12-25) is done too. Skip §2–§4 and continue at §5. Neither
-the memory hotfix nor the readiness change alters the panel's contents.
+smoke test (your report of 2026-12-25) is done too, and 44 of the cache's 114 chunks were
+built before the 2018-12-05 failure. Skip §2–§4 and continue at **§5a**. None of the memory
+hotfix, the readiness change or the calendar hotfix alters the panel's contents. The
+calendar hotfix decides how the panel's existing expiry dates settle; it does not rewrite
+them.
 
 No further download or normalization is needed, and none of the steps below repeats one.
 
@@ -46,7 +51,7 @@ If `git status --short` lists files, stop and send me the list (file names only)
 exists, run `rm scripts/real/select.py`.
 
 If you pull new code after registering, the binding no longer matches and `evaluate`
-refuses. Re-run §5 (a new cache for the new code) and §6 with a NEW experiment prefix (e.g. `--prefix REAL-10A-DEV2`). The
+refuses. Re-run §5b (a new cache for the new code) and §6 with a NEW experiment prefix (e.g. `--prefix REAL-10A-DEV2`). The
 registry keeps the old one.
 
 **The sealed holdout** is every month from 2024-01 that actually contains quotes: **2024-01
@@ -168,19 +173,90 @@ per core. At the end it prints:
 should show the Python processes together well under 8 GB, and swap should not grow. If
 it grows, stop the run (Ctrl-C) and send me the last lines.
 
-## 5. Shared observation cache (about 4.5 hours, once; resumable)
+## 5. Shared observation cache (once; resumable)
 
 Observation is the slow part of an evaluation run (your smoke projection: about 4.5 hours
 with 6 workers). It is the same for H1 and H5 and for any resumption, so it is computed
 **once** and stored. Build it first (it needs no registration, so you can review the
-drafts of §6 while it runs):
+drafts of §6 while it runs).
+
+### 5a. Resuming your interrupted build (the 44 chunks of 523c56a)
+
+Your build at 523c56a stopped at the contracts listed to expire on 2018-12-05, the
+unscheduled closure for President George H. W. Bush's national day of mourning. The
+hotfix settles them by the exchanges' published rule. Your 44 chunks
+(`e0926a751770a2c62c787c46`) were built by 523c56a's code, so their key differs from the
+new code's. They can be reused only through the explicit, checked migration.
+
+1. Look first (computes nothing; about a minute for the calendar preflight):
+
+   ```bash
+   uv run --no-sync python scripts/real/research.py observe --zero-unit percent --status
+   ```
+
+   It prints the `calendar preflight:` line, every resolved or unresolved expiry
+   convention, then JSON. Check that `other_directories` lists `e0926a751770a2c62c787c46`
+   with `"chunks": 44` and `"migratable_code": true`. **Send me the preflight lines** (counts
+   and expiry dates only).
+
+2. Migrate and continue, in one command:
+
+   ```bash
+   caffeinate -i uv run --no-sync python scripts/real/research.py observe --zero-unit percent \
+       --migrate-from e0926a751770a2c62c787c46
+   ```
+
+   Before carrying any chunk over, the migration checks that:
+   - the old cache is intact: its key, manifest, sha256 values, sizes and sessions;
+   - its key equals the new one in everything but the code;
+   - in every cached session, no quote was excluded and every quote's expiry is a session;
+   - the cached quotes, masks and spots equal the market's;
+   - one session per chunk, re-observed with the new code, is bitwise identical (44
+     sessions, a few minutes).
+
+   The chunks are then copied byte for byte into the new cache. The old directory is left
+   untouched, and `migration.json` records every check. The build then continues with the
+   remaining 70 chunks, under the cache's normal checks.
+
+   **If the build is interrupted after the migration** (Ctrl-C, sleep, power), run the
+   same command again. It reports `migration from e0926a751770a2c62c787c46 already done`
+   and resumes the build; every finished chunk is reused.
+
+   - **If `migratable_code` is false**, or the migration stops with `STOP: observation
+     cache: ... not one this code can migrate from` (your 523c56a checkout differed from
+     the published code, for example an extra `.py` file under `scripts/`), nothing is
+     reused. Run the plain command of 5b instead; it rebuilds all 114 chunks.
+   - Once the new cache is complete, you may delete `data/wrds/research/real/observations/
+     e0926a751770a2c62c787c46`.
+
+### 5b. Building or resuming the cache
 
 ```bash
 caffeinate -i uv run --no-sync python scripts/real/research.py observe --zero-unit percent
 ```
 
-- It observes the 2,264 development sessions in chunks of 20 sessions, with the same
-  workers as the smoke test (`--workers N` overrides; the results do not depend on it).
+- **Calendar preflight first.** Every (root, expiry, settlement) of the panel is
+  classified before any observation, and the line `calendar preflight: ... status ...` is
+  printed:
+  - `pass`: every expiry resolved;
+  - `excluding`: some quotes have an expiry on a closed day with no documented rule. They
+    are excluded, never shifted, and listed as `unresolved, excluded:`;
+  - `stop`: an assumption of the rules is violated; the run stops before observing.
+
+  The full report is private (`data/wrds/reports/local/calendar_preflight.json`), and the
+  counts are shareable (`data/wrds/reports/shareable/calendar_preflight.json`).
+- **Workers are memory-safe by default.** The line `parallel observation: N worker(s):
+  ...` shows the arithmetic: main process + N × (0.10 GiB + 2 KiB per contract) within 50%
+  of physical memory, at most 6, leaving 2 cores free. `--workers N` overrides it; the
+  results do not depend on it.
+- **A heartbeat every minute**, even when no chunk has finished:
+  `heartbeat: observed ... sessions (... chunks) in ... s; ... running on ... workers; ...;
+  worker peak memory ... GiB` (`--heartbeat SECONDS` changes the interval).
+- **A failing worker stops the run at once.** It prints `STOP: observing sessions a..b
+  (dates) failed in a worker: <error>`, the last lines of the worker's traceback, and how
+  many chunks are kept. Queued chunks are cancelled and the workers terminated; nothing
+  runs on silently. **Send me that STOP message**, then rerun the same command once the
+  cause is fixed: every finished chunk is reused.
 - Each finished chunk is written atomically (temporary file, fsync, rename), with its
   sha256 in a manifest. Progress lines give the chunks done and the time left.
 - At the end it prints `observation cache complete: 2,264 sessions, ... MiB at
@@ -339,6 +415,7 @@ conclusions for SPY depend on the sessions around the three lost dividends.
 ## What to send me
 
 Only files under `data/wrds/reports/shareable/` (coverage, quality, run summaries,
-selection), the printed smoke summary and the `observation cache complete` line. Never the
+selection, calendar preflight), the printed smoke summary, the `calendar preflight` lines,
+any `STOP` message, the `migration:` lines and the `observation cache complete` line. Never the
 drafts, the registry, the observation cache or anything under `data/wrds/reports/local/`. **The holdout (Phase 10B) stays sealed**: opening it needs your
 separate explicit approval after model selection, and it is evaluated once.
