@@ -94,7 +94,7 @@ from amopt.forecasting.methods import (
 from amopt.models.fd1d import FD1DConfig, price_fd1d
 from amopt.validation.inference import date_level, dm_test, holm
 from amopt.validation.metrics import crps_sample
-from amopt.validation.ml_audit import ml_audit
+from amopt.validation.ml_audit import ml_fold_audit
 from amopt.validation.splits import SplitConfig, walk_forward
 from amopt.validation.synthetic_market import SyntheticMarket
 
@@ -189,6 +189,17 @@ def universe(mk: SyntheticMarket, obs: Mapping[int, DayObs], t: int, H: int) -> 
         and o.ask[i] > o.bid[i]
         and o.origin_ok(i)  # the registered origin-eligibility rule (all, for synthetic markets)
     ]
+
+
+def fold_listing(
+    mk: SyntheticMarket, obs: Mapping[int, DayObs], origins: Sequence[int], H: int
+) -> dict[int, list[int]]:
+    """For each evaluated origin, the listing days of its eligible forecast targets: the
+    same ``universe`` the forecasts use (empty where the origin has no target)."""
+    return {
+        int(t): [int(mk.contracts[int(obs[t].cids[i])].listed) for i in universe(mk, obs, t, H)]
+        for t in origins
+    }
 
 
 @dataclass
@@ -492,6 +503,47 @@ def _pit(x: F64, y: float) -> float:
     return float((np.count_nonzero(x < y) + 0.5 * np.count_nonzero(x == y)) / x.size)
 
 
+def eval_folds(mk: SyntheticMarket, cfg: EvalConfig) -> list[Any]:
+    """The walk-forward folds ``evaluate`` uses (protocol v2: embargo h, the holdout never
+    part of any fold)."""
+    sc = SplitConfig(
+        horizon=cfg.horizon,
+        initial_window=cfg.initial_window,
+        test_size=cfg.test_size,
+        embargo=cfg.horizon,
+        holdout=mk.n_days - mk.holdout_start,
+    )
+    return walk_forward(mk.n_days, sc)
+
+
+def fold_audit_preview(
+    mk: SyntheticMarket, obs: Mapping[int, DayObs], cfg: EvalConfig
+) -> dict[str, Any]:
+    """L5 evidence of every fold ``evaluate`` would audit, from the origins' observations
+    only: no method is fitted, no forecast made and no target outcome read (counts per
+    fold; session indices of empty origins are not included)."""
+    from amopt.validation.ml_audit import l5_fold_evidence
+
+    per = []
+    for f in eval_folds(mk, cfg):
+        origins = list(f.test[:: cfg.origin_step])
+        ev = l5_fold_evidence(fold_listing(mk, obs, origins, cfg.horizon))
+        per.append({"fold": f.index, "status": ev["status"],
+                    "origins_evaluated": ev["origins_evaluated"],
+                    "origins_with_targets": ev["origins_with_targets"],
+                    "empty_origins": len(ev["empty_origins"]),
+                    "targets_checked": ev["targets_checked"],
+                    "violations": sum(v["targets"] for v in ev["violations"])})  # fmt: skip
+    return {
+        "horizon": cfg.horizon,
+        "folds": len(per),
+        "untestable_folds": [x["fold"] for x in per if x["status"] == "untestable"],
+        "leak_folds": [x["fold"] for x in per if x["status"] == "leak"],
+        "empty_origins": sum(x["empty_origins"] for x in per),
+        "per_fold": per,
+    }
+
+
 def evaluate(
     mk: SyntheticMarket,
     tables: TableCache,
@@ -513,17 +565,9 @@ def evaluate(
     observations: each fold refits from scratch and the random streams are seeded per
     origin."""
     H = cfg.horizon
-    hold = mk.n_days - mk.holdout_start
     ck_key = canonical_sha256({"run_key": run_key, "cfg": repr(cfg)})
     reusing = checkpoint is not None
-    sc = SplitConfig(
-        horizon=H,
-        initial_window=cfg.initial_window,
-        test_size=cfg.test_size,
-        embargo=H,
-        holdout=hold,
-    )
-    folds = walk_forward(mk.n_days, sc)
+    folds = eval_folds(mk, cfg)
     rows: list[dict[str, Any]] = []
     fit_fail: Counter[str] = Counter()
     fail: Counter[str] = Counter()
@@ -560,13 +604,14 @@ def evaluate(
         diag_last = diag
         ml = [m for m in cfg.methods if m in ML_METHODS]
         if ml:  # the ML audit of THIS evaluated fold (not a reconstructed demonstration fit)
-            t_first = f.test[0]
-            listed = [mk.contracts[int(obs[t_first].cids[i])].listed
-                      for i in universe(mk, obs, t_first, H)]  # fmt: skip
-            aud = ml_audit(diag, methods=ml, cut=cut, origin=t_first, H=H, listed=listed,
-                           failed=failed)  # fmt: skip
-            fold_audit.append({"fold": f.index, "cut": cut, "origin": t_first,
-                               "all_pass": aud["all_pass"],
+            # L5 over EVERY evaluated origin's eligible targets (H5 fold-audit correction):
+            # an empty origin is not a violation, and a fold with no target is untestable
+            origins = list(f.test[:: cfg.origin_step])
+            aud = ml_fold_audit(diag, methods=ml, cut=cut, origins=origins, H=H,
+                                listed_by_origin=fold_listing(mk, obs, origins, H),
+                                failed=failed)  # fmt: skip
+            fold_audit.append({"fold": f.index, "cut": cut, "origin": origins[0],
+                               "all_pass": aud["all_pass"], "l5": aud["L5"]["evidence"],
                                "fails": {ck: cv["fails"] for ck, cv in aud.items()
                                          if isinstance(cv, dict) and cv["fails"]}})  # fmt: skip
         for t in f.test[:: cfg.origin_step]:
@@ -651,6 +696,12 @@ def evaluate(
             "folds_audited": len(fold_audit),
             "all_pass": all(x["all_pass"] for x in fold_audit),
             "failures": [x for x in fold_audit if not x["all_pass"]],
+            "folds": fold_audit,
+            "untestable_folds": [
+                x["fold"] for x in fold_audit if x["l5"]["status"] == "untestable"
+            ],
+            "leak_folds": [x["fold"] for x in fold_audit if x["l5"]["status"] == "leak"],
+            "empty_origins": sum(len(x["l5"]["empty_origins"]) for x in fold_audit),
         },
         "excluded_target_not_quoted": excluded_unquoted,
         "folds": len(folds),

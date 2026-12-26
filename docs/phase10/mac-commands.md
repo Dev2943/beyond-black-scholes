@@ -1,5 +1,10 @@
 # Phase 10A: exact commands on your Mac (dataset ready → development-period evaluation)
 
+> **After the H5 fold-audit correction (2026-12-26): follow
+> [`h5-fold-audit.md`](h5-fold-audit.md) §4.** It withdraws the INVALID H5 run, migrates
+> your complete observation cache, and re-registers and re-evaluates both horizons under
+> the prefix `REAL-10A-DEV2`. The sections below remain the reference for each step.
+
 For your existing clone `~/beyond-black-scholes-wrds`, on main after the Phase 10A calendar
 and parallel-execution hotfix (`docs/phase10/calendar-hotfix-10a.md`: expiries on closed
 days, the calendar preflight, fail-fast parallel observation with heartbeats, memory-safe

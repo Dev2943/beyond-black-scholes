@@ -20,6 +20,13 @@ Corrected after the PR #12 audit (docs/phase9/review-pr12.md):
   L7 needs the access evidence too.
 * The evaluator audits **every evaluated fold** (``forecast_eval.evaluate``).
 
+Corrected after the H5 fold-audit defect (docs/phase10/h5-fold-audit.md): a fold's L5 is
+decided over **every evaluated origin of the fold** (:func:`ml_fold_audit`), not only its
+first. An origin with no eligible target is recorded as empty, which is not a violation; a
+target listed after its origin is a violation wherever it occurs; and a fold in which no
+evaluated origin has any eligible target is UNTESTABLE for L5 and fails (it is never passed
+by default). :func:`ml_audit` (one origin: the registered leakage-audit origins) is unchanged.
+
 Controls:
 - L3: open interest only with an as-of date before the trade date. The optional volume and
   open-interest features are DISABLED (``features.origin_features`` refuses them), so the
@@ -44,7 +51,17 @@ TARGET_NAMES = ("target", "y", "mid_t_plus_h", "iv_t_plus_h", "lsc_t_plus_h")
 L7_MAX_CORR = 0.999
 CONTROLS = ("L3", "L4", "L5", "L7", "L8", "L9")
 
-__all__ = ["CONTROLS", "L7_MAX_CORR", "ml_audit"]
+__all__ = [
+    "CONTROLS",
+    "L5_UNTESTABLE",
+    "L7_MAX_CORR",
+    "l5_fold_evidence",
+    "ml_audit",
+    "ml_fold_audit",
+]
+
+#: the L5 failure of a fold in which no evaluated origin has an eligible target
+L5_UNTESTABLE = "fold_untestable:no_eligible_target_at_any_evaluated_origin"
 
 
 def _num(d: Mapping[str, Any], k: str) -> float | None:
@@ -65,6 +82,83 @@ def ml_audit(
     """Per control: pass and the failing methods with reasons. ``diag``: fit diagnostics per
     method (from ``forecast_eval._fit_all``); ``listed``: listing days of the origin's
     targets; ``failed``: methods that could not be fitted (a lookahead refusal fails L7/L8)."""
+    fails = _fit_controls(diag, methods=methods, cut=cut, origin=origin, H=H, failed=failed)
+    if not listed:
+        fails["L5"].append("no_targets_at_origin")
+    elif any(day > origin for day in listed):
+        fails["L5"] += [f"{m}:target_listed_after_origin" for m in methods]
+    return _verdict(fails)
+
+
+def _verdict(fails: Mapping[str, list[str]]) -> dict[str, Any]:
+    out: dict[str, Any] = {c: {"pass": not f, "fails": sorted(f)} for c, f in fails.items()}
+    out["all_pass"] = all(out[c]["pass"] for c in CONTROLS)
+    return out
+
+
+def l5_fold_evidence(listed_by_origin: Mapping[int, Sequence[int]]) -> dict[str, Any]:
+    """L5 over a fold's evaluated origins. ``listed_by_origin``: for every evaluated origin,
+    the listing days of its eligible forecast targets (``forecast_eval.universe``), empty
+    when the origin has none. ``status``: ``pass`` (some origin has targets, none listed
+    after its origin), ``leak`` (a target listed after its origin, at any origin) or
+    ``untestable`` (no evaluated origin has any eligible target)."""
+    if not listed_by_origin:
+        raise ValueError("l5_fold_evidence: no evaluated origin")
+    items = sorted((int(t), [int(d) for d in ls]) for t, ls in listed_by_origin.items())
+    empty = [t for t, ls in items if not ls]
+    viol = [{"origin": t, "targets": n} for t, ls in items
+            if (n := sum(1 for d in ls if d > t))]  # fmt: skip
+    with_targets = len(items) - len(empty)
+    status = "leak" if viol else ("untestable" if with_targets == 0 else "pass")
+    return {
+        "status": status,
+        "origins_evaluated": len(items),
+        "origins_with_targets": with_targets,
+        "empty_origins": empty,
+        "targets_checked": sum(len(ls) for _, ls in items),
+        "violations": viol,
+    }
+
+
+def ml_fold_audit(
+    diag: Mapping[str, Mapping[str, Any]],
+    *,
+    methods: Sequence[str],
+    cut: int,
+    origins: Sequence[int],
+    H: int,
+    listed_by_origin: Mapping[int, Sequence[int]],
+    failed: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """The audit of one evaluated fold: the fit controls (L3, L4, L7, L8, L9) of the fold's
+    fit, with L8 against the fold's FIRST evaluated origin (the strictest), and L5 over
+    every evaluated origin (:func:`l5_fold_evidence`). ``out["L5"]["evidence"]`` records
+    the L5 evidence."""
+    if not origins:
+        raise ValueError("ml_fold_audit: no evaluated origin")
+    if set(listed_by_origin) != set(origins):
+        raise ValueError("ml_fold_audit: listing evidence must cover exactly the evaluated origins")
+    fails = _fit_controls(diag, methods=methods, cut=cut, origin=min(origins), H=H, failed=failed)
+    ev = l5_fold_evidence(listed_by_origin)
+    if ev["status"] == "leak":
+        fails["L5"] += [f"{m}:target_listed_after_origin" for m in methods]
+    elif ev["status"] == "untestable":
+        fails["L5"].append(L5_UNTESTABLE)
+    out = _verdict(fails)
+    out["L5"]["evidence"] = ev
+    return out
+
+
+def _fit_controls(
+    diag: Mapping[str, Mapping[str, Any]],
+    *,
+    methods: Sequence[str],
+    cut: int,
+    origin: int,
+    H: int,
+    failed: Mapping[str, str] | None,
+) -> dict[str, list[str]]:
+    """Failures of L3, L4, L7, L8 and L9 per method (L5 is decided by the caller)."""
     if not methods:
         raise ValueError("ml_audit: no method to audit")
     reg = {f.name: f for f in FEATURES}
@@ -129,10 +223,4 @@ def ml_audit(
             fails["L8"].append(f"{m}:read_after_cutoff")
         if cut > origin - H:
             fails["L8"].append(f"{m}:cutoff_within_h_of_origin")
-    if not listed:
-        fails["L5"].append("no_targets_at_origin")
-    elif any(day > origin for day in listed):
-        fails["L5"] += [f"{m}:target_listed_after_origin" for m in methods]
-    out: dict[str, Any] = {c: {"pass": not f, "fails": sorted(f)} for c, f in fails.items()}
-    out["all_pass"] = all(out[c]["pass"] for c in CONTROLS)
-    return out
+    return fails
