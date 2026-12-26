@@ -1,0 +1,423 @@
+"""Low-fidelity wireframes for the platform proposal (SVG, greyscale + one accent)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+W, H = 1280, 820
+FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+INK, MUTED, LINE, FILL, PANEL, ACCENT, WARN = (
+    "#1f2328", "#6e7781", "#d0d7de", "#f6f8fa", "#ffffff", "#0969da", "#9a6700")
+NAV = ["Chains", "Contract", "Forecasts", "Surface", "Performance", "Calculator", "Models"]
+
+
+class S:
+    def __init__(self) -> None:
+        self.parts: list[str] = []
+
+    def rect(self, x, y, w, h, fill=PANEL, stroke=LINE, r=6, dash=None, sw=1):
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" '
+                          f'stroke="{stroke}" stroke-width="{sw}"{d}/>')
+
+    def text(self, x, y, s, size=13, color=INK, weight=400, anchor="start"):
+        self.parts.append(f'<text x="{x}" y="{y}" font-family="{FONT}" font-size="{size}" '
+                          f'fill="{color}" font-weight="{weight}" text-anchor="{anchor}">'
+                          f'{escape(s)}</text>')
+
+    def line(self, x1, y1, x2, y2, color=LINE, sw=1, dash=None):
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" '
+                          f'stroke-width="{sw}"{d}/>')
+
+    def path(self, d, color=INK, sw=1.5, fill="none", op=1.0, dash=None):
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        self.parts.append(f'<path d="{d}" stroke="{color}" stroke-width="{sw}" fill="{fill}" '
+                          f'fill-opacity="{op}"{da}/>')
+
+    def circle(self, x, y, r, fill=INK, stroke="none"):
+        self.parts.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" stroke="{stroke}"/>')
+
+    def badge(self, x, y, s, color=MUTED):
+        w = 14 + 7.4 * len(s)
+        self.rect(x, y - 13, w, 18, fill=PANEL, stroke=color, r=9)
+        self.text(x + w / 2, y, s, 11, color, 600, "middle")
+        return w
+
+    def svg(self, title: str) -> str:
+        body = "\n".join(self.parts)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
+                f'viewBox="0 0 {W} {H}" role="img" aria-label="{escape(title)}">\n'
+                f'<title>{escape(title)}</title>\n<rect width="{W}" height="{H}" fill="{FILL}"/>\n'
+                f'{body}\n</svg>\n')
+
+
+def frame(s: S, active: str, title: str, banner: str = "Prior session close · 2027-01-14 · "
+          "published after today's 09:30 ET open · Options data: <vendor>; OPRA") -> None:
+    s.rect(0, 0, W, 52, fill=PANEL, stroke=LINE, r=0)
+    s.text(24, 32, "Beyond Black-Scholes", 17, INK, 700)
+    x = 230
+    for n in NAV:
+        on = n == active
+        s.text(x, 32, n, 14, ACCENT if on else MUTED, 600 if on else 400)
+        if on:
+            s.line(x, 50, x + 7.6 * len(n), 50, ACCENT, 3)
+        x += 8.2 * len(n) + 26
+    s.rect(W - 150, 14, 126, 26, fill=FILL, stroke=LINE, r=13)
+    s.text(W - 87, 32, "SPY ▾  SPX", 12, INK, 600, "middle")
+    # provenance banner (always present)
+    s.rect(0, 52, W, 30, fill="#fff8c5", stroke="#d4a72c", r=0)
+    s.text(24, 72, "◷ " + banner, 12, WARN, 600)
+    s.text(W - 24, 72, "Educational research tool · not investment advice", 11, MUTED, 400, "end")
+    s.text(24, 112, title, 20, INK, 700)
+    s.rect(W - 214, 96, 190, 22, fill=PANEL, stroke=MUTED, r=4, dash="3 2")
+    s.text(W - 119, 111, "WIREFRAME · illustrative values", 10.5, MUTED, 700, "middle")
+
+
+def note(s: S, x: int, y: int, lines: list[str], w: int = 260) -> None:
+    h = 18 * len(lines) + 14
+    s.rect(x, y, w, h, fill="#ddf4ff", stroke="#54aeff", r=6, dash="4 3")
+    for i, ln in enumerate(lines):
+        s.text(x + 10, y + 22 + 18 * i, ln, 11.5, "#0550ae", 400)
+
+
+def axes(s: S, x, y, w, h, xl="", yl=""):
+    s.line(x, y + h, x + w, y + h, MUTED)
+    s.line(x, y, x, y + h, MUTED)
+    if xl:
+        s.text(x + w / 2, y + h + 18, xl, 11, MUTED, 400, "middle")
+    if yl:
+        s.text(x - 8, y - 6, yl, 11, MUTED, 400, "start")
+
+
+# ----------------------------------------------------------------- 1. chains
+def chains() -> str:
+    s = S()
+    frame(s, "Chains", "Option chain: SPY (American, physical settlement)")
+    # filters
+    s.rect(24, 128, 220, 664)
+    s.text(40, 154, "Session", 12, MUTED, 600)
+    s.rect(40, 162, 188, 30, fill=FILL)
+    s.text(52, 182, "2027-01-14 (latest) ▾", 13)
+    s.text(40, 220, "Expiry", 12, MUTED, 600)
+    for i, e in enumerate(["01-16", "01-23", "01-30", "02-19 M", "03-20 Q", "06-18"]):
+        cx, cy = 40 + (i % 3) * 64, 230 + (i // 3) * 34
+        s.rect(cx, cy, 58, 26, fill=ACCENT if i == 3 else FILL, stroke=LINE, r=13)
+        s.text(cx + 29, cy + 18, e, 11.5, "#fff" if i == 3 else INK, 600, "middle")
+    s.text(40, 324, "Fair-value models (Q)", 12, MUTED, 600)
+    for i, m in enumerate(["FD (American)", "BSM European equiv.", "Heston (calibrated)", "BAW"]):
+        s.rect(40, 334 + 28 * i, 14, 14, fill=ACCENT if i < 2 else PANEL, r=3)
+        s.text(62, 346 + 28 * i, m, 12.5)
+    s.text(40, 470, "Volatility input", 12, MUTED, 600)
+    s.rect(40, 478, 188, 30, fill=FILL)
+    s.text(52, 498, "Our IV per contract ▾", 13)
+    s.text(40, 536, "Moneyness range", 12, MUTED, 600)
+    s.line(48, 560, 220, 560, MUTED, 3)
+    s.circle(80, 560, 7, ACCENT)
+    s.circle(190, 560, 7, ACCENT)
+    s.text(40, 600, "Columns", 12, MUTED, 600)
+    s.text(40, 620, "bid · ask · mid · IV · Δ · Γ · ν · fair · diff", 11.5, MUTED)
+    note(s, 32, 650, ["Every model value is labelled", "'fair value (Q)'. No forecast", "appears on this screen."], 204)
+    # header strip
+    s.rect(260, 128, 996, 64)
+    for i, (k, v) in enumerate([("Forward", "601.20"), ("Spot", "600.90"), ("Rate (Treasury)", "4.12%"),
+                                ("Days to expiry", "36 (PM)"), ("ATM IV (ours)", "15.8%"),
+                                ("Quotes ok / rejected", "184 / 6")]):
+        x = 280 + i * 162
+        s.text(x, 152, k, 11.5, MUTED)
+        s.text(x, 178, v, 17, INK, 700)
+    # table
+    s.rect(260, 204, 996, 588)
+    cols = ["Bid", "Ask", "Mid", "IV", "Δ", "Fair FD", "Diff"]
+    s.text(450, 228, "CALLS", 12, MUTED, 700, "middle")
+    s.text(1066, 228, "PUTS", 12, MUTED, 700, "middle")
+    for side, x0 in (("c", 276), ("p", 846)):
+        for j, c in enumerate(cols):
+            s.text(x0 + j * 56, 252, c, 11.5, MUTED, 600)
+    s.text(758, 252, "Strike", 11.5, INK, 700, "middle")
+    s.line(270, 262, 1246, 262)
+    import math
+
+    for r in range(13):
+        y = 284 + r * 34
+        k = 585 + r * 2.5
+        atm = abs(k - 601) < 1.3
+        if atm:
+            s.rect(262, y - 20, 992, 30, fill="#f0f6ff", stroke="none", r=0)
+        s.text(758, y, f"{k:.1f}", 13, INK, 700 if atm else 400, "middle")
+        x = (k - 601.2) / 12.0
+        cd = 1 / (1 + math.exp(1.7 * x))  # illustrative deltas
+        for x0, mid, dl in ((276, 8.5 + 3.4 * (-x) + 4.2 * (1 - abs(x) / 3), cd),
+                            (846, 8.0 + 3.4 * x + 4.2 * (1 - abs(x) / 3), cd - 1)):
+            mid = max(0.4, mid)
+            iv = 0.158 - 0.004 * x
+            vals = [f"{mid - 0.04:.2f}", f"{mid + 0.04:.2f}", f"{mid:.2f}", f"{100 * iv:.1f}%",
+                    f"{dl:+.2f}", f"{mid + (0.17 if r % 5 == 0 else 0.0):.2f}"]
+            for j, v in enumerate(vals):
+                s.text(x0 + j * 56, y, v, 12.5)
+            off = r % 5 == 0
+            s.text(x0 + 6 * 56, y, "+0.17" if off else "0.00", 12.5, "#cf222e" if off else "#1a7f37")
+        s.line(270, y + 12, 1246, y + 12, "#eaeef2")
+    note(s, 276, 736, ["Diff = fair value − mid. Green inside the bid-ask spread, red outside. "
+                       "Row click → Contract detail."], 960)
+    return s.svg("Wireframe 1: option chain")
+
+
+# ----------------------------------------------------------------- 2. contract
+def contract() -> str:
+    s = S()
+    frame(s, "Contract", "SPY 2027-02-19 590 Put · American · multiplier 100")
+    # market vs fair value
+    s.rect(24, 128, 616, 300)
+    s.text(40, 154, "Market price vs theoretical fair values (measure Q)", 14, INK, 700)
+    axes(s, 80, 176, 520, 200)
+    s.rect(250, 186, 140, 180, fill="#eaeef2", stroke="none", r=0)
+    s.text(320, 392, "bid 7.10 – ask 7.18", 11, MUTED, 400, "middle")
+    s.line(320, 180, 320, 376, INK, 2)
+    s.text(326, 196, "mid 7.14 (observed)", 11.5, INK, 600)
+    for (lab, xv, yy) in (("FD, own IV", 320, 240), ("BSM European equiv. (counterfactual)", 290, 280),
+                         ("Heston calibrated", 470, 320), ("BAW", 335, 355)):
+        s.circle(xv, yy, 6, ACCENT)
+        s.text(xv + 12, yy + 4, lab, 11.5)
+    s.text(340, 410, "option price ($/share)", 11, MUTED, 400, "middle")
+    # greeks
+    s.rect(656, 128, 600, 140)
+    s.text(672, 154, "Greeks (FD, own IV 16.12%, status SUCCESS)", 14, INK, 700)
+    for i, (k, v) in enumerate([("Delta", "-0.331"), ("Gamma", "0.0142"), ("Vega /1.00", "71.9"),
+                                ("Theta /yr", "-29.4"), ("Rho", "-21.1")]):
+        x = 672 + i * 116
+        s.rect(x, 170, 104, 80, fill=FILL)
+        s.text(x + 10, 194, k, 11.5, MUTED)
+        s.text(x + 10, 228, v, 19, INK, 700)
+    # early exercise
+    s.rect(656, 284, 600, 144)
+    s.text(672, 310, "European vs American (same inputs)", 14, INK, 700)
+    s.text(672, 340, "American (FD) 7.14   European (BSM) 7.09", 14)
+    s.text(672, 370, "Early-exercise premium 0.05: model-implied, never observed", 13, WARN, 600)
+    s.text(672, 398, "De-Americanized IV 15.9% (counterfactual)", 13, MUTED)
+    # history
+    s.rect(24, 444, 816, 348)
+    s.text(40, 470, "History: market mid vs fair values (published sessions)", 14, INK, 700)
+    axes(s, 70, 492, 740, 260, "session", "$")
+    s.path("M70 700 C150 680 230 640 310 650 S470 560 550 590 S700 520 810 540", INK, 2)
+    s.path("M70 708 C150 690 230 652 310 660 S470 572 550 600 S700 530 810 552", ACCENT, 1.5, dash="5 4")
+    s.text(600, 780, "— mid (observed)   - - FD fair value", 11.5, MUTED)
+    # dividends + provenance
+    s.rect(856, 444, 400, 200)
+    s.text(872, 470, "Dividends before expiry", 14, INK, 700)
+    s.text(872, 500, "none declared · next scheduled ex-date 2027-03-19", 12.5)
+    s.text(872, 528, "(after expiry: not in this price)", 12, MUTED)
+    note(s, 872, 552, ["status: declared | scheduled | forecast", "Only declared amounts enter prices", "unless a registered method says so."], 360)
+    s.rect(856, 660, 400, 132)
+    s.text(872, 686, "Provenance", 14, INK, 700)
+    for i, ln in enumerate(["market_historical · snapshot 15:45 ET", "published 2027-01-15 09:30 ET",
+                            "amopt 0.11.0 · engines fd, bsm, heston, baw"]):
+        s.text(872, 712 + 22 * i, ln, 12, MUTED)
+    return s.svg("Wireframe 2: contract detail")
+
+
+# ----------------------------------------------------------------- 3. forecasts
+def forecasts() -> str:
+    s = S()
+    frame(s, "Forecasts", "Forecast of the option price · SPY 2027-02-19 590 Put")
+    s.rect(24, 124, 1232, 40, fill="#fff1e5", stroke="#fb8f44", r=6)
+    s.text(40, 149, "FORECAST (measure P): a predictive distribution of the price on a future session, "
+           "not a fair value. Accuracy is shown below and on Performance.", 12.5, "#953800", 600)
+    # horizon toggle
+    for i, h in enumerate(["1 session", "5 sessions"]):
+        s.rect(24 + i * 110, 176, 104, 30, fill=ACCENT if i == 1 else PANEL, r=15)
+        s.text(76 + i * 110, 196, h, 12.5, "#fff" if i == 1 else INK, 600, "middle")
+    s.text(260, 196, "origin 2027-01-14 close → target 2027-01-22", 13, MUTED)
+    # fan chart
+    s.rect(24, 216, 816, 420)
+    s.text(40, 242, "History and predictive intervals (50% and 90%)", 14, INK, 700)
+    axes(s, 70, 262, 740, 330, "sessions", "$/share")
+    s.path("M70 470 C130 455 190 480 250 450 S370 420 430 440", INK, 2)
+    s.path("M430 440 L810 300 L810 590 Z", ACCENT, 0, ACCENT, 0.10)
+    s.path("M430 440 L810 370 L810 520 Z", ACCENT, 0, ACCENT, 0.22)
+    s.path("M430 440 L810 444", ACCENT, 2, dash="6 4")
+    s.line(430, 262, 430, 592, MUTED, 1, "3 3")
+    s.text(436, 278, "origin", 11, MUTED)
+    s.circle(810, 430, 6, "#ffffff", INK)
+    s.text(760, 420, "realized (once published)", 11, MUTED, 400, "end")
+    # methods
+    s.rect(856, 176, 400, 460)
+    s.text(872, 202, "Methods shown (from the model registry)", 14, INK, 700)
+    rows = [("Persistence (distributional)", "BENCHMARK", MUTED, True),
+            ("Frozen IV", "BENCHMARK", MUTED, True),
+            ("<method promoted by Phase 10>", "VALIDATED", "#1a7f37", True),
+            ("<method not promoted>", "NOT VALIDATED", "#cf222e", False)]
+    for i, (n, b, c, on) in enumerate(rows):
+        y = 238 + i * 64
+        s.rect(872, y - 18, 14, 14, fill=ACCENT if on else PANEL, r=3)
+        s.text(894, y - 6, n, 12.5, INK if on else MUTED)
+        s.badge(894, y + 16, b, c)
+    note(s, 872, 500, ["Which methods exist here is decided", "by release manifests, not by this page.",
+                       "If nothing is promoted, the benchmarks", "are the forecasts (a valid outcome).",
+                       "'Not validated' is off by default."], 368)
+    # quantile table
+    s.rect(24, 652, 1232, 140)
+    s.text(40, 678, "Quantiles of the price at the target ($/share)", 14, INK, 700)
+    hdr = ["Method", "5%", "25%", "50%", "75%", "95%", "Mean", "Status", "Live 90% coverage"]
+    for j, h in enumerate(hdr):
+        s.text(40 + j * 132, 704, h, 11.5, MUTED, 600)
+    for i, r in enumerate([["Persistence", "4.1", "5.9", "6.9", "8.1", "10.6", "7.02", "GENUINE", "— (once scored)"],
+                           ["Frozen IV", "4.4", "6.0", "6.9", "7.9", "10.1", "6.98", "GENUINE", "— (once scored)"]]):
+        for j, v in enumerate(r):
+            s.text(40 + j * 132, 732 + i * 26, v, 12.5)
+    return s.svg("Wireframe 3: forecasts")
+
+
+# ----------------------------------------------------------------- 4. surface
+def surface() -> str:
+    s = S()
+    frame(s, "Surface", "Implied-volatility surface · SPX (European, parity forward) · SSVI fit")
+    s.rect(24, 128, 616, 380)
+    s.text(40, 154, "Smiles by expiry: fit (lines) and our observed IVs (dots)", 14, INK, 700)
+    axes(s, 70, 176, 540, 290, "log-moneyness k = log(K/F)", "IV")
+    for i, (a, b) in enumerate(((300, 0.0009), (330, 0.0007), (350, 0.0005), (365, 0.0004))):
+        pts = []
+        for xx in range(80, 600, 20):
+            yy = a - 90 * (1 - ((xx - 340) / 260) ** 2) * (1 - i * 0.18) + i * 18
+            pts.append(f"{xx} {yy:.0f}")
+        s.path("M" + " L".join(pts), ACCENT if i == 0 else MUTED, 1.6)
+        for xx in range(100, 600, 60):
+            yy = a - 90 * (1 - ((xx - 340) / 260) ** 2) * (1 - i * 0.18) + i * 18 + (6 if xx % 120 else -5)
+            s.circle(xx, yy, 2.6, INK)
+    s.text(470, 196, "— 7d  — 36d  — 64d  — 155d", 11, MUTED)
+    s.rect(656, 128, 600, 380)
+    s.text(672, 154, "Total variance heatmap (k × maturity)", 14, INK, 700)
+    for i in range(12):
+        for j in range(8):
+            shade = 235 - int(10 * j + 6 * abs(i - 6))
+            s.rect(690 + i * 44, 176 + j * 38, 42, 36, fill=f"rgb({shade},{shade + 5},{min(255, shade + 20)})",
+                   stroke="none", r=0)
+    s.text(956, 496, "k →   maturity ↓", 11, MUTED, 400, "middle")
+    s.rect(24, 524, 616, 268)
+    s.text(40, 550, "ATM term structure (ours vs fit)", 14, INK, 700)
+    axes(s, 70, 572, 540, 180, "maturity (years)", "ATM IV")
+    s.path("M70 700 C170 680 270 660 370 650 S540 640 610 636", ACCENT, 2)
+    for xx, yy in ((90, 706), (160, 690), (260, 664), (380, 652), (520, 642)):
+        s.circle(xx, yy, 3, INK)
+    s.rect(656, 524, 600, 268)
+    s.text(672, 550, "Static-arbitrage diagnostics", 14, INK, 700)
+    for i, (k, v) in enumerate([("Butterfly violations (fit, finite grid)", "0"),
+                                ("Calendar violations", "0"),
+                                ("Grid", "k ∈ [−0.6, 0.4], 61 points × 9 slices"),
+                                ("Quotes used / rejected", "1,912 / 77"),
+                                ("Fit RMSE in IV", "0.31 vol pts")]):
+        s.text(672, 584 + 30 * i, k, 12.5, MUTED)
+        s.text(1236, 584 + 30 * i, v, 12.5, INK, 700, "end")
+    note(s, 672, 736, ["Index level not shown: SPX uses the", "put-call-parity forward (no index licence)."], 380)
+    return s.svg("Wireframe 4: volatility surface")
+
+
+# ----------------------------------------------------------------- 5. performance
+def performance() -> str:
+    s = S()
+    frame(s, "Performance", "Model performance")
+    for i, t in enumerate(["Research results (retrospective, registered)", "Live track record (prospective)"]):
+        s.rect(24 + i * 400, 124, 392, 34, fill=ACCENT if i == 0 else PANEL, r=6)
+        s.text(220 + i * 400, 146, t, 12.5, "#fff" if i == 0 else INK, 600, "middle")
+    s.rect(24, 168, 1232, 56, fill="#ddf4ff", stroke="#54aeff", r=6)
+    s.text(40, 192, "Registration REAL-10A-DEV-H5 · development period 2015–2023 · aggregates only, from the "
+           "research release bundle (no data rows).", 12.5, "#0550ae", 600)
+    s.text(40, 212, "Retrospective evidence: not the same as the live track record, and never pooled with it. "
+           "Holdout results appear only if and when it is opened.", 12, "#0550ae")
+    # filters
+    for i, f in enumerate(["Horizon 5 ▾", "Style American ▾", "Track: observed market ▾"]):
+        s.rect(24 + i * 170, 236, 160, 30, fill=PANEL)
+        s.text(36 + i * 170, 256, f, 12.5)
+    # table
+    s.rect(24, 278, 760, 514)
+    hdr = ["Method", "Status", "n", "CRPS", "Cov 90%", "Width 90%", "vs benchmark", "Holm p"]
+    xs = [40, 220, 330, 390, 460, 540, 630, 730]
+    for x, h in zip(xs, hdr, strict=True):
+        s.text(x, 304, h, 11.5, MUTED, 600)
+    s.line(30, 314, 778, 314)
+    rows = [["Persistence (dist.)", "BENCHMARK", "—", "—", "—", "—", "—", "—"],
+            ["Frozen IV", "BENCHMARK", "—", "—", "—", "—", "—", "—"],
+            ["<each registered method>", "per release", "—", "—", "—", "—", "—", "—"]]
+    for i, r in enumerate(rows):
+        y = 340 + 34 * i
+        for x, v in zip(xs, r, strict=True):
+            s.text(x, y, v, 12.5, INK if v != "—" else MUTED)
+    note(s, 40, 470, ["Values are filled from the release bundle after you", "approve the Phase 10 report. Nothing here is a result:",
+                      "every cell is a placeholder."], 420)
+    # chart
+    s.rect(800, 278, 456, 514)
+    s.text(816, 304, "Coverage of central intervals (calibration)", 14, INK, 700)
+    axes(s, 850, 330, 370, 330, "nominal coverage", "observed")
+    s.line(850, 660, 1220, 330, MUTED, 1, "4 4")
+    s.text(1210, 350, "ideal", 11, MUTED, 400, "end")
+    s.text(1036, 720, "(placeholder: drawn from release metrics)", 11, MUTED, 400, "middle")
+    return s.svg("Wireframe 5: performance")
+
+
+# ----------------------------------------------------------------- 6. calculator
+def calculator() -> str:
+    s = S()
+    frame(s, "Calculator", "Option calculator (your inputs; no market data)",
+          banner="Your inputs only · nothing is stored · computed by amopt engines")
+    s.rect(24, 128, 400, 664)
+    s.text(40, 154, "Inputs", 14, INK, 700)
+    fields = [("Right", "Put ▾"), ("Exercise", "American ▾"), ("Spot S", "100"), ("Strike K", "100"),
+              ("Time to expiry (years)", "0.25"), ("Rate r (cont.)", "0.040"), ("Dividend yield q", "0.013"),
+              ("Volatility σ", "0.20"), ("Cash dividends", "+ add (ex in years, amount)")]
+    for i, (k, v) in enumerate(fields):
+        y = 176 + i * 56
+        s.text(40, y + 12, k, 11.5, MUTED, 600)
+        s.rect(40, y + 18, 368, 30, fill=FILL)
+        s.text(52, y + 38, v, 13)
+    s.text(40, 690, "Engines", 11.5, MUTED, 600)
+    for i, e in enumerate(["BSM", "BAW", "CRR", "LR", "FD", "Heston"]):
+        s.rect(40 + i * 62, 700, 56, 26, fill=ACCENT if e in ("BSM", "FD", "CRR") else PANEL, r=13)
+        s.text(68 + i * 62, 718, e, 11.5, "#fff" if e in ("BSM", "FD", "CRR") else INK, 600, "middle")
+    s.rect(40, 742, 368, 36, fill=ACCENT, stroke=ACCENT)
+    s.text(224, 765, "Compute", 14, "#fff", 700, "middle")
+    s.rect(440, 128, 816, 300)
+    s.text(456, 154, "Results per engine (theoretical values, measure Q)", 14, INK, 700)
+    hdr = ["Engine", "Exercise", "Price", "Δ", "Γ", "ν", "Θ", "ρ", "Status", "Time"]
+    for j, h in enumerate(hdr):
+        s.text(456 + j * 78, 184, h, 11.5, MUTED, 600)
+    for i, r in enumerate([["BSM", "European", "3.6352", "…", "…", "…", "…", "…", "OK", "0.3 ms"],
+                           ["CRR", "American", "3.6884", "…", "…", "…", "…", "…", "OK", "23 ms"],
+                           ["FD", "American", "3.6888", "…", "…", "…", "…", "…", "OK", "121 ms"]]):
+        for j, v in enumerate(r):
+            s.text(456 + j * 78, 214 + 30 * i, v, 12.5)
+    note(s, 456, 322, ["Prices and times above are real amopt outputs for these", "inputs (docs §1.6, §3.3); Greeks elided in the sketch."], 420)
+    s.rect(440, 444, 400, 348)
+    s.text(456, 470, "European vs American", 14, INK, 700)
+    s.text(456, 504, "American (FD)        3.6888", 14)
+    s.text(456, 532, "European (BSM)      3.6352", 14)
+    s.text(456, 566, "Early-exercise premium 0.0536", 14, WARN, 700)
+    s.text(660, 566, "(model-implied)", 12, MUTED)
+    axes(s, 480, 622, 330, 140, "time to expiry", "")
+    s.text(484, 616, "exercise boundary S* (put)", 11, MUTED)
+    s.line(480, 630, 810, 630, MUTED, 1, "3 3")
+    s.text(806, 644, "strike K", 10.5, MUTED, 400, "end")
+    s.path("M482 632 C520 668 600 698 700 714 S790 724 810 726", ACCENT, 2)
+    s.rect(856, 444, 400, 348)
+    s.text(872, 470, "Implied volatility from a price", 14, INK, 700)
+    s.text(872, 500, "Price / bid / ask", 11.5, MUTED, 600)
+    s.rect(872, 508, 368, 30, fill=FILL)
+    s.text(884, 528, "3.69   (bid 3.65, ask 3.73)", 13)
+    s.text(872, 572, "IV 20.0% · SUCCESS · engine american_iv (FD)", 13)
+    s.text(872, 598, "bid-ask IV interval [19.8%, 20.2%] (illustrative)", 12.5, MUTED)
+    note(s, 872, 632, ["Statuses follow ADR-0009: a price outside", "the no-arbitrage bounds returns a status,", "never a made-up IV."], 368)
+    return s.svg("Wireframe 6: calculator")
+
+
+def main() -> None:
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    for name, fn in (("01-chains", chains), ("02-contract", contract), ("03-forecasts", forecasts),
+                     ("04-surface", surface), ("05-performance", performance), ("06-calculator", calculator)):
+        (out / f"{name}.svg").write_text(fn())
+        print(name)
+
+
+if __name__ == "__main__":
+    main()

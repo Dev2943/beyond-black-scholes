@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" role="img" aria-label="Wireframe 6: calculator">
+<title>Wireframe 6: calculator</title>
+<rect width="1280" height="820" fill="#f6f8fa"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="24" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" fill="#1f2328" font-weight="700" text-anchor="start">Beyond Black-Scholes</text>
+<text x="230" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Chains</text>
+<text x="305.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Contract</text>
+<text x="396.79999999999995" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Forecasts</text>
+<text x="496.59999999999997" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Surface</text>
+<text x="580.0" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Performance</text>
+<text x="696.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#0969da" font-weight="600" text-anchor="start">Calculator</text>
+<line x1="696.2" y1="50" x2="772.2" y2="50" stroke="#0969da" stroke-width="3"/>
+<text x="804.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Models</text>
+<rect x="1130" y="14" width="126" height="26" rx="13" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1193" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#1f2328" font-weight="600" text-anchor="middle">SPY ▾  SPX</text>
+<rect x="0" y="52" width="1280" height="30" rx="0" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text x="24" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#9a6700" font-weight="600" text-anchor="start">◷ Your inputs only · nothing is stored · computed by amopt engines</text>
+<text x="1256" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="end">Educational research tool · not investment advice</text>
+<text x="24" y="112" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" fill="#1f2328" font-weight="700" text-anchor="start">Option calculator (your inputs; no market data)</text>
+<rect x="1066" y="96" width="190" height="22" rx="4" fill="#ffffff" stroke="#6e7781" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="1161" y="111" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10.5" fill="#6e7781" font-weight="700" text-anchor="middle">WIREFRAME · illustrative values</text>
+<rect x="24" y="128" width="400" height="664" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="154" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Inputs</text>
+<text x="40" y="188" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Right</text>
+<rect x="40" y="194" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">Put ▾</text>
+<text x="40" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Exercise</text>
+<rect x="40" y="250" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="270" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">American ▾</text>
+<text x="40" y="300" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Spot S</text>
+<rect x="40" y="306" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="326" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">100</text>
+<text x="40" y="356" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Strike K</text>
+<rect x="40" y="362" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="382" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">100</text>
+<text x="40" y="412" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Time to expiry (years)</text>
+<rect x="40" y="418" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="438" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">0.25</text>
+<text x="40" y="468" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Rate r (cont.)</text>
+<rect x="40" y="474" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="494" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">0.040</text>
+<text x="40" y="524" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Dividend yield q</text>
+<rect x="40" y="530" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="550" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">0.013</text>
+<text x="40" y="580" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Volatility σ</text>
+<rect x="40" y="586" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="606" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">0.20</text>
+<text x="40" y="636" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Cash dividends</text>
+<rect x="40" y="642" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="52" y="662" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">+ add (ex in years, amount)</text>
+<text x="40" y="690" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Engines</text>
+<rect x="40" y="700" width="56" height="26" rx="13" fill="#0969da" stroke="#d0d7de" stroke-width="1"/>
+<text x="68" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#fff" font-weight="600" text-anchor="middle">BSM</text>
+<rect x="102" y="700" width="56" height="26" rx="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="130" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#1f2328" font-weight="600" text-anchor="middle">BAW</text>
+<rect x="164" y="700" width="56" height="26" rx="13" fill="#0969da" stroke="#d0d7de" stroke-width="1"/>
+<text x="192" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#fff" font-weight="600" text-anchor="middle">CRR</text>
+<rect x="226" y="700" width="56" height="26" rx="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="254" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#1f2328" font-weight="600" text-anchor="middle">LR</text>
+<rect x="288" y="700" width="56" height="26" rx="13" fill="#0969da" stroke="#d0d7de" stroke-width="1"/>
+<text x="316" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#fff" font-weight="600" text-anchor="middle">FD</text>
+<rect x="350" y="700" width="56" height="26" rx="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="378" y="718" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#1f2328" font-weight="600" text-anchor="middle">Heston</text>
+<rect x="40" y="742" width="368" height="36" rx="6" fill="#0969da" stroke="#0969da" stroke-width="1"/>
+<text x="224" y="765" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#fff" font-weight="700" text-anchor="middle">Compute</text>
+<rect x="440" y="128" width="816" height="300" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="456" y="154" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Results per engine (theoretical values, measure Q)</text>
+<text x="456" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Engine</text>
+<text x="534" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Exercise</text>
+<text x="612" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Price</text>
+<text x="690" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Δ</text>
+<text x="768" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Γ</text>
+<text x="846" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">ν</text>
+<text x="924" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Θ</text>
+<text x="1002" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">ρ</text>
+<text x="1080" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Status</text>
+<text x="1158" y="184" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Time</text>
+<text x="456" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">BSM</text>
+<text x="534" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">European</text>
+<text x="612" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">3.6352</text>
+<text x="690" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="768" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="846" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="924" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1002" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1080" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">OK</text>
+<text x="1158" y="214" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">0.3 ms</text>
+<text x="456" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">CRR</text>
+<text x="534" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">American</text>
+<text x="612" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">3.6884</text>
+<text x="690" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="768" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="846" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="924" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1002" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1080" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">OK</text>
+<text x="1158" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">23 ms</text>
+<text x="456" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">FD</text>
+<text x="534" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">American</text>
+<text x="612" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">3.6888</text>
+<text x="690" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="768" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="846" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="924" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1002" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">…</text>
+<text x="1080" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">OK</text>
+<text x="1158" y="274" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">121 ms</text>
+<rect x="456" y="322" width="420" height="50" rx="6" fill="#ddf4ff" stroke="#54aeff" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="466" y="344" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">Prices and times above are real amopt outputs for these</text>
+<text x="466" y="362" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">inputs (docs §1.6, §3.3); Greeks elided in the sketch.</text>
+<rect x="440" y="444" width="400" height="348" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="456" y="470" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">European vs American</text>
+<text x="456" y="504" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="400" text-anchor="start">American (FD)        3.6888</text>
+<text x="456" y="532" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="400" text-anchor="start">European (BSM)      3.6352</text>
+<text x="456" y="566" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#9a6700" font-weight="700" text-anchor="start">Early-exercise premium 0.0536</text>
+<text x="660" y="566" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#6e7781" font-weight="400" text-anchor="start">(model-implied)</text>
+<line x1="480" y1="762" x2="810" y2="762" stroke="#6e7781" stroke-width="1"/>
+<line x1="480" y1="622" x2="480" y2="762" stroke="#6e7781" stroke-width="1"/>
+<text x="645.0" y="780" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">time to expiry</text>
+<text x="484" y="616" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="start">exercise boundary S* (put)</text>
+<line x1="480" y1="630" x2="810" y2="630" stroke="#6e7781" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="806" y="644" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10.5" fill="#6e7781" font-weight="400" text-anchor="end">strike K</text>
+<path d="M482 632 C520 668 600 698 700 714 S790 724 810 726" stroke="#0969da" stroke-width="2" fill="none" fill-opacity="1.0"/>
+<rect x="856" y="444" width="400" height="348" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="872" y="470" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Implied volatility from a price</text>
+<text x="872" y="500" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Price / bid / ask</text>
+<rect x="872" y="508" width="368" height="30" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="884" y="528" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">3.69   (bid 3.65, ask 3.73)</text>
+<text x="872" y="572" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" fill="#1f2328" font-weight="400" text-anchor="start">IV 20.0% · SUCCESS · engine american_iv (FD)</text>
+<text x="872" y="598" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">bid-ask IV interval [19.8%, 20.2%] (illustrative)</text>
+<rect x="872" y="632" width="368" height="68" rx="6" fill="#ddf4ff" stroke="#54aeff" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="882" y="654" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">Statuses follow ADR-0009: a price outside</text>
+<text x="882" y="672" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">the no-arbitrage bounds returns a status,</text>
+<text x="882" y="690" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">never a made-up IV.</text>
+</svg>

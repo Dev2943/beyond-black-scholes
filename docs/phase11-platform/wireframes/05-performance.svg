@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" role="img" aria-label="Wireframe 5: performance">
+<title>Wireframe 5: performance</title>
+<rect width="1280" height="820" fill="#f6f8fa"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="24" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" fill="#1f2328" font-weight="700" text-anchor="start">Beyond Black-Scholes</text>
+<text x="230" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Chains</text>
+<text x="305.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Contract</text>
+<text x="396.79999999999995" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Forecasts</text>
+<text x="496.59999999999997" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Surface</text>
+<text x="580.0" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#0969da" font-weight="600" text-anchor="start">Performance</text>
+<line x1="580.0" y1="50" x2="663.6" y2="50" stroke="#0969da" stroke-width="3"/>
+<text x="696.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Calculator</text>
+<text x="804.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Models</text>
+<rect x="1130" y="14" width="126" height="26" rx="13" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1193" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#1f2328" font-weight="600" text-anchor="middle">SPY ▾  SPX</text>
+<rect x="0" y="52" width="1280" height="30" rx="0" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text x="24" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#9a6700" font-weight="600" text-anchor="start">◷ Prior session close · 2027-01-14 · published after today's 09:30 ET open · Options data: &lt;vendor&gt;; OPRA</text>
+<text x="1256" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="end">Educational research tool · not investment advice</text>
+<text x="24" y="112" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" fill="#1f2328" font-weight="700" text-anchor="start">Model performance</text>
+<rect x="1066" y="96" width="190" height="22" rx="4" fill="#ffffff" stroke="#6e7781" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="1161" y="111" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10.5" fill="#6e7781" font-weight="700" text-anchor="middle">WIREFRAME · illustrative values</text>
+<rect x="24" y="124" width="392" height="34" rx="6" fill="#0969da" stroke="#d0d7de" stroke-width="1"/>
+<text x="220" y="146" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#fff" font-weight="600" text-anchor="middle">Research results (retrospective, registered)</text>
+<rect x="424" y="124" width="392" height="34" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="620" y="146" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="600" text-anchor="middle">Live track record (prospective)</text>
+<rect x="24" y="168" width="1232" height="56" rx="6" fill="#ddf4ff" stroke="#54aeff" stroke-width="1"/>
+<text x="40" y="192" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#0550ae" font-weight="600" text-anchor="start">Registration REAL-10A-DEV-H5 · development period 2015–2023 · aggregates only, from the research release bundle (no data rows).</text>
+<text x="40" y="212" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#0550ae" font-weight="400" text-anchor="start">Retrospective evidence: not the same as the live track record, and never pooled with it. Holdout results appear only if and when it is opened.</text>
+<rect x="24" y="236" width="160" height="30" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="256" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">Horizon 5 ▾</text>
+<rect x="194" y="236" width="160" height="30" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="206" y="256" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">Style American ▾</text>
+<rect x="364" y="236" width="160" height="30" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="376" y="256" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">Track: observed market ▾</text>
+<rect x="24" y="278" width="760" height="514" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Method</text>
+<text x="220" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Status</text>
+<text x="330" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">n</text>
+<text x="390" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">CRPS</text>
+<text x="460" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Cov 90%</text>
+<text x="540" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Width 90%</text>
+<text x="630" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">vs benchmark</text>
+<text x="730" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#6e7781" font-weight="600" text-anchor="start">Holm p</text>
+<line x1="30" y1="314" x2="778" y2="314" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">Persistence (dist.)</text>
+<text x="220" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">BENCHMARK</text>
+<text x="330" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="390" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="460" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="540" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="630" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="730" y="340" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="40" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">Frozen IV</text>
+<text x="220" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">BENCHMARK</text>
+<text x="330" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="390" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="460" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="540" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="630" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="730" y="374" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="40" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">&lt;each registered method&gt;</text>
+<text x="220" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="400" text-anchor="start">per release</text>
+<text x="330" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="390" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="460" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="540" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="630" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<text x="730" y="408" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">—</text>
+<rect x="40" y="470" width="420" height="68" rx="6" fill="#ddf4ff" stroke="#54aeff" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="50" y="492" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">Values are filled from the release bundle after you</text>
+<text x="50" y="510" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">approve the Phase 10 report. Nothing here is a result:</text>
+<text x="50" y="528" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">every cell is a placeholder.</text>
+<rect x="800" y="278" width="456" height="514" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="816" y="304" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Coverage of central intervals (calibration)</text>
+<line x1="850" y1="660" x2="1220" y2="660" stroke="#6e7781" stroke-width="1"/>
+<line x1="850" y1="330" x2="850" y2="660" stroke="#6e7781" stroke-width="1"/>
+<text x="1035.0" y="678" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">nominal coverage</text>
+<text x="842" y="324" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="start">observed</text>
+<line x1="850" y1="660" x2="1220" y2="330" stroke="#6e7781" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="1210" y="350" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="end">ideal</text>
+<text x="1036" y="720" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">(placeholder: drawn from release metrics)</text>
+</svg>

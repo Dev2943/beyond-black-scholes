@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" role="img" aria-label="Wireframe 4: volatility surface">
+<title>Wireframe 4: volatility surface</title>
+<rect width="1280" height="820" fill="#f6f8fa"/>
+<rect x="0" y="0" width="1280" height="52" rx="0" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="24" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" fill="#1f2328" font-weight="700" text-anchor="start">Beyond Black-Scholes</text>
+<text x="230" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Chains</text>
+<text x="305.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Contract</text>
+<text x="396.79999999999995" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Forecasts</text>
+<text x="496.59999999999997" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#0969da" font-weight="600" text-anchor="start">Surface</text>
+<line x1="496.59999999999997" y1="50" x2="549.8" y2="50" stroke="#0969da" stroke-width="3"/>
+<text x="580.0" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Performance</text>
+<text x="696.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Calculator</text>
+<text x="804.2" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#6e7781" font-weight="400" text-anchor="start">Models</text>
+<rect x="1130" y="14" width="126" height="26" rx="13" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+<text x="1193" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#1f2328" font-weight="600" text-anchor="middle">SPY ▾  SPX</text>
+<rect x="0" y="52" width="1280" height="30" rx="0" fill="#fff8c5" stroke="#d4a72c" stroke-width="1"/>
+<text x="24" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#9a6700" font-weight="600" text-anchor="start">◷ Prior session close · 2027-01-14 · published after today's 09:30 ET open · Options data: &lt;vendor&gt;; OPRA</text>
+<text x="1256" y="72" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="end">Educational research tool · not investment advice</text>
+<text x="24" y="112" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" fill="#1f2328" font-weight="700" text-anchor="start">Implied-volatility surface · SPX (European, parity forward) · SSVI fit</text>
+<rect x="1066" y="96" width="190" height="22" rx="4" fill="#ffffff" stroke="#6e7781" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="1161" y="111" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="10.5" fill="#6e7781" font-weight="700" text-anchor="middle">WIREFRAME · illustrative values</text>
+<rect x="24" y="128" width="616" height="380" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="154" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Smiles by expiry: fit (lines) and our observed IVs (dots)</text>
+<line x1="70" y1="466" x2="610" y2="466" stroke="#6e7781" stroke-width="1"/>
+<line x1="70" y1="176" x2="70" y2="466" stroke="#6e7781" stroke-width="1"/>
+<text x="340.0" y="484" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">log-moneyness k = log(K/F)</text>
+<text x="62" y="170" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="start">IV</text>
+<path d="M80 300 L100 287 L120 274 L140 263 L160 253 L180 244 L200 236 L220 229 L240 223 L260 219 L280 215 L300 212 L320 211 L340 210 L360 211 L380 212 L400 215 L420 219 L440 223 L460 229 L480 236 L500 244 L520 253 L540 263 L560 274 L580 287" stroke="#0969da" stroke-width="1.6" fill="none" fill-opacity="1.0"/>
+<circle cx="100" cy="292.6863905325444" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="160" cy="259.1360946745562" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="220" cy="235.1715976331361" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="280" cy="220.79289940828403" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="340" cy="216.0" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="400" cy="220.79289940828403" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="460" cy="235.1715976331361" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="520" cy="259.1360946745562" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="580" cy="292.6863905325444" r="2.6" fill="#1f2328" stroke="none"/>
+<path d="M80 348 L100 337 L120 327 L140 318 L160 310 L180 302 L200 296 L220 290 L240 285 L260 281 L280 278 L300 276 L320 275 L340 274 L360 275 L380 276 L400 278 L420 281 L440 285 L460 290 L480 296 L500 302 L520 310 L540 318 L560 327 L580 337" stroke="#6e7781" stroke-width="1.6" fill="none" fill-opacity="1.0"/>
+<circle cx="100" cy="343.0828402366864" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="160" cy="315.5715976331361" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="220" cy="295.9207100591716" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="280" cy="284.1301775147929" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="340" cy="280.2" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="400" cy="284.1301775147929" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="460" cy="295.9207100591716" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="520" cy="315.5715976331361" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="580" cy="343.0828402366864" r="2.6" fill="#1f2328" stroke="none"/>
+<path d="M80 386 L100 377 L120 370 L140 362 L160 356 L180 350 L200 345 L220 341 L240 337 L260 334 L280 331 L300 330 L320 329 L340 328 L360 329 L380 330 L400 331 L420 334 L440 337 L460 341 L480 345 L500 350 L520 356 L540 362 L560 370 L580 377" stroke="#6e7781" stroke-width="1.6" fill="none" fill-opacity="1.0"/>
+<circle cx="100" cy="383.47928994082844" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="160" cy="362.007100591716" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="220" cy="346.6698224852071" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="280" cy="337.4674556213018" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="340" cy="334.4" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="400" cy="337.4674556213018" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="460" cy="346.6698224852071" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="520" cy="362.007100591716" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="580" cy="383.47928994082844" r="2.6" fill="#1f2328" stroke="none"/>
+<path d="M80 419 L100 413 L120 407 L140 402 L160 397 L180 393 L200 390 L220 386 L240 384 L260 382 L280 380 L300 379 L320 378 L340 378 L360 378 L380 379 L400 380 L420 382 L440 384 L460 386 L480 390 L500 393 L520 397 L540 402 L560 407 L580 413" stroke="#6e7781" stroke-width="1.6" fill="none" fill-opacity="1.0"/>
+<circle cx="100" cy="418.8757396449704" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="160" cy="403.44260355029587" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="220" cy="392.4189349112426" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="280" cy="385.8047337278107" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="340" cy="383.6" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="400" cy="385.8047337278107" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="460" cy="392.4189349112426" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="520" cy="403.44260355029587" r="2.6" fill="#1f2328" stroke="none"/>
+<circle cx="580" cy="418.8757396449704" r="2.6" fill="#1f2328" stroke="none"/>
+<text x="470" y="196" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="start">— 7d  — 36d  — 64d  — 155d</text>
+<rect x="656" y="128" width="600" height="380" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="672" y="154" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Total variance heatmap (k × maturity)</text>
+<rect x="690" y="176" width="42" height="36" rx="0" fill="rgb(199,204,219)" stroke="none" stroke-width="1"/>
+<rect x="690" y="214" width="42" height="36" rx="0" fill="rgb(189,194,209)" stroke="none" stroke-width="1"/>
+<rect x="690" y="252" width="42" height="36" rx="0" fill="rgb(179,184,199)" stroke="none" stroke-width="1"/>
+<rect x="690" y="290" width="42" height="36" rx="0" fill="rgb(169,174,189)" stroke="none" stroke-width="1"/>
+<rect x="690" y="328" width="42" height="36" rx="0" fill="rgb(159,164,179)" stroke="none" stroke-width="1"/>
+<rect x="690" y="366" width="42" height="36" rx="0" fill="rgb(149,154,169)" stroke="none" stroke-width="1"/>
+<rect x="690" y="404" width="42" height="36" rx="0" fill="rgb(139,144,159)" stroke="none" stroke-width="1"/>
+<rect x="690" y="442" width="42" height="36" rx="0" fill="rgb(129,134,149)" stroke="none" stroke-width="1"/>
+<rect x="734" y="176" width="42" height="36" rx="0" fill="rgb(205,210,225)" stroke="none" stroke-width="1"/>
+<rect x="734" y="214" width="42" height="36" rx="0" fill="rgb(195,200,215)" stroke="none" stroke-width="1"/>
+<rect x="734" y="252" width="42" height="36" rx="0" fill="rgb(185,190,205)" stroke="none" stroke-width="1"/>
+<rect x="734" y="290" width="42" height="36" rx="0" fill="rgb(175,180,195)" stroke="none" stroke-width="1"/>
+<rect x="734" y="328" width="42" height="36" rx="0" fill="rgb(165,170,185)" stroke="none" stroke-width="1"/>
+<rect x="734" y="366" width="42" height="36" rx="0" fill="rgb(155,160,175)" stroke="none" stroke-width="1"/>
+<rect x="734" y="404" width="42" height="36" rx="0" fill="rgb(145,150,165)" stroke="none" stroke-width="1"/>
+<rect x="734" y="442" width="42" height="36" rx="0" fill="rgb(135,140,155)" stroke="none" stroke-width="1"/>
+<rect x="778" y="176" width="42" height="36" rx="0" fill="rgb(211,216,231)" stroke="none" stroke-width="1"/>
+<rect x="778" y="214" width="42" height="36" rx="0" fill="rgb(201,206,221)" stroke="none" stroke-width="1"/>
+<rect x="778" y="252" width="42" height="36" rx="0" fill="rgb(191,196,211)" stroke="none" stroke-width="1"/>
+<rect x="778" y="290" width="42" height="36" rx="0" fill="rgb(181,186,201)" stroke="none" stroke-width="1"/>
+<rect x="778" y="328" width="42" height="36" rx="0" fill="rgb(171,176,191)" stroke="none" stroke-width="1"/>
+<rect x="778" y="366" width="42" height="36" rx="0" fill="rgb(161,166,181)" stroke="none" stroke-width="1"/>
+<rect x="778" y="404" width="42" height="36" rx="0" fill="rgb(151,156,171)" stroke="none" stroke-width="1"/>
+<rect x="778" y="442" width="42" height="36" rx="0" fill="rgb(141,146,161)" stroke="none" stroke-width="1"/>
+<rect x="822" y="176" width="42" height="36" rx="0" fill="rgb(217,222,237)" stroke="none" stroke-width="1"/>
+<rect x="822" y="214" width="42" height="36" rx="0" fill="rgb(207,212,227)" stroke="none" stroke-width="1"/>
+<rect x="822" y="252" width="42" height="36" rx="0" fill="rgb(197,202,217)" stroke="none" stroke-width="1"/>
+<rect x="822" y="290" width="42" height="36" rx="0" fill="rgb(187,192,207)" stroke="none" stroke-width="1"/>
+<rect x="822" y="328" width="42" height="36" rx="0" fill="rgb(177,182,197)" stroke="none" stroke-width="1"/>
+<rect x="822" y="366" width="42" height="36" rx="0" fill="rgb(167,172,187)" stroke="none" stroke-width="1"/>
+<rect x="822" y="404" width="42" height="36" rx="0" fill="rgb(157,162,177)" stroke="none" stroke-width="1"/>
+<rect x="822" y="442" width="42" height="36" rx="0" fill="rgb(147,152,167)" stroke="none" stroke-width="1"/>
+<rect x="866" y="176" width="42" height="36" rx="0" fill="rgb(223,228,243)" stroke="none" stroke-width="1"/>
+<rect x="866" y="214" width="42" height="36" rx="0" fill="rgb(213,218,233)" stroke="none" stroke-width="1"/>
+<rect x="866" y="252" width="42" height="36" rx="0" fill="rgb(203,208,223)" stroke="none" stroke-width="1"/>
+<rect x="866" y="290" width="42" height="36" rx="0" fill="rgb(193,198,213)" stroke="none" stroke-width="1"/>
+<rect x="866" y="328" width="42" height="36" rx="0" fill="rgb(183,188,203)" stroke="none" stroke-width="1"/>
+<rect x="866" y="366" width="42" height="36" rx="0" fill="rgb(173,178,193)" stroke="none" stroke-width="1"/>
+<rect x="866" y="404" width="42" height="36" rx="0" fill="rgb(163,168,183)" stroke="none" stroke-width="1"/>
+<rect x="866" y="442" width="42" height="36" rx="0" fill="rgb(153,158,173)" stroke="none" stroke-width="1"/>
+<rect x="910" y="176" width="42" height="36" rx="0" fill="rgb(229,234,249)" stroke="none" stroke-width="1"/>
+<rect x="910" y="214" width="42" height="36" rx="0" fill="rgb(219,224,239)" stroke="none" stroke-width="1"/>
+<rect x="910" y="252" width="42" height="36" rx="0" fill="rgb(209,214,229)" stroke="none" stroke-width="1"/>
+<rect x="910" y="290" width="42" height="36" rx="0" fill="rgb(199,204,219)" stroke="none" stroke-width="1"/>
+<rect x="910" y="328" width="42" height="36" rx="0" fill="rgb(189,194,209)" stroke="none" stroke-width="1"/>
+<rect x="910" y="366" width="42" height="36" rx="0" fill="rgb(179,184,199)" stroke="none" stroke-width="1"/>
+<rect x="910" y="404" width="42" height="36" rx="0" fill="rgb(169,174,189)" stroke="none" stroke-width="1"/>
+<rect x="910" y="442" width="42" height="36" rx="0" fill="rgb(159,164,179)" stroke="none" stroke-width="1"/>
+<rect x="954" y="176" width="42" height="36" rx="0" fill="rgb(235,240,255)" stroke="none" stroke-width="1"/>
+<rect x="954" y="214" width="42" height="36" rx="0" fill="rgb(225,230,245)" stroke="none" stroke-width="1"/>
+<rect x="954" y="252" width="42" height="36" rx="0" fill="rgb(215,220,235)" stroke="none" stroke-width="1"/>
+<rect x="954" y="290" width="42" height="36" rx="0" fill="rgb(205,210,225)" stroke="none" stroke-width="1"/>
+<rect x="954" y="328" width="42" height="36" rx="0" fill="rgb(195,200,215)" stroke="none" stroke-width="1"/>
+<rect x="954" y="366" width="42" height="36" rx="0" fill="rgb(185,190,205)" stroke="none" stroke-width="1"/>
+<rect x="954" y="404" width="42" height="36" rx="0" fill="rgb(175,180,195)" stroke="none" stroke-width="1"/>
+<rect x="954" y="442" width="42" height="36" rx="0" fill="rgb(165,170,185)" stroke="none" stroke-width="1"/>
+<rect x="998" y="176" width="42" height="36" rx="0" fill="rgb(229,234,249)" stroke="none" stroke-width="1"/>
+<rect x="998" y="214" width="42" height="36" rx="0" fill="rgb(219,224,239)" stroke="none" stroke-width="1"/>
+<rect x="998" y="252" width="42" height="36" rx="0" fill="rgb(209,214,229)" stroke="none" stroke-width="1"/>
+<rect x="998" y="290" width="42" height="36" rx="0" fill="rgb(199,204,219)" stroke="none" stroke-width="1"/>
+<rect x="998" y="328" width="42" height="36" rx="0" fill="rgb(189,194,209)" stroke="none" stroke-width="1"/>
+<rect x="998" y="366" width="42" height="36" rx="0" fill="rgb(179,184,199)" stroke="none" stroke-width="1"/>
+<rect x="998" y="404" width="42" height="36" rx="0" fill="rgb(169,174,189)" stroke="none" stroke-width="1"/>
+<rect x="998" y="442" width="42" height="36" rx="0" fill="rgb(159,164,179)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="176" width="42" height="36" rx="0" fill="rgb(223,228,243)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="214" width="42" height="36" rx="0" fill="rgb(213,218,233)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="252" width="42" height="36" rx="0" fill="rgb(203,208,223)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="290" width="42" height="36" rx="0" fill="rgb(193,198,213)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="328" width="42" height="36" rx="0" fill="rgb(183,188,203)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="366" width="42" height="36" rx="0" fill="rgb(173,178,193)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="404" width="42" height="36" rx="0" fill="rgb(163,168,183)" stroke="none" stroke-width="1"/>
+<rect x="1042" y="442" width="42" height="36" rx="0" fill="rgb(153,158,173)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="176" width="42" height="36" rx="0" fill="rgb(217,222,237)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="214" width="42" height="36" rx="0" fill="rgb(207,212,227)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="252" width="42" height="36" rx="0" fill="rgb(197,202,217)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="290" width="42" height="36" rx="0" fill="rgb(187,192,207)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="328" width="42" height="36" rx="0" fill="rgb(177,182,197)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="366" width="42" height="36" rx="0" fill="rgb(167,172,187)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="404" width="42" height="36" rx="0" fill="rgb(157,162,177)" stroke="none" stroke-width="1"/>
+<rect x="1086" y="442" width="42" height="36" rx="0" fill="rgb(147,152,167)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="176" width="42" height="36" rx="0" fill="rgb(211,216,231)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="214" width="42" height="36" rx="0" fill="rgb(201,206,221)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="252" width="42" height="36" rx="0" fill="rgb(191,196,211)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="290" width="42" height="36" rx="0" fill="rgb(181,186,201)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="328" width="42" height="36" rx="0" fill="rgb(171,176,191)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="366" width="42" height="36" rx="0" fill="rgb(161,166,181)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="404" width="42" height="36" rx="0" fill="rgb(151,156,171)" stroke="none" stroke-width="1"/>
+<rect x="1130" y="442" width="42" height="36" rx="0" fill="rgb(141,146,161)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="176" width="42" height="36" rx="0" fill="rgb(205,210,225)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="214" width="42" height="36" rx="0" fill="rgb(195,200,215)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="252" width="42" height="36" rx="0" fill="rgb(185,190,205)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="290" width="42" height="36" rx="0" fill="rgb(175,180,195)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="328" width="42" height="36" rx="0" fill="rgb(165,170,185)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="366" width="42" height="36" rx="0" fill="rgb(155,160,175)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="404" width="42" height="36" rx="0" fill="rgb(145,150,165)" stroke="none" stroke-width="1"/>
+<rect x="1174" y="442" width="42" height="36" rx="0" fill="rgb(135,140,155)" stroke="none" stroke-width="1"/>
+<text x="956" y="496" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">k →   maturity ↓</text>
+<rect x="24" y="524" width="616" height="268" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="40" y="550" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">ATM term structure (ours vs fit)</text>
+<line x1="70" y1="752" x2="610" y2="752" stroke="#6e7781" stroke-width="1"/>
+<line x1="70" y1="572" x2="70" y2="752" stroke="#6e7781" stroke-width="1"/>
+<text x="340.0" y="770" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="middle">maturity (years)</text>
+<text x="62" y="566" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11" fill="#6e7781" font-weight="400" text-anchor="start">ATM IV</text>
+<path d="M70 700 C170 680 270 660 370 650 S540 640 610 636" stroke="#0969da" stroke-width="2" fill="none" fill-opacity="1.0"/>
+<circle cx="90" cy="706" r="3" fill="#1f2328" stroke="none"/>
+<circle cx="160" cy="690" r="3" fill="#1f2328" stroke="none"/>
+<circle cx="260" cy="664" r="3" fill="#1f2328" stroke="none"/>
+<circle cx="380" cy="652" r="3" fill="#1f2328" stroke="none"/>
+<circle cx="520" cy="642" r="3" fill="#1f2328" stroke="none"/>
+<rect x="656" y="524" width="600" height="268" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="672" y="550" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#1f2328" font-weight="700" text-anchor="start">Static-arbitrage diagnostics</text>
+<text x="672" y="584" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">Butterfly violations (fit, finite grid)</text>
+<text x="1236" y="584" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="700" text-anchor="end">0</text>
+<text x="672" y="614" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">Calendar violations</text>
+<text x="1236" y="614" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="700" text-anchor="end">0</text>
+<text x="672" y="644" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">Grid</text>
+<text x="1236" y="644" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="700" text-anchor="end">k ∈ [−0.6, 0.4], 61 points × 9 slices</text>
+<text x="672" y="674" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">Quotes used / rejected</text>
+<text x="1236" y="674" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="700" text-anchor="end">1,912 / 77</text>
+<text x="672" y="704" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#6e7781" font-weight="400" text-anchor="start">Fit RMSE in IV</text>
+<text x="1236" y="704" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" fill="#1f2328" font-weight="700" text-anchor="end">0.31 vol pts</text>
+<rect x="672" y="736" width="380" height="50" rx="6" fill="#ddf4ff" stroke="#54aeff" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="682" y="758" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">Index level not shown: SPX uses the</text>
+<text x="682" y="776" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#0550ae" font-weight="400" text-anchor="start">put-call-parity forward (no index licence).</text>
+</svg>

@@ -1,0 +1,763 @@
+openapi: 3.1.0
+info:
+  title: Beyond Black-Scholes platform API (proposal)
+  version: 0.1.0-proposal
+  summary: Read API over published session artefacts, plus a calculator for user inputs.
+  description: |
+    PROPOSAL ONLY: not implemented. Every value carries a `provenance` block.
+    Fair values (measure Q) and forecasts (measure P) are separate resources and are
+    labelled as such. Market data is published only as its licence class permits
+    (T+1 historical: after the next session's open).
+  license:
+    name: Undecided (see docs/adr/0006)
+servers:
+  - url: https://api.example.invalid/v1
+    description: Placeholder; no deployment exists.
+tags:
+  - name: meta
+  - name: market
+  - name: fair-value
+  - name: forecast
+  - name: surface
+  - name: performance
+  - name: models
+  - name: calculator
+  - name: export
+paths:
+  /status:
+    get:
+      tags: [meta]
+      operationId: getStatus
+      summary: Data freshness, licence class and the next publication time.
+      responses:
+        "200":
+          description: Platform status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+  /underlyings:
+    get:
+      tags: [market]
+      operationId: listUnderlyings
+      summary: Underlyings the platform covers, with exercise style and settlement.
+      responses:
+        "200":
+          description: Underlyings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provenance, items]
+                properties:
+                  provenance: { $ref: "#/components/schemas/Provenance" }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Underlying" }
+  /underlyings/{symbol}/sessions:
+    get:
+      tags: [market]
+      operationId: listSessions
+      summary: Published sessions for an underlying (newest first).
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Session ids.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SessionId" }
+                  next_cursor: { type: [string, "null"] }
+  /underlyings/{symbol}/expiries:
+    get:
+      tags: [market]
+      operationId: listExpiries
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - $ref: "#/components/parameters/AsOf"
+      responses:
+        "200":
+          description: Listed expiries on that session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provenance, items]
+                properties:
+                  provenance: { $ref: "#/components/schemas/Provenance" }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Expiry" }
+  /chains/{symbol}:
+    get:
+      tags: [market, fair-value]
+      operationId: getChain
+      summary: One expiry's chain with market quotes, our IVs, Greeks and fair values.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - $ref: "#/components/parameters/AsOf"
+        - name: expiry
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: models
+          in: query
+          description: Fair-value model ids (default the platform's default set).
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: false
+      responses:
+        "200":
+          description: The chain.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chain" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /contracts/{contract_id}:
+    get:
+      tags: [market, fair-value]
+      operationId: getContract
+      summary: One contract on one session, with every fair-value model and Greeks.
+      parameters:
+        - $ref: "#/components/parameters/ContractId"
+        - $ref: "#/components/parameters/AsOf"
+      responses:
+        "200":
+          description: Contract detail.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContractDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /contracts/{contract_id}/history:
+    get:
+      tags: [market, fair-value]
+      operationId: getContractHistory
+      summary: Market mid against fair values over the contract's published sessions.
+      parameters:
+        - $ref: "#/components/parameters/ContractId"
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Time series (published sessions only).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provenance, points]
+                properties:
+                  provenance: { $ref: "#/components/schemas/Provenance" }
+                  points:
+                    type: array
+                    items: { $ref: "#/components/schemas/HistoryPoint" }
+  /contracts/{contract_id}/forecasts:
+    get:
+      tags: [forecast]
+      operationId: getForecasts
+      summary: Predictive distributions of the option price at t+H, per displayed method.
+      description: |
+        Methods are listed by their release status: `benchmark` and `promoted` always;
+        `comparison` only if enabled, and labelled not validated. Measure P (a forecast),
+        never a fair value.
+      parameters:
+        - $ref: "#/components/parameters/ContractId"
+        - $ref: "#/components/parameters/AsOf"
+        - name: horizon
+          in: query
+          required: true
+          schema: { type: integer, enum: [1, 5] }
+      responses:
+        "200":
+          description: Forecasts from the origin session `as_of`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForecastSet" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /surfaces/{symbol}:
+    get:
+      tags: [surface]
+      operationId: getSurface
+      summary: Fitted implied-volatility surface with arbitrage diagnostics.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - $ref: "#/components/parameters/AsOf"
+        - name: fit
+          in: query
+          schema: { type: string, enum: [svi, ssvi, raw], default: ssvi }
+      responses:
+        "200":
+          description: Surface.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Surface" }
+  /models:
+    get:
+      tags: [models]
+      operationId: listModels
+      summary: Every fair-value and forecast model with its release status.
+      responses:
+        "200":
+          description: Model registry (from the research release bundle).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [release, items]
+                properties:
+                  release: { $ref: "#/components/schemas/ReleaseRef" }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/ModelInfo" }
+  /performance/research:
+    get:
+      tags: [performance]
+      operationId: getResearchPerformance
+      summary: Retrospective, registered results (aggregates only, from the release bundle).
+      parameters:
+        - { name: horizon, in: query, schema: { type: integer, enum: [1, 5] } }
+        - { name: style, in: query, schema: { $ref: "#/components/schemas/ExerciseStyle" } }
+        - name: period
+          in: query
+          schema: { type: string, enum: [development, holdout] }
+      responses:
+        "200":
+          description: Aggregate metrics and tests. Empty until a release is published.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerformanceTable" }
+  /performance/live:
+    get:
+      tags: [performance]
+      operationId: getLivePerformance
+      summary: Prospective track record scored on platform data since launch.
+      parameters:
+        - { name: horizon, in: query, schema: { type: integer, enum: [1, 5] } }
+        - { name: style, in: query, schema: { $ref: "#/components/schemas/ExerciseStyle" } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Aggregate metrics over scored forecasts (targets already observed).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PerformanceTable" }
+  /calc/price:
+    post:
+      tags: [calculator]
+      operationId: calcPrice
+      summary: Price and Greeks for user inputs (no market data involved).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalcPriceRequest" }
+      responses:
+        "200":
+          description: One result per requested engine.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalcPriceResponse" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /calc/iv:
+    post:
+      tags: [calculator]
+      operationId: calcIV
+      summary: Implied volatility from a user price (European or American), with status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalcIVRequest" }
+      responses:
+        "200":
+          description: IV result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalcIVResponse" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /calc/compare:
+    post:
+      tags: [calculator]
+      operationId: calcCompare
+      summary: European against American value with identical inputs (early-exercise premium).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalcCompareRequest" }
+      responses:
+        "200":
+          description: Both values and the model-implied premium.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CalcCompareResponse" }
+        "422": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /exports/signals/{symbol}:
+    get:
+      tags: [export]
+      operationId: getSignalFile
+      summary: Versioned underlying-level signal file for the Predictive Trading Lab.
+      parameters:
+        - $ref: "#/components/parameters/Symbol"
+        - { name: signal, in: query, required: true, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: The file (JSON Lines), with its schema version and producer.
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+components:
+  parameters:
+    Symbol:
+      name: symbol
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[A-Z]{1,6}$", examples: [SPY, SPX] }
+    ContractId:
+      name: contract_id
+      in: path
+      required: true
+      description: OSI-style id, e.g. "SPY   250117P00450000" URL-encoded, or the platform's stable id.
+      schema: { type: string }
+    AsOf:
+      name: as_of
+      in: query
+      description: A published session (YYYY-MM-DD) or "latest" (default).
+      schema: { type: string, default: latest }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+  responses:
+    NotFound:
+      description: Unknown resource, or not yet published (embargo).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Invalid:
+      description: Inputs outside the engine's domain or the request caps.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooMany:
+      description: Rate limit exceeded.
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    SessionId:
+      type: string
+      format: date
+      description: An XNYS session date.
+    DataClass:
+      type: string
+      enum: [market_historical, market_delayed, research_aggregate, user_input, synthetic]
+    Provenance:
+      type: object
+      description: Attached to every response; the web app renders its banner from it.
+      required: [data_class, source, observed_at, published_at, synthetic]
+      properties:
+        data_class: { $ref: "#/components/schemas/DataClass" }
+        source: { type: string, description: "vendor or 'amopt synthetic' or 'research release'" }
+        licence_id: { type: [string, "null"], description: "entry in platform/licences.toml" }
+        session: { oneOf: [{ $ref: "#/components/schemas/SessionId" }, { type: "null" }] }
+        observed_at: { type: [string, "null"], format: date-time, description: "snapshot time (UTC)" }
+        published_at: { type: [string, "null"], format: date-time }
+        next_publish_at: { type: [string, "null"], format: date-time }
+        delay: { type: string, enum: [historical_t_plus_1, delayed_15m, none] }
+        synthetic: { type: boolean }
+        attribution: { type: [string, "null"] }
+        code_version: { type: string, description: "amopt release and platform commit" }
+    Status:
+      type: object
+      required: [provenance, latest_session, batch]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        latest_session: { oneOf: [{ $ref: "#/components/schemas/SessionId" }, { type: "null" }] }
+        batch:
+          type: object
+          properties:
+            finished_at: { type: [string, "null"], format: date-time }
+            ok: { type: boolean }
+            quotes_in: { type: integer }
+            quotes_rejected: { type: integer }
+            fair_values: { type: integer }
+            forecasts: { type: integer }
+    ExerciseStyle:
+      type: string
+      enum: [american, european]
+    Right:
+      type: string
+      enum: [call, put]
+    Underlying:
+      type: object
+      required: [symbol, style, settlement, forward_source]
+      properties:
+        symbol: { type: string }
+        style: { $ref: "#/components/schemas/ExerciseStyle" }
+        settlement: { type: string, enum: [physical, cash_am, cash_pm, mixed] }
+        forward_source:
+          type: string
+          enum: [spot_and_dividends, parity_forward]
+          description: SPX uses the put-call-parity forward (no index feed).
+    Expiry:
+      type: object
+      required: [date, settlement, tau_years]
+      properties:
+        date: { type: string, format: date }
+        settlement: { type: string, enum: [AM, PM] }
+        tau_years: { type: number }
+        kind: { type: string, enum: [monthly, weekly, quarterly, other] }
+    ContractRef:
+      type: object
+      required: [contract_id, underlying, right, strike, expiry, style]
+      properties:
+        contract_id: { type: string }
+        underlying: { type: string }
+        right: { $ref: "#/components/schemas/Right" }
+        strike: { type: number }
+        expiry: { type: string, format: date }
+        style: { $ref: "#/components/schemas/ExerciseStyle" }
+        multiplier: { type: number, default: 100 }
+    Quote:
+      type: object
+      description: Observed market values (price_kind observed_market).
+      required: [bid, ask, mid]
+      properties:
+        bid: { type: [number, "null"] }
+        ask: { type: [number, "null"] }
+        mid: { type: [number, "null"] }
+        volume: { type: [integer, "null"] }
+        open_interest: { type: [integer, "null"] }
+        quote_time: { type: [string, "null"], format: date-time }
+        quality: { type: string, enum: [ok, wide, crossed, stale, excluded] }
+    Greeks:
+      type: object
+      properties:
+        delta: { type: [number, "null"] }
+        gamma: { type: [number, "null"] }
+        vega: { type: [number, "null"], description: "per 1.00 vol" }
+        theta: { type: [number, "null"], description: "dV/dt = -dV/dT per calendar year (ADR-0007); /365 for days" }
+        rho: { type: [number, "null"] }
+    IV:
+      type: object
+      required: [value, status]
+      properties:
+        value: { type: [number, "null"] }
+        status:
+          type: string
+          description: amopt IV status taxonomy (ADR-0009), e.g. SUCCESS, BOUNDARY_SOLUTION, NO_SOLUTION.
+        bid_ask_interval: { type: array, items: { type: [number, "null"] }, minItems: 2, maxItems: 2 }
+    FairValue:
+      type: object
+      description: A theoretical value under measure Q; NOT a forecast.
+      required: [model, value, status, measure]
+      properties:
+        model: { type: string }
+        measure: { type: string, const: Q }
+        value: { type: [number, "null"] }
+        status: { type: string, description: "PricingStatus (OK, UNSUPPORTED, ...)" }
+        vol_input: { type: string, enum: [own_iv, surface, calibrated, user] }
+        diff_to_mid: { type: [number, "null"] }
+        inside_spread: { type: [boolean, "null"] }
+        greeks: { $ref: "#/components/schemas/Greeks" }
+        diagnostics: { type: object, additionalProperties: true }
+    ChainRow:
+      type: object
+      required: [contract, quote, iv, fair_values]
+      properties:
+        contract: { $ref: "#/components/schemas/ContractRef" }
+        quote: { $ref: "#/components/schemas/Quote" }
+        iv: { $ref: "#/components/schemas/IV" }
+        greeks: { $ref: "#/components/schemas/Greeks" }
+        fair_values:
+          type: array
+          items: { $ref: "#/components/schemas/FairValue" }
+    Chain:
+      type: object
+      required: [provenance, underlying, session, expiry, forward, rows]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        underlying: { $ref: "#/components/schemas/Underlying" }
+        session: { $ref: "#/components/schemas/SessionId" }
+        expiry: { $ref: "#/components/schemas/Expiry" }
+        forward: { type: number }
+        spot: { type: [number, "null"], description: "null for SPX (index level not licensed)" }
+        rate: { type: number }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/ChainRow" }
+    ContractDetail:
+      type: object
+      required: [provenance, contract, quote, iv, fair_values]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        contract: { $ref: "#/components/schemas/ContractRef" }
+        quote: { $ref: "#/components/schemas/Quote" }
+        iv: { $ref: "#/components/schemas/IV" }
+        fair_values:
+          type: array
+          items: { $ref: "#/components/schemas/FairValue" }
+        early_exercise_premium:
+          type: [object, "null"]
+          description: American minus European value, both model-implied (never observed).
+          properties:
+            model: { type: string }
+            value: { type: number }
+        deamericanized_iv:
+          type: [number, "null"]
+          description: European-equivalent IV (counterfactual; labelled as such).
+        dividends:
+          type: array
+          items:
+            type: object
+            properties:
+              ex_date: { type: string, format: date }
+              amount: { type: number }
+              status: { type: string, enum: [declared, scheduled, forecast] }
+    HistoryPoint:
+      type: object
+      required: [session, mid]
+      properties:
+        session: { $ref: "#/components/schemas/SessionId" }
+        mid: { type: [number, "null"] }
+        bid: { type: [number, "null"] }
+        ask: { type: [number, "null"] }
+        iv: { type: [number, "null"] }
+        fair_values: { type: object, additionalProperties: { type: [number, "null"] } }
+    ValidationStatus:
+      type: string
+      enum: [benchmark, promoted, not_promoted, withdrawn, not_applicable]
+    ModelInfo:
+      type: object
+      required: [id, kind, measure, validation, display]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        kind: { type: string, enum: [fair_value, forecast] }
+        measure: { type: string, enum: [P, Q] }
+        styles: { type: array, items: { $ref: "#/components/schemas/ExerciseStyle" } }
+        horizons: { type: array, items: { type: integer } }
+        entry_point: { type: string }
+        validation:
+          type: object
+          required: [status]
+          properties:
+            status: { $ref: "#/components/schemas/ValidationStatus" }
+            registration: { type: [string, "null"] }
+            period: { type: [string, "null"] }
+            evidence_sha256: { type: [string, "null"] }
+            kind_of_evidence: { type: [string, "null"], enum: [retrospective, prospective, null] }
+        display: { type: string, enum: [primary, comparison, hidden] }
+    ReleaseRef:
+      type: object
+      properties:
+        id: { type: [string, "null"] }
+        amopt_version: { type: string }
+        manifest_sha256: { type: [string, "null"] }
+        published_at: { type: [string, "null"], format: date-time }
+    PredictiveDistribution:
+      type: object
+      required: [method, validation, quantiles]
+      properties:
+        method: { type: string }
+        validation: { $ref: "#/components/schemas/ValidationStatus" }
+        display: { type: string, enum: [primary, comparison] }
+        mean: { type: [number, "null"] }
+        quantiles:
+          type: object
+          description: Keys "0.05", "0.25", "0.50", "0.75", "0.95"; option price at t+H.
+          additionalProperties: { type: [number, "null"] }
+        status: { type: string, enum: [GENUINE, FALLBACK, MISSING_INPUT] }
+    ForecastSet:
+      type: object
+      required: [provenance, contract, origin, horizon, target_session, measure, forecasts]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        contract: { $ref: "#/components/schemas/ContractRef" }
+        origin: { $ref: "#/components/schemas/SessionId" }
+        horizon: { type: integer, enum: [1, 5] }
+        target_session: { $ref: "#/components/schemas/SessionId" }
+        measure: { type: string, const: P }
+        realized:
+          type: [object, "null"]
+          description: Filled once the target session is published (scoring).
+          properties:
+            mid: { type: [number, "null"] }
+            pit: { type: object, additionalProperties: { type: [number, "null"] } }
+        forecasts:
+          type: array
+          items: { $ref: "#/components/schemas/PredictiveDistribution" }
+    SurfaceSlice:
+      type: object
+      required: [expiry, tau_years, points]
+      properties:
+        expiry: { type: string, format: date }
+        tau_years: { type: number }
+        params: { type: object, additionalProperties: { type: number } }
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              k: { type: number, description: "log-moneyness log(K/F)" }
+              iv_fit: { type: number }
+              iv_obs: { type: [number, "null"] }
+    Surface:
+      type: object
+      required: [provenance, session, fit, slices, arbitrage]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        session: { $ref: "#/components/schemas/SessionId" }
+        style: { $ref: "#/components/schemas/ExerciseStyle" }
+        fit: { type: string }
+        slices:
+          type: array
+          items: { $ref: "#/components/schemas/SurfaceSlice" }
+        arbitrage:
+          type: object
+          properties:
+            butterfly_violations: { type: integer }
+            calendar_violations: { type: integer }
+            checked_grid: { type: string }
+    MetricRow:
+      type: object
+      required: [method, horizon, style, n]
+      properties:
+        method: { type: string }
+        validation: { $ref: "#/components/schemas/ValidationStatus" }
+        horizon: { type: integer }
+        style: { $ref: "#/components/schemas/ExerciseStyle" }
+        n: { type: integer, description: "scored targets (or effective sample)" }
+        crps: { type: [number, "null"] }
+        coverage_90: { type: [number, "null"] }
+        width_90: { type: [number, "null"] }
+        mae_mid: { type: [number, "null"] }
+        vs_benchmark:
+          type: [object, "null"]
+          properties:
+            benchmark: { type: string }
+            dm_stat: { type: number }
+            p_holm: { type: number }
+    PerformanceTable:
+      type: object
+      required: [provenance, kind, rows]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        kind: { type: string, enum: [retrospective_registered, prospective_live] }
+        registration: { type: [string, "null"] }
+        period: { type: [string, "null"] }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/MetricRow" }
+        note: { type: [string, "null"] }
+    CalcInputs:
+      type: object
+      required: [right, style, spot, strike, tau_years, rate, volatility]
+      properties:
+        right: { $ref: "#/components/schemas/Right" }
+        style: { $ref: "#/components/schemas/ExerciseStyle" }
+        spot: { type: number, exclusiveMinimum: 0 }
+        strike: { type: number, exclusiveMinimum: 0 }
+        tau_years: { type: number, exclusiveMinimum: 0, maximum: 5 }
+        rate: { type: number, minimum: -0.2, maximum: 0.5 }
+        dividend_yield: { type: number, minimum: -0.2, maximum: 0.5, default: 0 }
+        volatility: { type: number, exclusiveMinimum: 0, maximum: 5 }
+        cash_dividends:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [tau_years, amount]
+            properties:
+              tau_years: { type: number, exclusiveMinimum: 0 }
+              amount: { type: number, minimum: 0 }
+    CalcPriceRequest:
+      type: object
+      required: [inputs, engines]
+      properties:
+        inputs: { $ref: "#/components/schemas/CalcInputs" }
+        engines:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items: { type: string, enum: [bsm, baw, crr, lr, fd, heston_cos, bates_cos] }
+        greeks: { type: boolean, default: true }
+        model_params:
+          type: object
+          description: Parameters for stochastic models (e.g. Heston v0, kappa, theta, xi, rho).
+          additionalProperties: { type: number }
+    CalcPriceResponse:
+      type: object
+      required: [provenance, results]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/FairValue" }
+    CalcIVRequest:
+      type: object
+      required: [inputs, price]
+      properties:
+        inputs: { $ref: "#/components/schemas/CalcInputs" }
+        price: { type: number, exclusiveMinimum: 0 }
+        bid: { type: [number, "null"] }
+        ask: { type: [number, "null"] }
+    CalcIVResponse:
+      type: object
+      required: [provenance, iv]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        iv: { $ref: "#/components/schemas/IV" }
+        engine: { type: string }
+    CalcCompareRequest:
+      type: object
+      required: [inputs]
+      properties:
+        inputs: { $ref: "#/components/schemas/CalcInputs" }
+        american_engine: { type: string, enum: [crr, lr, fd, baw], default: fd }
+    CalcCompareResponse:
+      type: object
+      required: [provenance, european, american, early_exercise_premium]
+      properties:
+        provenance: { $ref: "#/components/schemas/Provenance" }
+        european: { $ref: "#/components/schemas/FairValue" }
+        american: { $ref: "#/components/schemas/FairValue" }
+        early_exercise_premium: { type: number }
+        exercise_boundary:
+          type: [array, "null"]
+          items:
+            type: object
+            properties:
+              tau_years: { type: number }
+              spot: { type: number }
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
