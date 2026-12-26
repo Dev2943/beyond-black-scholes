@@ -60,7 +60,18 @@ import numpy as np
 
 from amopt.forecasting.engine import DayObs, History, TableCache, observe
 
-__all__ = ["CHUNK", "FORMAT", "CacheError", "CacheKey", "ObservationCache", "identical"]
+__all__ = [
+    "CHUNK",
+    "FORMAT",
+    "MIGRATE_FROM",
+    "CacheError",
+    "CacheKey",
+    "MigrationSource",
+    "ObservationCache",
+    "code_sha256_except",
+    "identical",
+    "migrate",
+]
 
 FORMAT = 1
 CHUNK = 20
@@ -387,17 +398,63 @@ class ObservationCache:
 
 
 # ------------------------------------------------------------------ migration
+@dataclass(frozen=True)
+class MigrationSource:
+    """A code whose cached chunks may be migrated to the current code, and why.
+
+    ``calendar_rules_changed``: the calendar rules differ between that code and this one, so
+    every cached session must be one the new rules leave untouched (no excluded quote, only
+    session expiries). ``changed`` and ``unchanged_sha256``: the files (relative to the
+    repository) changed or added since that code, and the digest of EVERY OTHER file the code
+    fingerprint covers (:func:`code_sha256_except`), as computed on that code: the migration
+    recomputes it and refuses if any other file differs."""
+
+    rationale: str
+    calendar_rules_changed: bool = True
+    changed: tuple[str, ...] = ()
+    unchanged_sha256: str | None = None
+
+
 #: Code fingerprints (``runtime_spec.code_sha256``) whose cached chunks may be migrated to
 #: the current code, and why their observations are unchanged where the checks below pass.
-#: df6b8e15...: main at 523c56a (Phase 10A readiness), whose build stopped at 2018-12-05.
-MIGRATE_FROM: dict[str, str] = {
-    "df6b8e156b15c5696bd85aacfb5d2c856f6747eb1e2f3220e250bed51cc8d61e": (
+MIGRATE_FROM: dict[str, MigrationSource] = {
+    # df6b8e15...: main at 523c56a (Phase 10A readiness), whose build stopped at 2018-12-05
+    "df6b8e156b15c5696bd85aacfb5d2c856f6747eb1e2f3220e250bed51cc8d61e": MigrationSource(
         "523c56a -> calendar hotfix: only quotes whose expiry is not a session change (they "
         "raised before; now a documented rule or exclusion), the parallel executor's failure "
         "handling and heartbeat, and a forecast's knowledge date. A chunk 523c56a completed "
         "observed no such quote, since it would have raised."
     ),
+    # 2331dff2...: main at 8596ba7 (calendar hotfix, PR #17): the H1 and H5 cache
+    "2331dff2c55540ae0e2183036924bef79262af8175b3c0059f6a6ec71eeda219": MigrationSource(
+        "8596ba7 -> H5 fold-audit correction: only the ML fold audit (which origins' targets "
+        "it checks), the governed-run bookkeeping (withdrawal, re-registration check, fold "
+        "audit preview) and this migration entry change. Observation code, the calendar "
+        "rules and the market construction are byte-identical (checked by digest).",
+        calendar_rules_changed=False,
+        changed=(
+            "scripts/real/rerun.py",
+            "src/amopt/validation/forecast_eval.py",
+            "src/amopt/validation/ml_audit.py",
+            "src/amopt/validation/obs_cache.py",
+            "src/amopt/validation/real_research.py",
+        ),
+        unchanged_sha256="906c13102647751f7eb71995af422bc26656018df75dd537a31d0c72f2708154",
+    ),
 }
+
+
+def code_sha256_except(root: Path, skip: Sequence[str]) -> str:
+    """``runtime_spec.code_sha256`` without the files ``skip`` (paths relative to ``root``):
+    the same files, order and framing otherwise."""
+    h = hashlib.sha256()
+    skipped = set(skip)
+    for p in sorted([*(root / "src").rglob("*.py"), *(root / "scripts").rglob("*.py")]):
+        rel = p.relative_to(root)
+        if "__pycache__" in p.parts or rel.as_posix() in skipped:
+            continue
+        h.update(str(rel).encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
 
 
 def migrate(
@@ -417,9 +474,11 @@ def migrate(
        its own, and every chunk's bytes match their sha256 and size, with the right sessions;
     2. the old key equals the new one in every field except ``code`` (format, chunk size,
        lock, vintage, panel, inputs, protocol, sessions);
-    3. per cached session: no quote was excluded by the new calendar rules, every quote's
-       contract expiry is a session, and the cached contract numbers, bids, asks, masks and
-       spots equal the current market's for that session;
+    3. per cached session: the cached contract numbers, bids, asks, masks and spots equal the
+       current market's for that session; and, when the calendar rules changed since that
+       code, no quote was excluded by the new rules and every quote's expiry is a session;
+       when they did not, every code file except the declared ones is byte-identical to
+       that code's (:class:`MigrationSource`);
     4. one session per chunk (the one with most American quotes) is observed afresh with the
        current code and must be bitwise identical.
 
@@ -438,6 +497,15 @@ def migrate(
     if code not in MIGRATE_FROM:
         raise CacheError(f"{src} was built by code {code[:12]}..., not one this code can "
                          "migrate from; build afresh")  # fmt: skip
+    source = MIGRATE_FROM[code]
+    if source.unchanged_sha256 is not None:
+        from amopt.validation.runtime_spec import ROOT
+
+        got = code_sha256_except(ROOT, source.changed)
+        if got != source.unchanged_sha256:
+            raise CacheError(f"this code differs from {code[:12]}... in more than the files "
+                             f"the migration was written for ({', '.join(source.changed)}): "
+                             "not migratable; build afresh")  # fmt: skip
     diff = sorted(k for k in {*old_fields, *new.key.fields}
                   if k != "code" and old_fields.get(k) != new.key.fields.get(k))  # fmt: skip
     if diff:
@@ -469,11 +537,11 @@ def migrate(
             o, q = obs[d], market.quotes(d)
             if o.day != d:
                 raise CacheError(f"{src}/{name}: session {d} is stored as {o.day}")
-            if excl.get(d):
+            if source.calendar_rules_changed and excl.get(d):
                 raise CacheError(f"{name}: session {d} lost {excl[d]} quote(s) to the calendar "
                                  "rules; its observation is not migratable")  # fmt: skip
             bad = [int(c) for c in q.cids if not cal.is_session(exp_dates[int(c)])]
-            if bad:
+            if source.calendar_rules_changed and bad:
                 raise CacheError(f"{name}: session {d} quotes {len(bad)} contract(s) whose "
                                  "expiry is not a session; not migratable")  # fmt: skip
             spots_ok = all(identical(o.spot[u], float(market.spot(u)[d])) for u in o.spot)
@@ -531,10 +599,13 @@ def migrate(
     record = {
         "from": {"dir": old_dir, "key": old.key.digest, "code": code},
         "to": {"dir": new.dir.name, "key": new.key.digest, "code": new.key.fields["code"]},
-        "rationale": MIGRATE_FROM[code],
+        "rationale": source.rationale,
         "checks": ["old cache intact (key, manifest, sha256, sizes, sessions)",
                    "keys equal except code",
-                   "no calendar exclusion and only session expiries in every cached session",
+                   *(["no calendar exclusion and only session expiries in every cached session"]
+                     if source.calendar_rules_changed else
+                     [f"every code file except {list(source.changed)} identical to {code[:12]} "
+                      f"(digest {str(source.unchanged_sha256)[:16]}); calendar rules unchanged"]),
                    "cached quotes, masks and spots equal the current market's",
                    "one session per chunk re-observed and bitwise identical"],
         "chunks": checked,

@@ -1,0 +1,29 @@
+# Reproduction on 8596ba7 (unmodified main: git rev-parse HEAD = 8596ba74078b1490b86de61430f110464d00453c), 2026-12-26T22:16:23Z
+# The end-to-end scenarios of tests/integration/test_h5_fold_audit.py (its integration part;
+# the unit tests need the new functions), run on the unmodified code (PYTHONPATH=src of the
+# 8596ba7 checkout; amopt imported from it) with the slow ones included:
+# pytest tests/integration/test_h5_fold_audit_repro.py -m 'slow or not slow'
+E       AssertionError: {'fold': 1, 'cut': 114, 'origin': 120, 'all_pass': False, ...}
+E       assert False
+tests/integration/test_h5_fold_audit_repro.py:109: AssertionError
+E       AssertionError: {'fold': 0, 'cut': 104, 'origin': 110, 'all_pass': False, ...}
+E       assert False
+tests/integration/test_h5_fold_audit_repro.py:127: AssertionError
+________________ test_a_wholly_untestable_fold_is_never_passed _________________
+    def test_a_wholly_untestable_fold_is_never_passed(market: Any) -> None:
+E       AssertionError: assert ['no_targets_at_origin'] == ['fold_untest...uated_origin']
+E         
+E         At index 0 diff: 'no_targets_at_origin' != 'fold_untestable:no_eligible_target_at_any_evaluated_origin'
+E         Use -v to get more diff
+tests/integration/test_h5_fold_audit_repro.py:141: AssertionError
+E       AssertionError: {'fold': 1, 'all_pass': True, 'fails': {}}
+E       assert not True
+tests/integration/test_h5_fold_audit_repro.py:164: AssertionError
+E       KeyError: 'l5'
+tests/integration/test_h5_fold_audit_repro.py:195: KeyError
+FAILED tests/integration/test_h5_fold_audit_repro.py::test_empty_first_origin_with_later_targets_passes
+FAILED tests/integration/test_h5_fold_audit_repro.py::test_several_empty_origins_including_the_first
+FAILED tests/integration/test_h5_fold_audit_repro.py::test_a_wholly_untestable_fold_is_never_passed
+FAILED tests/integration/test_h5_fold_audit_repro.py::test_a_contract_listed_after_a_later_origin_is_caught
+FAILED tests/integration/test_h5_fold_audit_repro.py::test_a_leak_is_not_hidden_by_an_empty_first_origin
+5 failed, 2 passed in 366.33s (0:06:06)

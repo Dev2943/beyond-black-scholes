@@ -31,8 +31,11 @@ of the registered size; and the selection evidence (every method's ``forecast_ms
 INVALID: it is recorded, and its shareable summary carries no performance number.
 
 ``check_selection_runs`` verifies that the runs given to model selection belong together:
-each is the recorded, VALID, authorized run of a current registration at the horizon it is
-given for, and the runs share code, lock, dataset vintage, inputs and protocol settings.
+each is the recorded, VALID, authorized, NOT withdrawn run of a current registration at the
+horizon it is given for, and the runs share code, lock, dataset vintage, inputs and
+protocol settings. ``withdraw`` records a withdrawal; ``rerun_registration_problems``
+checks that a re-registration under corrected code changes nothing but its id and code
+(H5 fold-audit correction, docs/phase10/h5-fold-audit.md).
 
 Paths (``resume``, the selection run directories) may be relative: they are resolved against
 the current directory and must lie under the run's ``out_local/<experiment>/``.
@@ -309,6 +312,9 @@ def check_selection_runs(
         if not rec or rec[-1]["data"].get("status") != "VALID":
             problems.append(f"h = {H}: the registry records no VALID result for {rel}")
             continue
+        if any(e["kind"] == "withdrawal" and e["data"].get("run_dir") == rel for e in mine):
+            problems.append(f"h = {H}: {rel} is withdrawn")
+            continue
         if not any(e["kind"] == "authorization" and cur["seq"] < e["seq"] < rec[-1]["seq"]
                    and (e.get("data") or {}).get("registration_sha256") == sha
                    for e in mine):  # fmt: skip
@@ -334,6 +340,65 @@ def check_selection_runs(
         raise SystemExit("STOP: the selection inputs do not belong together:\n  "
                          + "\n  ".join(problems))  # fmt: skip
     return loaded
+
+
+def withdraw(
+    registry: Path, experiment_id: str, run_dir: str, *, by: str, reason: str
+) -> dict[str, Any]:
+    """Record that a completed run is WITHDRAWN (H5 fold-audit correction). Only the
+    registry is read: the run's results are not opened. The run's ``results`` entry stays
+    as it was; a withdrawn run can never be given to model selection."""
+    if len(reason.strip()) < 20 or not by.strip():
+        raise ValueError("a withdrawal needs the owner's name and a reason (>= 20 chars)")
+    reg = Registry(registry)
+    mine = [e for e in reg.verify() if e["experiment_id"] == experiment_id]
+    rec = [e for e in mine if e["kind"] == "results" and e["data"].get("run_dir") == run_dir]
+    if not rec:
+        raise ValueError(f"the registry records no completed run {run_dir} of {experiment_id}")
+    if any(e["kind"] == "withdrawal" and e["data"].get("run_dir") == run_dir for e in mine):
+        raise ValueError(f"{run_dir} is already withdrawn")
+    return reg.log("withdrawal", experiment_id, {
+        "run_dir": run_dir, "status_recorded": rec[-1]["data"].get("status"),
+        "results_seq": rec[-1]["seq"], "by": by, "reason": reason,
+    })  # fmt: skip
+
+
+#: the only registration fields a governed RE-RUN under corrected code may change
+RERUN_MAY_DIFFER = frozenset({".experiment_id", ".runtime.code_sha256"})
+
+
+def rerun_registration_problems(
+    registry: Path, old_experiment_id: str, new: Preregistration
+) -> list[str]:
+    """Problems with ``new`` as the re-registration of ``old_experiment_id`` under a new
+    experiment id and corrected code: every field except the experiment id and the code
+    fingerprint must equal the old CURRENT registration (methods, hypotheses, splits,
+    inference, thresholds, seeds, inputs, holdout statement, sensitivity analysis)."""
+    reg = Registry(registry)
+    entries = reg.verify()
+    regs = [
+        e
+        for e in entries
+        if e["experiment_id"] == old_experiment_id and e["kind"] in ("register", "amend")
+    ]
+    if not regs:
+        return [f"{old_experiment_id} is not registered"]
+    problems = []
+    if any(e["experiment_id"] == new.experiment_id and e["kind"] == "register" for e in entries):
+        problems.append(f"{new.experiment_id} is already registered")
+    old = regs[-1]["data"]["content"]
+    fa, fb = _flat(old), _flat(dict(new.content))
+    diff = sorted(k for k in set(fa) | set(fb) if fa.get(k) != fb.get(k))
+    extra = [k for k in diff if k not in RERUN_MAY_DIFFER]
+    if extra:
+        more = " ..." if len(extra) > 8 else ""
+        problems.append(f"differs from {old_experiment_id} in {', '.join(extra[:8])}{more}")
+    if ".runtime.code_sha256" not in diff:
+        problems.append("the code fingerprint is unchanged: a re-run under the same code needs "
+                        "no new registration")  # fmt: skip
+    if new.experiment_id == old_experiment_id:
+        problems.append("the re-registration needs a new experiment id")
+    return problems
 
 
 def run_registered(
@@ -533,7 +598,14 @@ def _execute(
         "leakage_at_every_origin": len(origins) >= MIN_LEAKAGE_ORIGINS
         and all(f"{t}:detail" in leak for t in origins),
         "ml_origin_audit": (not ml) or len(audit["origins"]) == len(origins),
-        "ml_fold_audit": (not ml) or fold.get("folds_audited") == res.get("folds"),
+        # every fold audited, each with its L5 evidence over every evaluated origin (H5
+        # fold-audit correction: an audit without that evidence did not run)
+        "ml_fold_audit": (not ml)
+        or (
+            fold.get("folds_audited") == res.get("folds")
+            and len(fold.get("folds") or []) == res.get("folds")
+            and all(isinstance(x.get("l5"), Mapping) for x in fold.get("folds") or [])
+        ),
         "inference_family_complete": len(tests) == len(prim) and len(prim) > 0,
         "selection_evidence_recorded": isinstance(res.get("rows"), list) and not absent,
         # a cached run must have checked the cache against fresh observations
