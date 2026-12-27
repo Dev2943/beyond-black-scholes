@@ -9,7 +9,7 @@ registration was changed.**
 All five changes were made **before any registration, freeze or opening**. The holdout
 protocol is now `HOLDOUT-10B-v2`. Version 1 was never registered.
 
-Reproduction script: `docs/phase10b/corrective-audit-repro.py` (run with `uv run --no-sync python docs/phase10b/corrective-audit-repro.py <empty folder>`), against a0c677c and then the corrected code. The output of
+The reproductions were run as a script outside the repository, against a0c677c and then the corrected code. Each is encoded as a regression test (listed per finding below). The output of
 both runs is quoted below.
 
 ## F1. The zero-curve unit was not bound: confirmed
