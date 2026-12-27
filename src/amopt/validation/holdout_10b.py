@@ -69,6 +69,7 @@ __all__ = [
     "leakage_origins",
     "period_state",
     "plan_from_manifests",
+    "unsealed_protocol",
 ]
 
 #: registry kinds that mean the period's outcomes were (or may have been) read
@@ -342,6 +343,29 @@ class HoldoutAccess:
             for e in ents
         ):
             raise HoldoutReuseError("the holdout result is recorded: its data is closed")
+
+
+def unsealed_protocol(protocol: Any, plan: HoldoutPlan, access: Any) -> Any:
+    """The development protocol with its development period extended through the holdout
+    (``validation_end`` = the plan's last session, ``holdout_start`` = the first day of the
+    following month), for the UNCHANGED development loaders (``prepare_panel``,
+    ``RealMarket.from_panel``), so the holdout runs exactly the development pipeline.
+
+    Returned only inside the period's single opening: ``access`` must be the live
+    :class:`HoldoutAccess` of this plan's period (re-checked against the lock and the
+    registry on every call). Months after the plan stay sealed. The protocol FILE and its hash
+    are unchanged; this view exists in memory only."""
+    from dataclasses import replace
+
+    if not isinstance(access, HoldoutAccess):
+        raise GovernanceError("the holdout needs the access of the period's single opening")
+    access.check()
+    if access.period_id != plan.period_id:
+        raise GovernanceError("this access belongs to another holdout period")
+    if plan.start < protocol.holdout_start or plan.development_end != protocol.validation_end:
+        raise GovernanceError("the plan does not follow this protocol's development period")
+    y, m = (plan.end.year + 1, 1) if plan.end.month == 12 else (plan.end.year, plan.end.month + 1)
+    return replace(protocol, validation_end=plan.end, holdout_start=date(y, m, 1))
 
 
 # ---------------------------------------------------------------------------- lifecycle

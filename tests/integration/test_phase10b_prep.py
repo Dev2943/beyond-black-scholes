@@ -17,6 +17,7 @@ from amopt.core.hashing import canonical_sha256
 from amopt.data.calendar import TradingCalendar
 from amopt.validation import forecast_eval as fe
 from amopt.validation import holdout_10b as hb
+from amopt.validation.forecast_eval import holdout_walk_forward
 from amopt.validation.governance import (
     GovernanceError,
     HoldoutReuseError,
@@ -24,7 +25,7 @@ from amopt.validation.governance import (
     Registry,
 )
 from amopt.validation.holdout_workflow import HoldoutRetuneError, build_freeze
-from amopt.validation.splits import SplitConfig, holdout_walk_forward
+from amopt.validation.splits import SplitConfig
 from amopt.validation.synthetic_market import generate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -551,25 +552,6 @@ def test_sealed_months_open_only_within_the_single_opening(
     assert "2023-07" not in opened
     assert any("2023-07: sealed" in x for x in lines)
     end = date(2023, 7, 31)
-    with pytest.raises(ValueError, match="single opening"):
-        list(rd.prepare_panel(out / "normalized", spots, p, tmp_path / "h.parquet", end=end))
-
-    class Forged:
-        def check(self) -> None:
-            raise GovernanceError("not the period's opening")
-
-    with pytest.raises(GovernanceError):
-        list(
-            rd.prepare_panel(
-                out / "normalized",
-                spots,
-                p,
-                tmp_path / "h.parquet",
-                end=end,
-                holdout_access=Forged(),
-            )
-        )
-    assert "2023-07" not in opened  # refused before any sealed month was read
     sessions = list(TradingCalendar().sessions(date(2023, 7, 1), end))
     plan = hb.HoldoutPlan(
         start=sessions[0],
@@ -580,7 +562,22 @@ def test_sealed_months_open_only_within_the_single_opening(
         months_fingerprint="fixture-months",
         development_end=p.validation_end,
     )
+
+    class Forged:
+        period_id = plan.period_id
+
+        def check(self) -> None:
+            return None  # claims to be valid
+
+    for bad in (None, Forged()):  # no access, or a look-alike object: refused
+        with pytest.raises(GovernanceError, match="single opening"):
+            hb.unsealed_protocol(p, plan, bad)
     lc = lifecycle(tmp_path, None, plan=plan)
+    with pytest.raises(GovernanceError):  # registered and frozen, but not yet opened
+        hb.unsealed_protocol(p, plan, hb.HoldoutAccess(
+            lc["sh"].eid, plan.period_id, "guess", "x", lc["registry"],
+            tmp_path / f"{lc['sh'].eid}.lock", tmp_path / "exec"))  # fmt: skip
+    assert "2023-07" not in opened  # refused before any sealed month was read
     approve(lc["sh"])
     access = lc["sh"].start(
         actor="t",
@@ -588,13 +585,17 @@ def test_sealed_months_open_only_within_the_single_opening(
         binding=lc["binding"],
         exec_dir=tmp_path / "exec",
     )
+    other = dataclasses.replace(plan, months_fingerprint="another-vintage")
+    with pytest.raises(GovernanceError, match="another holdout period"):
+        hb.unsealed_protocol(p, other, access)
+    q = hb.unsealed_protocol(p, plan, access)
+    assert (q.validation_end, q.holdout_start) == (sessions[-1], date(2023, 8, 1))
+    assert (p.validation_end, p.holdout_start) == (date(2023, 6, 30), date(2023, 7, 1))
     hold = tmp_path / "holdout" / "panel.parquet"
-    lines = list(
-        rd.prepare_panel(out / "normalized", spots, p, hold, end=end, holdout_access=access)
-    )
+    lines = list(rd.prepare_panel(out / "normalized", spots, q, hold))  # the unchanged loader
     assert "2023-07" in opened
     # the sealed month is processed (the fixture's July quotes are of expired contracts, so
-    # the universe keeps none of them), within the end only
+    # the universe keeps none of them), within the plan only
     assert any(x.startswith("2023-07: ") and "sealed" not in x for x in lines), lines
     days = pq.read_table(hold).column("date").to_pylist()
     assert max(days) <= end
@@ -603,11 +604,30 @@ def test_sealed_months_open_only_within_the_single_opening(
         "dividends": {"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 14))]},
         "curves": {d: [(10, 0.044), (60, 0.046)] for d in days},
     }
-    with pytest.raises(ValueError, match="single opening"):
-        rd.RealMarket.from_panel(hold, p, end=end, **kw)  # a holdout market without the access
-    mk = rd.RealMarket.from_panel(hold, p, end=end, holdout_access=access, **kw)
+    mk = rd.RealMarket.from_panel(hold, q, **kw)
     assert mk.days[-1] == sessions[-1]
     assert mk.holdout_start == mk.n_days  # the holdout's whole history
     lc["sh"].record_result(access, status="INVALID", summary={})
     with pytest.raises(HoldoutReuseError):
-        list(rd.prepare_panel(out / "normalized", spots, p, hold, end=end, holdout_access=access))
+        hb.unsealed_protocol(p, plan, access)
+
+
+def test_the_10a_aggregate_report_is_shareable(executed: dict[str, Any]) -> None:
+    """report_10a.horizon_report on synthetic runs: aggregates only, passes the share check."""
+    import importlib.util
+
+    from amopt.data.adapters.optionmetrics_acquire import assert_shareable
+    from amopt.validation.model_selection import Criteria
+
+    spec = importlib.util.spec_from_file_location("report_10a", ROOT / "scripts/real/report_10a.py")
+    assert spec is not None
+    assert spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for run in executed["result"]["runs"].values():
+        for style in ("european", "american"):
+            rep = mod._f(mod.horizon_report(run, style, list(METHODS), Criteria()))
+            assert set(rep["per_method"]) == set(METHODS)
+            assert all("rows" not in str(k) for k in rep)
+            assert all(t["style"] == style for t in rep["tests"])
+            assert_shareable(json.loads(json.dumps(rep, default=str)))

@@ -429,12 +429,17 @@ MIGRATE_FROM: dict[str, MigrationSource] = {
     "2331dff2c55540ae0e2183036924bef79262af8175b3c0059f6a6ec71eeda219": MigrationSource(
         "8596ba7 -> H5 fold-audit correction: only the ML fold audit (which origins' targets "
         "it checks), the governed-run bookkeeping (withdrawal, re-registration check, fold "
-        "audit preview) and this migration entry change. Observation code, the calendar "
+        "audit preview) and this migration entry change. Phase 10B adds only new files (the "
+        "holdout workflow, its CLI and the 10A aggregate report) and an opt-in holdout fold "
+        "path in forecast_eval (unused by development). Observation code, the calendar "
         "rules and the market construction are byte-identical (checked by digest).",
         calendar_rules_changed=False,
         changed=(
+            "scripts/real/holdout.py",  # added (Phase 10B)
+            "scripts/real/report_10a.py",  # added (Phase 10B)
             "scripts/real/rerun.py",
             "src/amopt/validation/forecast_eval.py",
+            "src/amopt/validation/holdout_10b.py",  # added (Phase 10B)
             "src/amopt/validation/ml_audit.py",
             "src/amopt/validation/obs_cache.py",
             "src/amopt/validation/real_research.py",

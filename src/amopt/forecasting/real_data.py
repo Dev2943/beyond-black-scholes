@@ -371,8 +371,6 @@ def prepare_panel(
     cal: TradingCalendar | None = None,
     *,
     resume: bool = True,
-    end: date | None = None,
-    holdout_access: Any = None,
 ) -> Generator[str, None, None]:
     """Stream the normalized option quotes month by month and day by day (one row group at a
     time) into the panel ``out``; yields progress lines. Sealed months are skipped without
@@ -384,20 +382,8 @@ def prepare_panel(
     reuses a month only if its input, key, incoming state and part file are all unchanged.
     The first recomputed month forces recomputation of every later month (the retention
     state chains). The panel is assembled from the parts at the end (one row group at a
-    time), so an interruption loses at most the month in progress.
-
-    **Final holdout (Phase 10B).** ``end`` after the development period opens the sealed
-    months up to ``end`` only with ``holdout_access``, the proof of the period's single
-    opening (``holdout_10b.HoldoutAccess``), checked before any sealed month is read. The
-    holdout panel is a separate file; the development panel is never rewritten."""
+    time), so an interruption loses at most the month in progress."""
     cal = cal or TradingCalendar()
-    last = protocol.validation_end if end is None else end
-    unsealed = last >= protocol.holdout_start
-    if unsealed:
-        if holdout_access is None:
-            raise ValueError("sealed holdout months need the access of the single opening")
-        holdout_access.check()
-    last_month = last.strftime("%Y-%m")
     months = sorted((normalized / "option_quotes").glob("*.parquet"))
     out.parent.mkdir(parents=True, exist_ok=True)
     parts = out.with_name(out.stem + ".parts")
@@ -413,12 +399,12 @@ def prepare_panel(
     n_rows = late = 0
     excluded: Counter[str] = Counter()
     recent: dict[str, int] = {}
-    sessions = session_days(protocol.start, last, cal)
+    sessions = session_days(protocol.start, protocol.validation_end, cal)
     sess = {d: i for i, d in enumerate(sessions)}
     chain_ok = True
     done: list[Path] = []
     for f in months:
-        if f.stem > last_month or (protocol.sealed(f.stem) and not unsealed):
+        if protocol.sealed(f.stem):
             yield f"{f.stem}: sealed holdout month, not opened"
             continue
         part = parts / f"{f.stem}.parquet"
@@ -704,8 +690,6 @@ class RealMarket:
         input_report: Mapping[str, Any] | None = None,
         through: date | None = None,
         progress: Callable[[str], None] | None = None,
-        end: date | None = None,
-        holdout_access: Any = None,
     ) -> RealMarket:
         """Inputs as produced by ``real_inputs.supporting_inputs`` (the validated adapters):
         ``spots``: the underlying per date (absent where the adapter has no usable value);
@@ -729,13 +713,7 @@ class RealMarket:
         import time
 
         cal = cal or TradingCalendar()
-        period_end = protocol.validation_end if end is None else end
-        unsealed = period_end >= protocol.holdout_start
-        if unsealed:  # Phase 10B: the holdout market, only within the single opening
-            if holdout_access is None:
-                raise ValueError("a market through the holdout needs the single opening's access")
-            holdout_access.check()
-        full_days = session_days(protocol.start, period_end, cal)
+        full_days = session_days(protocol.start, protocol.validation_end, cal)
         if through is not None and through < full_days[0]:
             raise ValueError(f"through {through} is before the first session {full_days[0]}")
         days = full_days if through is None else [d for d in full_days if d <= through]
@@ -769,7 +747,7 @@ class RealMarket:
             else:
                 col = pf.read_row_group(g, columns=["date"]).column(0).to_numpy()
                 lo, hi = (x.astype("datetime64[D]").astype(object) for x in (col.min(), col.max()))
-            if hi > period_end or (not unsealed and hi >= protocol.holdout_start):
+            if hi >= protocol.holdout_start:
                 raise ValueError("the panel contains holdout days: rebuild it")
             bounds.append((lo, hi))
         use = ["date", "contract_id", "underlying", "american", "call", "strike", "expiry",

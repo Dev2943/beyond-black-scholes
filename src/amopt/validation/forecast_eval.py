@@ -95,10 +95,17 @@ from amopt.models.fd1d import FD1DConfig, price_fd1d
 from amopt.validation.inference import date_level, dm_test, holm
 from amopt.validation.metrics import crps_sample
 from amopt.validation.ml_audit import ml_fold_audit
-from amopt.validation.splits import SplitConfig, holdout_walk_forward, walk_forward
+from amopt.validation.splits import Fold, SplitConfig, walk_forward
 from amopt.validation.synthetic_market import SyntheticMarket
 
-__all__ = ["METHODS_V2", "POINT_METHODS", "EvalConfig", "evaluate", "observe_all"]
+__all__ = [
+    "METHODS_V2",
+    "POINT_METHODS",
+    "EvalConfig",
+    "evaluate",
+    "holdout_walk_forward",
+    "observe_all",
+]
 
 F64 = NDArray[np.float64]
 
@@ -506,6 +513,40 @@ def _fit_all(
 def _pit(x: F64, y: float) -> float:
     """Mid-rank probability integral transform of y under the sample x."""
     return float((np.count_nonzero(x < y) + 0.5 * np.count_nonzero(x == y)) / x.size)
+
+
+def holdout_walk_forward(n: int, cfg: SplitConfig, first: int) -> list[Fold]:
+    """Final-holdout folds (Phase 10B): test blocks of ``test_size`` origins from ``first``
+    (the first holdout session) to the end of the sample, each origin's target realised
+    inside the sample (j + h < n). Training is expanding from day 0 with the same purge and
+    embargo as development, so every fold refits on information before its test block only.
+    ``cfg.holdout`` must be 0 (the sample here IS the holdout's whole history).
+
+    Defined here rather than in ``splits`` so the development split code stays byte-identical
+    (the cache-migration digest, ``obs_cache.MIGRATE_FROM``)."""
+    if cfg.holdout:
+        raise ValueError("holdout folds take the full sample (cfg.holdout must be 0)")
+    if not cfg.initial_window <= first < n:
+        raise ValueError("the first holdout origin must follow the initial window")
+    h, e = cfg.horizon, cfg.effective_embargo
+    folds: list[Fold] = []
+    a, k = first, 0
+    while a < n:
+        test = tuple(j for j in range(a, min(a + cfg.test_size, n)) if j + h < n)
+        if not test:
+            break
+        cand = list(range(0, a))
+        purged = tuple(i for i in cand if i + h >= a)
+        embargoed = tuple(i for i in cand if a - e <= i + h < a)
+        train = [i for i in cand if i + h < a - e]
+        if cfg.scheme == "rolling":
+            assert cfg.rolling_window is not None
+            train = train[-cfg.rolling_window :]
+        if train:
+            folds.append(Fold(k, tuple(train), test, purged, embargoed, h, e))
+            k += 1
+        a += cfg.effective_step
+    return folds
 
 
 def eval_folds(mk: SyntheticMarket, cfg: EvalConfig) -> list[Any]:

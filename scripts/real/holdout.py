@@ -46,7 +46,6 @@ from amopt.core.hashing import canonical_sha256  # noqa: E402
 from amopt.data.adapters import optionmetrics_acquire as acq  # noqa: E402
 from amopt.forecasting.engine import TableCache  # noqa: E402
 from amopt.forecasting.real_data import RealMarket, prepare_panel  # noqa: E402
-from amopt.forecasting.real_inputs import supporting_inputs  # noqa: E402
 from amopt.validation import holdout_10b as hb  # noqa: E402
 from amopt.validation import real_research as rr  # noqa: E402
 from amopt.validation.governance import Preregistration, Registry  # noqa: E402
@@ -242,32 +241,21 @@ def cmd_approve(a: argparse.Namespace) -> None:
 def _load(
     access: hb.HoldoutAccess, proto: Any, splits: Any, plan: hb.HoldoutPlan, zero_unit: str
 ) -> tuple[RealMarket, dict[str, Any]]:
-    """The holdout's whole history (2015 to the end of the data), inside the opening."""
-    access.check()
-    inp = supporting_inputs(
-        OUT,
-        secids=acq.load_secids(OUT),
-        underlyings=list(proto.underlyings),
-        american=proto.american,
-        years=range(proto.start.year, plan.end.year + 1),
-        last_day=plan.end,
-        yield_window=(proto.start, splits["yield_window_end"]),
-        zero_unit=zero_unit,
-    )
-    for line in prepare_panel(
-        OUT / "normalized", inp.spots, proto, HOLDOUT_PANEL, end=plan.end, holdout_access=access
-    ):
+    """The holdout's whole history (2015 to the end of the data), inside the opening, through
+    the UNCHANGED development loaders: only the in-memory protocol view differs."""
+    q = hb.unsealed_protocol(proto, plan, access)  # refuses without the live access
+    inp = dev._inputs(q, splits, zero_unit)  # the development helper, on the view
+    for line in prepare_panel(OUT / "normalized", inp.spots, q, HOLDOUT_PANEL):
         _say(line)
+    hb.unsealed_protocol(proto, plan, access)  # still the live opening
     mk = RealMarket.from_panel(
         HOLDOUT_PANEL,
-        proto,
+        q,
         spots=inp.spots,
         dividends=inp.dividends,
         curves=inp.curves,
         input_report=inp.report,
         progress=_say,
-        end=plan.end,
-        holdout_access=access,
     )
     data = {
         "panel_sha256": rr.file_sha256(HOLDOUT_PANEL),
