@@ -112,9 +112,20 @@ Before anything opens, every step checks:
 **It cannot be reopened.** The seal belongs to the **period**, not to the experiment ID
 (`period_id`, from the start, end and months fingerprint). A new experiment ID, a new
 lock file, a restart, a new guard object, or another vintage overlapping the same months
-is refused once the period is locked or opened (`assert_period_unopened`). The panel and
-market loaders refuse any date in the holdout without a live `HoldoutAccess` from that
-single opening. A forged access object is refused, and nothing is read.
+is refused once the period is locked or opened (`assert_period_unopened`).
+
+**The same pipeline as development.** The holdout uses the development loaders
+(`prepare_panel`, `RealMarket.from_panel`) and observation code **unchanged**. With the
+registered protocol they never open a holdout month. The only route to the holdout is
+`unsealed_protocol`, an in-memory view of the protocol whose development period runs to the
+plan's last session. It is returned only for the live `HoldoutAccess` of this period's
+single opening, re-checked against the lock and the registry. A look-alike access object,
+a frozen-but-unopened lock, another period's access, or a closed result are all refused
+before any holdout month is read. The protocol file and its hash do not change.
+
+The cache-migration digest (`obs_cache.MIGRATE_FROM`) proves byte for byte that every file
+outside the declared ones equals the code of the development runs. 10B adds only new files
+and an opt-in fold path in `forecast_eval`.
 
 **Failures are preserved.**
 

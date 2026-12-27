@@ -574,9 +574,19 @@ def test_sealed_months_open_only_within_the_single_opening(
             hb.unsealed_protocol(p, plan, bad)
     lc = lifecycle(tmp_path, None, plan=plan)
     with pytest.raises(GovernanceError):  # registered and frozen, but not yet opened
-        hb.unsealed_protocol(p, plan, hb.HoldoutAccess(
-            lc["sh"].eid, plan.period_id, "guess", "x", lc["registry"],
-            tmp_path / f"{lc['sh'].eid}.lock", tmp_path / "exec"))  # fmt: skip
+        hb.unsealed_protocol(
+            p,
+            plan,
+            hb.HoldoutAccess(
+                lc["sh"].eid,
+                plan.period_id,
+                "guess",
+                "x",
+                lc["registry"],
+                tmp_path / f"{lc['sh'].eid}.lock",
+                tmp_path / "exec",
+            ),
+        )
     assert "2023-07" not in opened  # refused before any sealed month was read
     approve(lc["sh"])
     access = lc["sh"].start(
@@ -631,3 +641,39 @@ def test_the_10a_aggregate_report_is_shareable(executed: dict[str, Any]) -> None
             assert all("rows" not in str(k) for k in rep)
             assert all(t["style"] == style for t in rep["tests"])
             assert_shareable(json.loads(json.dumps(rep, default=str)))
+
+
+def test_the_holdout_cli_guards_and_never_loads_without_the_opening() -> None:
+    """scripts/real/holdout.py: every step's required arguments, and the loader refuses
+    before reading anything when there is no live access."""
+    import importlib.util
+    import sys
+
+    sys.path.insert(0, str(ROOT / "scripts" / "real"))
+    spec = importlib.util.spec_from_file_location("holdout_cli", ROOT / "scripts/real/holdout.py")
+    assert spec is not None
+    assert spec.loader is not None
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    steps = cli.build_parser()._actions[1].choices
+    assert set(steps) == {
+        "status",
+        "draft",
+        "register",
+        "freeze",
+        "approve",
+        "abandon",
+        "execute",
+        "resume",
+        "close",
+        "anchor",
+    }
+    for argv, msg in (
+        (["execute"], "needs --registration"),
+        (["resume", "--registration", "x.toml"], "needs --exec-dir"),
+        (["draft"], "needs --h1 and --h5"),
+    ):
+        with pytest.raises(SystemExit, match=msg):
+            cli.main(argv)
+    with pytest.raises(GovernanceError, match="single opening"):
+        cli._load(None, None, None, None, "percent")

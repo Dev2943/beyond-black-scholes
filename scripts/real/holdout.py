@@ -19,6 +19,8 @@ needs the owner's recorded approval, and refuses anything changed since the free
     uv run --no-sync python scripts/real/holdout.py close    --registration $REG \
         --name "..." --reason "..."
     uv run --no-sync python scripts/real/holdout.py anchor   --registration $REG
+    uv run --no-sync python scripts/real/holdout.py abandon  --registration $REG \
+        --name "..." --reason "..."     (before the opening only)
 
 Private (git-ignored): the drafts, the registry, the lock and freeze files, the holdout panel,
 its observation cache and the run directory. Shareable: the aggregate summary under
@@ -370,6 +372,16 @@ def _run(a: argparse.Namespace, resume: bool) -> None:
         raise
 
 
+def cmd_abandon(a: argparse.Namespace) -> None:
+    """Retire a freeze BEFORE the opening (kept, logged); the period can then be locked by a
+    new registration, again under the period seal."""
+    if not (a.name and a.reason):
+        sys.exit("abandon needs --name and --reason (at least 20 characters)")
+    sh, _, _ = _sealed(a.registration)
+    e = sh.abandon(by=a.name, reason=a.reason)
+    print(json.dumps({"abandoned": sh.eid, "entry_sha256": e["entry_sha256"]}))
+
+
 def cmd_close(a: argparse.Namespace) -> None:
     if not (a.name and a.reason):
         sys.exit("close needs --name and --reason")
@@ -442,6 +454,7 @@ def main(argv: list[str] | None = None) -> None:
         "register": cmd_register,
         "freeze": cmd_freeze,
         "approve": cmd_approve,
+        "abandon": cmd_abandon,
         "execute": lambda x: _run(x, False),
         "resume": lambda x: _run(x, True),
         "close": cmd_close,

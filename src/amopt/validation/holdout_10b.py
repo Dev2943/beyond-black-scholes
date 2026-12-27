@@ -893,7 +893,7 @@ def shareable_summary(
             s: {k: v for k, v in d.items() if k in ("deployed", "kind", "promoted")}
             for s, d in result["selection"]["styles"].items()
         },
-        "promotion_from_holdout": "none: the holdout never promotes a model (protocol §6)",
+        "promotion_from_holdout": "none: the holdout never promotes a model (protocol §1)",
     }
     if result["status"] != "VALID":
         out["note"] = "INVALID: a mandatory check did not run or failed; no result is reported"
