@@ -73,6 +73,7 @@ protocol, as `check_selection_runs` requires.
 | empty forecast origins | origins with no eligible target, untestable folds, unquoted targets excluded | PENDING (`empty_origins`, `untestable_folds`, `excluded_target_not_quoted`) |
 | statistical power | the MDE of every comparison against the economic threshold; at least 250 effective dates required | design: about 1,500 origin dates at h = 1 and about 300 effective dates at h = 5, so h = 5 is near the floor. Measured values PENDING |
 | SPY dividend sensitivity | the same tests without the SPY rows around the three dividends lost to the declaration rule, as a separate Holm family; never used for selection | PENDING (`spy_dividend_sensitivity`) |
+| genuine individual improvements | every Holm-rejected comparison where a candidate beat a benchmark, with its economic size and power, even though the candidate failed promotion | PENDING (`styles.*.horizons.*.tests`) |
 | why each model failed promotion | per candidate, style and horizon: which of the registered conditions failed (Holm rejection against both benchmarks, power, economic threshold, availability, numerical reliability, intervals, stability, cost, evidence) | PENDING (`candidates.*.failed_conditions`). Only the overall outcome, no passing candidate, is known |
 
 **Known test calibration (Phase 2V, kept in every report).** The tests run slightly
@@ -83,6 +84,32 @@ liberal:
 
 A p-value near 0.05 is therefore weak evidence. This is one reason selection also needs the
 economic threshold and stability.
+
+## 3a. Corrective-audit notes that bear on Phase 10A (2026-12-27)
+
+These are recorded before the numbers arrive, so that they cannot be shaped by them.
+
+- **Power count (F2).** The development selection's power condition used the estimated
+  effective number of dates. That estimate is not bounded by the data: a negatively
+  autocorrelated loss difference can exceed the number of dates many times over. The
+  holdout caps it by the non-overlapping dates.
+  - A stricter power count can only turn "powered" into "underpowered", and so can only
+    remove passes. No candidate passed, so **the negative finding cannot change**, and no
+    re-run is needed.
+  - `report_10a.py` reports both rules for every test and counts where they differ. That
+    count will be stated here.
+  - At h = 5 the development period has about 300 non-overlapping dates, close to the 250
+    floor. A comparison with less than full availability may fall below it under the
+    capped rule.
+- **Losses beyond the half-spread (F3).** Phase 10A registered them (S4), but its run output
+  gave only the share of medians inside the quote. `report_10a.py` computes them from the
+  recorded rows, without re-running anything. They are labelled here as computed after the
+  run.
+- **Individual comparisons.** "No advanced model met the registered promotion criteria"
+  does **not** mean that no candidate ever beat frozen IV or persistence in an individual
+  test. Promotion needs every condition at both horizons. Any individual Holm-significant
+  improvement will be reported here as a genuine comparison result, next to the
+  conditions it failed.
 
 ## 4. Platform implications (these follow from the outcome alone)
 

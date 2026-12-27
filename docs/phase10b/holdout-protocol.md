@@ -1,4 +1,4 @@
-# Phase 10B: pre-registered final-holdout protocol (HOLDOUT-10B-v1)
+# Phase 10B: pre-registered final-holdout protocol (HOLDOUT-10B-v2)
 
 **Status: PREPARED, not executed.** The holdout (2024-01 to the end of the data, expected
 2025-08) is sealed. Nothing in this document, its code or its tests has read a holdout
@@ -8,6 +8,13 @@ and happens once.
 The machine-readable part is `configs/real/holdout-protocol.toml`. Its hash is inside
 every holdout registration and its full content inside the freeze manifest, so a change
 after the freeze refuses the opening. This document gives the reasoning behind each rule.
+
+**Version 2 (2026-12-27)** replaces v1 before any registration, freeze or opening; v1 was
+never registered. It corrects five audit findings (`docs/phase10b/corrective-audit.md`):
+the zero-curve unit is bound (§5), the power rule and per-horizon HB1 outcomes are
+registered (§6), every promised secondary analysis is implemented (§1), the data checks
+before and after the opening follow development (§4–§5), and the lifecycle is
+process-exclusive and crash-safe (§5). No model, threshold or eligibility rule changed.
 
 ## 1. What is being tested, and what is not
 
@@ -37,6 +44,22 @@ The holdout therefore answers three questions, fixed now:
 development set. Any change needs a new prospective registration on data that excludes
 this holdout.
 
+**Secondary analyses (S1–S6).** These are descriptive, as in Phase 10A, except S6, which
+has its own Holm family. None enters HB1 or any selection. Each is computed per horizon, and
+S1–S4 also per style.
+
+| analysis | content |
+|---|---|
+| S1 calibration | 50/80/95% coverage, 80% width and PIT deciles of every probabilistic method |
+| S2 availability | every status per method |
+| S3 point accuracy | absolute error of the median per half-spread, and its matched difference against point persistence |
+| S4 transaction-cost component | medians inside [bid, ask], and the mean loss beyond one half-spread with its share |
+| S5 cost | fit seconds and forecast milliseconds |
+| S6 SPY dividend sensitivity | the Phase 10A rule (`amopt.validation.sensitivity`) on the SPY dividends lost to the declaration rule inside the holdout, with the development registration's declaration lead (frozen at draft); Holm per horizon over the American HB1 and HB2 members |
+
+If no SPY dividend is lost inside the holdout, S6 is reported as **not applicable, with the
+reason**. It is never silently dropped.
+
 **Not tested:** fair-value accuracy, trading profit, or any model not in the development
 registration.
 
@@ -50,6 +73,8 @@ into the registration:
   `promoted = false`, and the failed candidates;
 - `holdout.selection_report_sha256`: the hash of the selection report;
 - `holdout.development_runs`: both experiment IDs and their registration hashes;
+- `holdout.development_inputs`: the VALID runs' panel, supporting-input and protocol hashes;
+- `holdout.zero_curve_unit` = `percent`, and `holdout.sensitivity`: the frozen lead;
 - `runtime`: the development methods, draws, benchmark methods, window, test size and
   origin step, all copied unchanged.
 
@@ -86,8 +111,33 @@ Each holdout fold works as follows:
   registered origins (the 63rd and 252nd holdout sessions). They never use the cache.
 - The ML audit runs on every evaluated fold and at those origins.
 - Dividends enter only from the session they became public. The SPY declaration rule is
-  applied unchanged. Any dividend lost to it inside the holdout gets its own secondary
-  family.
+  applied unchanged. Any dividend lost to it inside the holdout is analysed in S6.
+
+**The same safeguards as development, in the same order** (`scripts/real/research.py`):
+the supporting inputs; the estimated index dividend yield applied to the protocol; the
+panel; the calendar preflight; the market; the expiry exclusions checked against the
+preflight. The holdout additionally checks that the market's holdout sessions equal the
+plan's.
+
+**Checks before the opening.** These read the manifests and development data only. They
+run at `draft`, and again at `execute` and `resume`:
+
+- the plan's last month against the expected 2025-08. A difference stops the draft until it
+  is acknowledged with `--coverage-differs`; the manifests decide;
+- the development panel and protocol against the VALID runs' hashes;
+- the development supporting inputs, rebuilt with the bound zero-curve unit, against the
+  VALID runs' `inputs_sha256`;
+- the binding against the registered one.
+
+**Checks after the opening, before any observation:**
+
+- the calendar preflight of the holdout panel must not stop. Its detail stays private in
+  the execution folder; its counts go to the summary;
+- the market must exclude exactly the preflight's rows;
+- the market's holdout sessions must equal the plan's.
+
+A failed check stops the execution and is recorded. It can then only be resumed unchanged
+or closed as INCOMPLETE.
 
 ## 5. Binding and one-time opening
 
@@ -103,7 +153,8 @@ Before anything opens, every step checks:
    - dataset vintage;
    - holdout months fingerprint;
    - development panel hash;
-   - both protocol hashes.
+   - both protocol hashes;
+   - the zero-curve unit (`percent`; any other is refused before opening or resuming).
 4. **Approval.** The owner's approval must be recorded after the freeze, with a statement
    that names the holdout.
 
@@ -127,6 +178,23 @@ The cache-migration digest (`obs_cache.MIGRATE_FROM`) proves byte for byte that 
 outside the declared ones equals the code of the development runs. 10B adds only new files
 and an opt-in fold path in `forecast_eval`.
 
+**One process at a time, crash-safe.**
+
+- Every lifecycle step (freeze, approve, abandon, start, resume, close, record) holds an
+  exclusive operating-system lock on the registry (`HoldoutMutex`). `execute` and `resume`
+  hold it for the whole execution, so a second process is refused at once
+  (`HoldoutBusyError`). The lock is released if its holder dies.
+- Registry appends are locked and fsynced, and reads take a shared lock. A torn line is
+  refused, never repaired.
+- Lock and execution files are replaced atomically. The lock file is created by hard link,
+  so it is never overwritten.
+- A crash between the opening and the start leaves an opened period with no execution. It
+  can only be closed as INCOMPLETE.
+
+These controls protect the supported workflow. They are not a security barrier against
+someone reading the local files by hand: the hash chain and the public anchors make such
+an edit detectable, not impossible.
+
 **Failures are preserved.**
 
 | case | what happens |
@@ -147,20 +215,41 @@ any later rewrite of the local registry can be detected.
 - **Test:** two-sided Diebold-Mariano with a rectangular HAC at lag h − 1, α = 0.05.
 - **Holm:** applied over HB1 (4 members) and separately per horizon over HB2.
   Untestable members stay in their family with p = 1.
-- **Power:** at least 250 effective dates per comparison. Below that, the result is
-  flagged **underpowered**. With about 20 months, h = 1 has roughly 400 effective dates.
-  h = 5 has about 80 (non-overlapping), so **every h = 5 comparison will be underpowered,
-  whatever its outcome**. This was declared before opening, not discovered after.
-- **Economic threshold:** at least a 10% relative improvement and at least 0.25
-  half-spreads.
+- **Power (v2).** A comparison is **powered** only if both conditions hold:
+  - `n_power = min(estimated effective dates, non-overlapping dates) ≥ 250`, where the
+    non-overlapping dates are `floor(n_dates / ceil(h / origin_step))`;
+  - its minimum detectable difference (two-sided, first Holm step of its family, power 0.8)
+    is within the economic threshold.
 
-**HB1 outcome**, per style:
+  The estimated count alone is not bounded by the data. A negatively autocorrelated loss
+  difference can give many times the number of dates: 9,506 from 415 dates in the audit's
+  reproduction. The non-overlapping count caps it. The rule applies to every HB1, HB2 and
+  S6 test, and to HB4's power conditions.
 
-| outcome | condition |
+  With about 20 months, h = 1 has about 415 dates. **h = 5 has about 83 non-overlapping
+  dates, so every h = 5 comparison is underpowered whatever its outcome.** This was
+  declared before the opening.
+- **Economic threshold:** the larger of 0.25 half-spreads and 10% of the benchmark's
+  matched CRPS.
+
+**HB1 outcome (v2): first per horizon, then per style.**
+
+| per horizon | condition |
 |---|---|
-| SUPPORTED | Holm-rejected with frozen IV better at h = 1, and not rejected in the other direction at h = 5 |
-| CONTRADICTED | Holm-rejected with frozen IV worse at h = 1 or at h = 5 |
-| NOT ESTABLISHED | anything else |
+| SUPPORTED | Holm-rejected, frozen IV better |
+| CONTRADICTED | Holm-rejected, frozen IV worse |
+| INCONCLUSIVE | not rejected, or untestable |
+
+**A non-rejection is never evidence of superiority or of equality.** Per style:
+
+- CONTRADICTED if any horizon is;
+- otherwise SUPPORTED **at exactly the supported horizons**, reported by horizon;
+- otherwise INCONCLUSIVE.
+
+Each horizon carries its power flag. A typical expected reading is "h = 1: supported;
+h = 5: inconclusive (underpowered)". That supports frozen IV against persistence at h = 1
+only and says nothing about h = 5. A rejection in an underpowered comparison is reported
+as such, because its effect size is likely overstated.
 
 ## 7. Validity and reporting
 
@@ -171,16 +260,20 @@ any later rewrite of the local registry can be detected.
 - complete HB1 and HB2 families;
 - selection evidence counters;
 - every target inside the coverage;
-- the observation cache verified on recomputed sessions.
+- the observation cache verified on recomputed sessions;
+- every secondary analysis computed, and S6 run whenever a dividend was lost.
 
 **INVALID** is recorded with no performance number. **INCOMPLETE** is recorded when an
 execution cannot finish under its binding. Every outcome is reported, including
-NOT ESTABLISHED, CONTRADICTED, INVALID and INCOMPLETE.
+INCONCLUSIVE, CONTRADICTED, INVALID and INCOMPLETE.
 
 The shareable summary holds aggregates only:
 
-- tests (p, Holm p, effective dates, mean difference);
-- HB1 classes;
+- tests (p, Holm p, effective and non-overlapping dates, power count, MDE, economic
+  threshold, powered flag, mean difference);
+- HB1 per-horizon and per-style classes;
+- the secondary analyses S1–S6, with S6 tests only and no excluded dates;
+- the calendar preflight's counts;
 - HB3 criteria;
 - HB4 conditions;
 - counts and coverage.

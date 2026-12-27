@@ -33,6 +33,8 @@ PROTOCOL = tomllib.loads((ROOT / "configs/real/holdout-protocol.toml").read_text
 CANDIDATES = ("garch", "ml_resid_ridge")
 METHODS = ("persistence", "persistence_dist", "frozen_iv", *CANDIDATES)
 N_DAYS, HOLDOUT = 160, 40
+DEV_INPUTS = {"panel_sha256": "syn-panel", "inputs_sha256": "syn-inputs", "protocol_sha256": "syn"}
+SENS_LEAD = 3  # a synthetic declaration lead (sessions)
 SELECTION_REPORT = {
     "styles": {
         st: {
@@ -113,6 +115,7 @@ def lifecycle(
         "lock": "syn-lock",
         "vintage": plan.vintage_sha256,
         "holdout_months": plan.months_fingerprint,
+        "zero_curve_unit": "percent",
     }
     content = hb.registration_content(
         experiment_id=eid,
@@ -122,6 +125,8 @@ def lifecycle(
         candidates=CANDIDATES,
         binding=binding,
         protocol=PROTOCOL,
+        development_inputs=DEV_INPUTS,
+        sensitivity_lead=SENS_LEAD,
     )
     reg_path = tmp / f"{eid}.toml"
     reg_path.write_text(hb.toml_dumps(content))
@@ -219,6 +224,17 @@ def test_the_registration_is_complete_and_round_trips(
     assert c["freeze"]["freeze_sha256"] == canonical_sha256(lc["manifest"])
 
 
+def etf_spec(lc: dict[str, Any], market: dict[str, Any]) -> dict[str, Any]:
+    """The S6 rule on the synthetic American underlying (ETF): one dividend "lost" inside the
+    holdout, one before it (cannot touch a holdout origin), one of another underlying."""
+    ho = lc["content"]["holdout"]
+    sec = {**ho["sensitivity"], "underlying": "ETF"}
+    content = {**lc["content"], "holdout": {**ho, "sensitivity": sec}}
+    d = market["days"]
+    lost = [("ETF", d[140]), ("ETF", d[10]), ("IDX", d[141])]
+    return hb.sensitivity_spec(content, lost, lc["plan"])
+
+
 # ---------------------------------------------------------------- the one-time lifecycle
 @pytest.fixture(scope="module")
 def executed(tmp_path_factory: pytest.TempPathFactory, market: dict[str, Any]) -> dict[str, Any]:
@@ -244,6 +260,8 @@ def executed(tmp_path_factory: pytest.TempPathFactory, market: dict[str, Any]) -
         year_of=hb.years_of(market["days"]),
         checkpoint=access.exec_dir / "folds",
         run_key="k",
+        sensitivity=etf_spec(lc, market),
+        days=market["days"],
     )
     share = hb.shareable_summary(sh.eid, lc["plan"], result)
     sh.record_result(
@@ -271,8 +289,9 @@ def test_the_execution_evaluates_both_horizons_once(executed: dict[str, Any]) ->
         assert len(fam) == 2 * len(CANDIDATES) * 2
         assert all(t["family_size"] == len(fam) for t in fam)
     assert set(r["hb1"]) == {"european", "american"}
-    for v in r["hb1"].values():
-        assert v["outcome"] in ("SUPPORTED", "CONTRADICTED", "NOT ESTABLISHED")
+    for v in r["hb1"].values():  # protocol v2: per-horizon results, then the style
+        assert v["outcome"] in ("SUPPORTED", "CONTRADICTED", "INCONCLUSIVE")
+        assert set(v["by_horizon"]) == {"h1", "h5"}
         assert v["underpowered"] == {"h1": True, "h5": True}  # 40 sessions << 250 dates
 
 
@@ -677,3 +696,81 @@ def test_the_holdout_cli_guards_and_never_loads_without_the_opening() -> None:
             cli.main(argv)
     with pytest.raises(GovernanceError, match="single opening"):
         cli._load(None, None, None, None, "percent")
+
+
+# ---------------------------------------------------------------- corrective audit F2, F3
+def test_every_test_has_the_registered_power_classification(executed: dict[str, Any]) -> None:
+    """F2: every HB1, HB2 and sensitivity test carries the holdout power rule, and its power
+    count never exceeds the non-overlapping dates."""
+    r = executed["result"]
+    sens = [
+        t
+        for H in (1, 5)
+        for t in r["secondary"][f"h{H}"]["S6_spy_dividend_sensitivity"].get("tests", [])
+    ]
+    for t in [*r["tests"], *sens]:
+        for k in ("n_nonoverlapping_dates", "n_power_dates", "mde", "economic_threshold"):
+            assert k in t, (t["hypothesis"], k)
+        assert t["n_power_dates"] <= t["n_nonoverlapping_dates"]
+        assert t["powered"] is False  # 40 synthetic holdout sessions: nothing is powered
+    assert r["power_rule"].startswith("powered iff min(")
+    for v in r["hb1"].values():
+        assert all(not h["powered"] for h in v["by_horizon"].values())
+
+
+def test_every_promised_secondary_analysis_is_reported(executed: dict[str, Any]) -> None:
+    """F3: S1-S6 per horizon (S1-S4 per style), in the local result and the summary."""
+    r, share = executed["result"], executed["share"]
+    for sec in (r["secondary"], share["secondary"]):
+        for H in (1, 5):
+            hv = sec[f"h{H}"]
+            for style in ("european", "american"):
+                assert set(hv[style]) == {
+                    "S1_calibration",
+                    "S2_availability",
+                    "S3_point_accuracy",
+                    "S4_transaction_cost",
+                }
+                assert "frozen_iv" in hv[style]["S1_calibration"]
+                assert "persistence" not in hv[style]["S1_calibration"]  # a point method
+                pt = hv[style]["S3_point_accuracy"]["garch"]["matched_vs_point_persistence"]
+                assert pt["n"] > 0
+                tc = hv[style]["S4_transaction_cost"]["frozen_iv"]
+                assert 0 <= tc["share_beyond_half_spread"] <= 1
+                assert tc["loss_beyond_half_spread_hs"] >= 0
+            assert set(hv["S5_cost"]) == {"seconds", "forecast_ms"}
+            assert hv["S6_spy_dividend_sensitivity"]["applicable"] is True
+    assert r["checks_ran"]["secondary_analyses_complete"] is True
+    assert r["checks_ran"]["sensitivity_as_registered"] is True
+
+
+def test_the_dividend_sensitivity_is_a_separate_family(executed: dict[str, Any]) -> None:
+    """F3: the Phase 10A rule, its own Holm family (american HB1 and HB2 members), never
+    mixed into the primary or secondary families; the summary shows no excluded date."""
+    r = executed["result"]
+    for H in (1, 5):
+        sv = r["secondary"][f"h{H}"]["S6_spy_dividend_sensitivity"]
+        assert sv["underlying"] == "ETF"
+        assert sv["excluded_rows"] > 0
+        members = {
+            t["hypothesis"] for t in r["tests"] if t["horizon"] == H and t["style"] == "american"
+        }
+        assert {t["hypothesis"] for t in sv["tests"]} == members
+        assert all(t["family_size"] == len(members) for t in sv["tests"])
+        shared = executed["share"]["secondary"][f"h{H}"]["S6_spy_dividend_sensitivity"]
+        assert "lost_ex_dates" not in json.dumps(shared)
+
+
+def test_a_sensitivity_without_lost_dividends_is_reported_not_dropped(
+    executed: dict[str, Any],
+) -> None:
+    r = executed["result"]
+    sec = hb.secondary_analyses(
+        r["runs"], METHODS, origin_step=1, tests=r["tests"], sensitivity=None, days=None
+    )
+    for H in (1, 5):
+        sv = sec[f"h{H}"]["S6_spy_dividend_sensitivity"]
+        assert sv == {
+            "applicable": False,
+            "reason": "no SPY dividend was lost to the declaration rule inside the holdout",
+        }

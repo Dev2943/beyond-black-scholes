@@ -77,12 +77,28 @@ never reported as findings.
 | `the_10a_aggregate_report_is_shareable` | `report_10a.py`'s aggregates pass `assert_shareable` |
 | `the_holdout_cli_guards_and_never_loads_without_the_opening` | every CLI step is present with its required arguments. The loader refuses before reading anything without the opening |
 
+### Corrective audit F1–F5 (`tests/integration/test_phase10b_corrective.py`, and the end-to-end additions above)
+
+Each finding was reproduced on a0c677c before it was fixed (`corrective-audit.md`).
+
+| finding | tests | establishes |
+|---|---|---|
+| F1 unit | `test_f1_*` (5) | the registration refuses a missing or decimal unit; the CLI refuses any unit but `percent` before anything else; a resume with another unit is refused; the development inputs rebuilt with another unit fail the check before the opening |
+| F2 power | `test_f2_*` (7), `every_test_has_the_registered_power_classification` | an estimate of 9,506 effective dates from 415 dates is capped at the 83 non-overlapping dates at h = 5; power also needs the MDE; an inconclusive h = 5 never reads as support; style outcomes; every HB1, HB2 and S6 test is classified |
+| F3 analyses | `every_promised_secondary_analysis_is_reported`, `the_dividend_sensitivity_is_a_separate_family`, `a_sensitivity_without_lost_dividends_is_reported_not_dropped`, `test_f4_sensitivity_lost_dividends_are_taken_from_inside_the_holdout_only` | S1–S6 in the local result and the summary; S6 is its own Holm family over the American members, with no excluded date shared; "not applicable" is reported with its reason; only lost ex-dates inside the holdout count |
+| F4 pipeline | `test_f4_the_holdout_loader_follows_the_development_pipeline`, `test_f4_a_stopping_preflight_stops_before_any_observation` | inputs, panel, preflight and market run in the development order; the estimated index yield reaches the panel and the market; an exclusion or session mismatch stops; a stopping preflight stops and keeps its private detail |
+| F5 atomicity | `test_f5_*` (8) | 4 concurrent processes × 25 appends keep a 100-entry chain; two concurrent starts give exactly one opening; no resume or close while an execution holds the lock, and a resume after the holder is killed; no resume, second result or close after a result; a torn line is refused and nothing opens; an interrupted lock write keeps the old lock; a crash between opening and start can only be closed; the lock is released when its holder dies |
+
+The concurrency tests use real operating-system processes, not threads.
+
 ## Pipeline identity with development
 
 `tests/integration/test_h5_governance.py::test_the_8596ba7_entry_and_its_unchanged_files`
 passes on this branch. Every code file outside the declared ones is byte-identical to the
 code of the development runs, and no declared file is in `forecasting/`, `pricing/` or
-`data/`. Phase 10B adds only new files and an opt-in fold path in `forecast_eval`.
+`data/`. Phase 10B adds only new files, an opt-in fold path in `forecast_eval`, and the
+locked, crash-safe registry and lock-file writes in `governance` (F5). The digest was
+recomputed on the 8596ba7 tree with `governance.py` declared, and it equals this branch's.
 
 ## Results
 
