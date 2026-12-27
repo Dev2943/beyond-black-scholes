@@ -429,17 +429,27 @@ MIGRATE_FROM: dict[str, MigrationSource] = {
     "2331dff2c55540ae0e2183036924bef79262af8175b3c0059f6a6ec71eeda219": MigrationSource(
         "8596ba7 -> H5 fold-audit correction: only the ML fold audit (which origins' targets "
         "it checks), the governed-run bookkeeping (withdrawal, re-registration check, fold "
-        "audit preview) and this migration entry change. Observation code, the calendar "
+        "audit preview) and this migration entry change. Phase 10B adds only new files (the "
+        "holdout workflow, its CLI and the 10A aggregate report), an opt-in holdout fold "
+        "path in forecast_eval (unused by development), and locked, crash-safe registry and "
+        "lock-file writes in governance (the record format is unchanged). Observation code, "
+        "the calendar "
         "rules and the market construction are byte-identical (checked by digest).",
         calendar_rules_changed=False,
         changed=(
+            "scripts/real/holdout.py",  # added (Phase 10B)
+            "scripts/real/report_10a.py",  # added (Phase 10B)
             "scripts/real/rerun.py",
             "src/amopt/validation/forecast_eval.py",
+            "src/amopt/validation/governance.py",  # Phase 10B F5: locking, atomic writes
+            "src/amopt/validation/holdout_10b.py",  # added (Phase 10B)
             "src/amopt/validation/ml_audit.py",
             "src/amopt/validation/obs_cache.py",
             "src/amopt/validation/real_research.py",
         ),
-        unchanged_sha256="906c13102647751f7eb71995af422bc26656018df75dd537a31d0c72f2708154",
+        # recomputed on the 8596ba7 tree with the list above (docs/phase10b/holdout-protocol.md
+        # gives the command); 906c1310... before governance.py joined the list
+        unchanged_sha256="4b6329bad87785430468176f26249928b94d2fd56e37765cf37ab6691443ac66",
     ),
 }
 

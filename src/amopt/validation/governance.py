@@ -39,11 +39,14 @@ interface (across objects and processes), mismatched data or protocol, and incon
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
+import os
 import secrets
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,8 +67,58 @@ __all__ = [
     "RegistrationMismatchError",
     "Registry",
     "TamperError",
+    "atomic_write_text",
     "dataset_fingerprint",
+    "exclusive_file_lock",
 ]
+
+
+def _fsync_dir(d: Path) -> None:
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def atomic_write_text(path: Path, text: str, *, exclusive: bool = False) -> None:
+    """Write ``text`` crash-safely: a temporary file in the same folder, flushed and fsynced,
+    then moved into place, and the folder fsynced. An interruption leaves either the old file
+    or the new one, never a partial file. With ``exclusive``, refuse (FileExistsError) when
+    ``path`` already exists, atomically (a hard link never replaces a file)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    try:
+        if exclusive:
+            os.link(tmp, path)  # fails if path exists: no check-then-write race
+        else:
+            os.replace(tmp, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
+    _fsync_dir(path.parent)
+
+
+@contextlib.contextmanager
+def exclusive_file_lock(path: Path, *, wait: bool = True, shared: bool = False) -> Iterator[None]:
+    """An operating-system advisory lock (``flock``) on ``path``, released when the block
+    ends or the process dies (so a crash never leaves it held). With ``wait`` False, raise
+    BlockingIOError at once when another process holds it; with ``shared``, a reader's lock
+    (many readers, no writer)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+        fcntl.flock(fd, mode | (0 if wait else fcntl.LOCK_NB))
+        yield
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
 
 
 class GovernanceError(RuntimeError):
@@ -227,10 +280,44 @@ class Registry:
     def _entries(self) -> list[dict[str, Any]]:
         if not self.path.exists():
             return []
-        lines = self.path.read_text(encoding="utf-8").splitlines()
-        return [json.loads(x) for x in lines if x.strip()]
+        text = self.path.read_text(encoding="utf-8")
+        if text and not text.endswith("\n"):
+            # every complete entry ends with a newline (written in one fsynced append): a
+            # missing one is an interrupted write. Refused, never repaired silently.
+            raise TamperError(
+                "the registry's last entry is incomplete (an interrupted write); nothing is "
+                "recorded until it is resolved by hand against the published anchor hashes"
+            )
+        out = []
+        for i, x in enumerate(text.splitlines()):
+            if not x.strip():
+                continue
+            try:
+                out.append(json.loads(x))
+            except json.JSONDecodeError as e:
+                raise TamperError(f"registry line {i + 1} is not a complete entry") from e
+        return out
+
+    @property
+    def lock_path(self) -> Path:
+        return self.path.with_name(self.path.name + ".lock")
 
     def verify(self) -> list[dict[str, Any]]:
+        """Every entry, after checking the chain. Read under a shared lock, so a reader never
+        sees an append in progress (which would look like a torn line)."""
+        if not self.path.exists():
+            return []
+        try:
+            lock = exclusive_file_lock(self.lock_path, shared=True)
+            lock.__enter__()
+        except OSError:  # a read-only location: read without the lock
+            return self._verify()
+        try:
+            return self._verify()
+        finally:
+            lock.__exit__(None, None, None)
+
+    def _verify(self) -> list[dict[str, Any]]:
         prev = "0" * 64
         entries = self._entries()
         for i, e in enumerate(entries):
@@ -243,20 +330,30 @@ class Registry:
         return entries
 
     def _append(self, kind: str, experiment_id: str, data: Mapping[str, Any]) -> dict[str, Any]:
-        entries = self.verify()
-        prev = entries[-1]["entry_sha256"] if entries else "0" * 64
-        body = {
-            "seq": len(entries),
-            "prev_sha256": prev,
-            "kind": kind,
-            "experiment_id": experiment_id,
-            "utc": _now(),
-            "data": dict(data),
-        }
-        body["entry_sha256"] = canonical_sha256(body)
+        """Append one entry. Read, chain and write happen under an exclusive operating-system
+        lock (``<registry>.lock``), so concurrent writers serialise instead of forking the
+        chain; the entry is written in one append and fsynced before returning."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(canonical_json(body) + "\n")
+        with exclusive_file_lock(self.lock_path):
+            entries = self._verify()  # already under the exclusive lock
+            prev = entries[-1]["entry_sha256"] if entries else "0" * 64
+            body = {
+                "seq": len(entries),
+                "prev_sha256": prev,
+                "kind": kind,
+                "experiment_id": experiment_id,
+                "utc": _now(),
+                "data": dict(data),
+            }
+            body["entry_sha256"] = canonical_sha256(body)
+            line = (canonical_json(body) + "\n").encode("utf-8")
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                if os.write(fd, line) != len(line):
+                    raise OSError("short write to the registry")
+                os.fsync(fd)
+            finally:
+                os.close(fd)
         return body
 
     def register(self, prereg: Preregistration) -> dict[str, Any]:
@@ -362,8 +459,10 @@ class HoldoutLock:
             "events": [],
         }
         body["seal_sha256"] = self._seal(body)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(canonical_json(body) + "\n", encoding="utf-8")
+        try:  # atomic and no-clobber: two concurrent creations cannot both succeed
+            atomic_write_text(self.path, canonical_json(body) + "\n", exclusive=True)
+        except FileExistsError as e:
+            raise GovernanceError("a lock file already exists (holdouts are defined once)") from e
         self.registry.log(
             "holdout_lock",
             experiment_id,
@@ -396,7 +495,7 @@ class HoldoutLock:
 
     def _write(self, body: dict[str, Any]) -> None:
         body["seal_sha256"] = self._seal(body)
-        self.path.write_text(canonical_json(body) + "\n", encoding="utf-8")
+        atomic_write_text(self.path, canonical_json(body) + "\n")  # crash-safe replace
 
     def open(self, protocol_sha256: str, actor: str) -> HoldoutKey:
         body = self.read()

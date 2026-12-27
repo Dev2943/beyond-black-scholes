@@ -1,0 +1,72 @@
+# Phase 10B pre-registered final-holdout protocol (machine-readable part).
+# The full text, with the reasoning behind each rule, is docs/phase10b/holdout-protocol.md.
+# Fixed BEFORE the holdout is opened, and before the owner's approval to open it. It contains
+# no data and no result. Changing anything here after a freeze makes the freeze manifest differ
+# (its hash is in every holdout registration), so the opening is refused.
+protocol_id = "HOLDOUT-10B-v2"
+# v2 (2026-12-27, before any registration, freeze or opening; v1 was never registered): F1 binds
+# the zero-curve unit; F2 registers the power rule and per-horizon HB1 outcomes; F3 implements
+# every promised secondary analysis; F4 adds the pre-opening and post-opening data checks; F5
+# makes the lifecycle process-exclusive and crash-safe. No model, threshold or eligibility rule
+# changed. Reviewed in docs/phase10b/corrective-audit.md.
+development_protocol = "configs/real/protocol.toml"        # REAL-protocol-v5, unchanged
+acceptance_protocol = "docs/phase10/acceptance-protocol.md"
+
+[period]
+start = "2024-01-01"     # the protocol's holdout_start (a month boundary; months are sealed)
+end_rule = "the last XNYS session of the last month that contains quotes, from the verified acquisition and normalization manifests; never assumed"
+expected_last_month = "2025-08"   # the owner's verified coverage (2026-12-23); a different
+                                  # manifest result is reported at the freeze, never overridden
+horizons = [1, 5]
+coverage_rule = "an origin is evaluated only if its target session t + h lies inside the period; the last h sessions have no realisable target and are counted, never filled"
+
+[conventions]
+zero_curve_unit = "percent"   # owner-confirmed OptionMetrics unit (Phase 10A sample check);
+                              # bound into the registration and the binding; any other refused
+development_pipeline = "the unchanged development loaders, inputs, index-yield estimate, calendar preflight and expiry-exclusion accounting (scripts/real/research.py), through an in-memory protocol view issued only inside the single opening"
+
+[preflight]
+before_opening = ["the plan from the verified manifests equals the registered plan (period id)", "the last month equals expected_last_month, or the draft states the difference", "the current development panel and supporting inputs, rebuilt with the bound unit, equal the VALID development runs' hashes", "the binding (code, lock, vintage, holdout months, development panel, both protocols, unit) equals the registered one"]
+after_opening = ["the calendar preflight of the holdout panel does not stop", "the market excluded exactly the rows the preflight reported", "the market's sessions from the first holdout session equal the plan's sessions", "the dividend report gives the lost SPY ex-dates used by the sensitivity rule"]
+
+[deployment]
+rule = "the development selection (model_selection.select on the VALID REAL-10A-DEV2 runs), frozen from its local report; where no candidate passed, the better benchmark is deployed as a BENCHMARK FALLBACK and is never described as a promoted model"
+
+[hypotheses]
+HB1 = "primary: per style and horizon, the deployed configuration against the other benchmark (for a frozen-IV fallback: frozen IV against probabilistic persistence); two-sided Diebold-Mariano on CRPS per half-spread, matched genuine targets, date-level weighting, rectangular HAC at lag h - 1; Holm over the 4 members"
+HB2 = "secondary: every development candidate against both benchmarks, per style and horizon (the development family); Holm per horizon over its members; replication of the development finding, never a selection"
+HB3 = "criteria for the deployed configuration, per style and horizon: 80% coverage in [0.75, 0.85] and every PIT decile in [0.05, 0.15] on genuine forecasts; numerical and error statuses at most 1% of eligible targets; lookahead counter zero"
+HB4 = "descriptive: the development selection criteria re-applied on the holdout (acceptance protocol §6), reported per candidate and condition; a candidate that would pass is NOT promoted"
+secondary_analyses = ["S1 calibration: 50/80/95% coverage, 80% width and PIT deciles per method, own genuine forecasts", "S2 availability: every status per method over the eligible targets", "S3 point accuracy: mean absolute error of the median per half-spread, and the matched difference against point persistence (descriptive, as in Phase 10A)", "S4 transaction-cost component: medians inside [bid, ask]; mean loss beyond one half-spread and its share", "S5 cost: fit seconds and forecast milliseconds as recorded", "S6 SPY dividends lost to the declaration rule inside the holdout: the Phase 10A sensitivity rule with the development's frozen declaration lead, Holm per horizon over the american HB1 and HB2 members; if none is lost, reported as not applicable"]
+
+[thresholds]
+alpha = 0.05
+min_effective_dates = 250        # acceptance protocol §4
+power_rule = "powered iff min(estimated effective dates, non-overlapping dates = floor(n_dates / ceil(h / origin_step))) >= 250 and the MDE (first Holm step, power 0.8) <= the economic threshold; applied to every HB1, HB2 and sensitivity test"
+# the estimated effective number of dates is not bounded by the data (a negatively
+# autocorrelated loss difference can give many times the number of dates); the nominal count
+# of non-overlapping dates caps it. At h = 5 the holdout has about 83 non-overlapping dates.
+economic_relative = 0.10
+economic_absolute_half_spreads = 0.25
+coverage80 = [0.75, 0.85]
+pit_decile = [0.05, 0.15]
+bad_status_share = 0.01
+
+[outcomes]
+HB1_per_horizon = "each horizon: SUPPORTED if Holm-rejected with the deployed configuration better, CONTRADICTED if Holm-rejected with it worse, otherwise INCONCLUSIVE; a non-rejection is never evidence of superiority or of equality"
+HB1_style = "CONTRADICTED if any horizon is; otherwise SUPPORTED at exactly the supported horizons (reported by horizon); otherwise INCONCLUSIVE"
+HB1_power = "every horizon carries its power classification; a rejection in an underpowered comparison is reported as such (its effect size is likely overstated)"
+platform_consequence = "none automatic: the holdout never switches, promotes or retunes a model; a CONTRADICTED or calibration failure is published as a limitation, and any change needs a new prospective registration on data not including this holdout"
+
+[reporting]
+success_criteria = [
+  "VALIDITY: every mandatory check RAN and PASSED at both horizons: L1/L2/L6 leakage at the two registered holdout origins, the ML audit of every evaluated fold and at those origins, complete HB1 and HB2 families, the selection evidence counters, every target inside the coverage",
+  "every hypothesis is reported with its two-sided DM p-value, matched targets, dates, effective dates and Holm-adjusted p-value whatever the outcome; untestable members stay in their family with p = 1",
+  "the deployed configuration is reported as the development selection; a benchmark fallback is labelled a benchmark; nothing is promoted on holdout evidence",
+]
+failure_criteria = [
+  "INVALID: a mandatory check did not run or failed; the result is recorded and preserved as INVALID with no performance number, and the holdout is not evaluated again",
+  "INCOMPLETE: an execution that cannot finish under its started binding is closed as INCOMPLETE and preserved; it is never re-run",
+  "any retuning, re-selection or change after the freeze refuses the opening; a failed holdout is reported, never followed by retuning on the holdout",
+]
+shareable = "aggregates only (tests, criteria, counts); never rows, dates of individual targets, prices or the registry"
