@@ -92,14 +92,16 @@ def market() -> dict[str, Any]:
 
 def lifecycle(
     tmp: Path,
-    market: dict[str, Any],
+    market: dict[str, Any] | None,
     *,
     eid: str = "SYN-10B-HOLDOUT",
     registry: Registry | None = None,
     plan: hb.HoldoutPlan | None = None,
 ) -> dict[str, Any]:
-    """Register, freeze and approve a holdout experiment on the synthetic market."""
-    plan = plan or plan_for(market["days"], market["first"])
+    """Register and freeze a holdout experiment on the synthetic market (or ``plan``)."""
+    if plan is None:
+        assert market is not None
+        plan = plan_for(market["days"], market["first"])
     sel = hb.frozen_selection(
         SELECTION_REPORT,
         report_sha256="syn-selection",
@@ -283,6 +285,27 @@ def test_the_holdout_never_promotes(executed: dict[str, Any]) -> None:
     }
     assert share["promotion_from_holdout"].startswith("none")
     assert executed["result"]["hb4_descriptive"] is not None  # reported, descriptively
+
+
+def test_the_shareable_summary_passes_the_shareable_check(executed: dict[str, Any]) -> None:
+    from amopt.data.adapters.optionmetrics_acquire import assert_shareable
+
+    assert_shareable(json.loads(json.dumps(executed["share"], default=str)))
+
+
+def test_the_manifest_rebuilt_from_the_final_registration_equals_the_frozen_one(
+    executed: dict[str, Any],
+) -> None:
+    """What `holdout.py execute` does: rebuild from the REGISTERED file (with its [freeze]
+    section) and compare; the freeze section itself is not part of the manifest."""
+    m = build_freeze(
+        selected_models=["frozen_iv"],
+        registration=executed["reg_path"],
+        protocol=ROOT / "configs/real/protocol.toml",
+        root=ROOT,
+    )
+    m = {**m, "development_selection": executed["selection"], "holdout_protocol": PROTOCOL}
+    assert canonical_sha256(m) == canonical_sha256(executed["manifest"])
 
 
 def test_the_shareable_summary_has_aggregates_only(executed: dict[str, Any]) -> None:
@@ -481,3 +504,110 @@ def test_resumed_folds_are_identical(executed: dict[str, Any], market: dict[str,
     for H in (1, 5):
         assert again["runs"][H]["rows"] == executed["result"]["runs"][H]["rows"]
     assert [t["p"] for t in again["tests"]] == [t["p"] for t in executed["result"]["tests"]]
+
+
+# ---------------------------------------------------------------- the real-data path
+def test_sealed_months_open_only_within_the_single_opening(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """The real-data path on the SYNTHETIC OptionMetrics fixture (fake WRDS database, real
+    adapters): the development panel never opens the sealed month; the holdout panel and
+    market need the period's access, and close with its result."""
+    import pyarrow.parquet as pq
+    import test_optionmetrics_acquisition as t
+
+    from amopt.data.adapters import optionmetrics_acquire as acq
+    from amopt.data.adapters import optionmetrics_process as proc
+    from amopt.data.schema import Provenance
+    from amopt.forecasting import real_data as rd
+
+    db = t.StreamingFake(t._big_db())
+    out, disc, spec = t._setup(tmp_path, db)
+    acq.download(db, out, spec, disc, "full", config=t._cfg())
+    list(proc.process(out, spec, disc, provenance=Provenance.SAMPLE, dataset_id="sample_fixtures"))
+    label = {t.SPY: "SPY", t.SPX: "SPX"}
+    spots: dict[str, dict[date, float]] = {"SPY": {}, "SPX": {}}
+    for r in db.tables["secprd"]:
+        if r["secid"] in label:
+            spots[label[r["secid"]]][r["date"]] = r["close"]
+    p = rd.RealProtocol(
+        underlyings={"SPX": ("SPX", "SPXW"), "SPY": ("SPY",)},
+        american={"SPX": False, "SPY": True},
+        start=date(2022, 1, 1),
+        validation_end=date(2023, 6, 30),
+        holdout_start=date(2023, 7, 1),
+        index_yield={"SPX": 0.015},
+    )
+    opened: list[str] = []
+    real = pq.ParquetFile
+
+    def spy(path: Any, *a: Any, **k: Any) -> Any:
+        opened.append(Path(path).stem)
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(pq, "ParquetFile", spy)
+    dev = tmp_path / "panel.parquet"
+    lines = list(rd.prepare_panel(out / "normalized", spots, p, dev))
+    assert "2023-07" not in opened
+    assert any("2023-07: sealed" in x for x in lines)
+    end = date(2023, 7, 31)
+    with pytest.raises(ValueError, match="single opening"):
+        list(rd.prepare_panel(out / "normalized", spots, p, tmp_path / "h.parquet", end=end))
+
+    class Forged:
+        def check(self) -> None:
+            raise GovernanceError("not the period's opening")
+
+    with pytest.raises(GovernanceError):
+        list(
+            rd.prepare_panel(
+                out / "normalized",
+                spots,
+                p,
+                tmp_path / "h.parquet",
+                end=end,
+                holdout_access=Forged(),
+            )
+        )
+    assert "2023-07" not in opened  # refused before any sealed month was read
+    sessions = list(TradingCalendar().sessions(date(2023, 7, 1), end))
+    plan = hb.HoldoutPlan(
+        start=sessions[0],
+        end=sessions[-1],
+        sessions=tuple(d.isoformat() for d in sessions),
+        months=("2023-07",),
+        vintage_sha256="fixture",
+        months_fingerprint="fixture-months",
+        development_end=p.validation_end,
+    )
+    lc = lifecycle(tmp_path, None, plan=plan)
+    approve(lc["sh"])
+    access = lc["sh"].start(
+        actor="t",
+        current_manifest=lc["manifest"],
+        binding=lc["binding"],
+        exec_dir=tmp_path / "exec",
+    )
+    hold = tmp_path / "holdout" / "panel.parquet"
+    lines = list(
+        rd.prepare_panel(out / "normalized", spots, p, hold, end=end, holdout_access=access)
+    )
+    assert "2023-07" in opened
+    # the sealed month is processed (the fixture's July quotes are of expired contracts, so
+    # the universe keeps none of them), within the end only
+    assert any(x.startswith("2023-07: ") and "sealed" not in x for x in lines), lines
+    days = pq.read_table(hold).column("date").to_pylist()
+    assert max(days) <= end
+    kw: dict[str, Any] = {
+        "spots": spots,
+        "dividends": {"SPY": [(date(2023, 3, 17), 1.5, date(2023, 3, 14))]},
+        "curves": {d: [(10, 0.044), (60, 0.046)] for d in days},
+    }
+    with pytest.raises(ValueError, match="single opening"):
+        rd.RealMarket.from_panel(hold, p, end=end, **kw)  # a holdout market without the access
+    mk = rd.RealMarket.from_panel(hold, p, end=end, holdout_access=access, **kw)
+    assert mk.days[-1] == sessions[-1]
+    assert mk.holdout_start == mk.n_days  # the holdout's whole history
+    lc["sh"].record_result(access, status="INVALID", summary={})
+    with pytest.raises(HoldoutReuseError):
+        list(rd.prepare_panel(out / "normalized", spots, p, hold, end=end, holdout_access=access))
