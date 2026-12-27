@@ -95,7 +95,7 @@ from amopt.models.fd1d import FD1DConfig, price_fd1d
 from amopt.validation.inference import date_level, dm_test, holm
 from amopt.validation.metrics import crps_sample
 from amopt.validation.ml_audit import ml_fold_audit
-from amopt.validation.splits import SplitConfig, walk_forward
+from amopt.validation.splits import SplitConfig, holdout_walk_forward, walk_forward
 from amopt.validation.synthetic_market import SyntheticMarket
 
 __all__ = ["METHODS_V2", "POINT_METHODS", "EvalConfig", "evaluate", "observe_all"]
@@ -134,6 +134,11 @@ class EvalConfig:
     methods: tuple[str, ...] = METHODS_V2
     leakage_origins: int = 2
     window_policy: str = "returns_only"
+    #: Phase 10B: the first origin of the final holdout. None (development): folds end before
+    #: the market's holdout. Set: test blocks run from this origin to the end of the sample
+    #: (the market then holds the holdout's whole history and its ``holdout_start`` is the
+    #: sample end), each fold refitted on information before its block only.
+    first_origin: int | None = None
 
 
 def observe_all(
@@ -505,7 +510,14 @@ def _pit(x: F64, y: float) -> float:
 
 def eval_folds(mk: SyntheticMarket, cfg: EvalConfig) -> list[Any]:
     """The walk-forward folds ``evaluate`` uses (protocol v2: embargo h, the holdout never
-    part of any fold)."""
+    part of any fold). With ``cfg.first_origin`` (Phase 10B), the final-holdout folds."""
+    if cfg.first_origin is not None:
+        if mk.holdout_start != mk.n_days:
+            raise ValueError("a holdout evaluation needs the market's full history "
+                             "(holdout_start equal to n_days)")  # fmt: skip
+        sc0 = SplitConfig(horizon=cfg.horizon, initial_window=cfg.initial_window,
+                          test_size=cfg.test_size, embargo=cfg.horizon)  # fmt: skip
+        return holdout_walk_forward(mk.n_days, sc0, cfg.first_origin)
     sc = SplitConfig(
         horizon=cfg.horizon,
         initial_window=cfg.initial_window,

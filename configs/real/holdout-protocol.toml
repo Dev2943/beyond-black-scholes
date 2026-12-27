@@ -1,0 +1,54 @@
+# Phase 10B pre-registered final-holdout protocol (machine-readable part).
+# The full text, with the reasoning behind each rule, is docs/phase10b/holdout-protocol.md.
+# Fixed BEFORE the holdout is opened, and before the owner's approval to open it. It contains
+# no data and no result. Changing anything here after a freeze makes the freeze manifest differ
+# (its hash is in every holdout registration), so the opening is refused.
+protocol_id = "HOLDOUT-10B-v1"
+development_protocol = "configs/real/protocol.toml"        # REAL-protocol-v5, unchanged
+acceptance_protocol = "docs/phase10/acceptance-protocol.md"
+
+[period]
+start = "2024-01-01"     # the protocol's holdout_start (a month boundary; months are sealed)
+end_rule = "the last XNYS session of the last month that contains quotes, from the verified acquisition and normalization manifests; never assumed"
+expected_last_month = "2025-08"   # the owner's verified coverage (2026-12-23); a different
+                                  # manifest result is reported at the freeze, never overridden
+horizons = [1, 5]
+coverage_rule = "an origin is evaluated only if its target session t + h lies inside the period; the last h sessions have no realisable target and are counted, never filled"
+
+[deployment]
+rule = "the development selection (model_selection.select on the VALID REAL-10A-DEV2 runs), frozen from its local report; where no candidate passed, the better benchmark is deployed as a BENCHMARK FALLBACK and is never described as a promoted model"
+
+[hypotheses]
+HB1 = "primary: per style and horizon, the deployed configuration against the other benchmark (for a frozen-IV fallback: frozen IV against probabilistic persistence); two-sided Diebold-Mariano on CRPS per half-spread, matched genuine targets, date-level weighting, rectangular HAC at lag h - 1; Holm over the 4 members"
+HB2 = "secondary: every development candidate against both benchmarks, per style and horizon (the development family); Holm per horizon over its members; replication of the development finding, never a selection"
+HB3 = "criteria for the deployed configuration, per style and horizon: 80% coverage in [0.75, 0.85] and every PIT decile in [0.05, 0.15] on genuine forecasts; numerical and error statuses at most 1% of eligible targets; lookahead counter zero"
+HB4 = "descriptive: the development selection criteria re-applied on the holdout (acceptance protocol §6), reported per candidate and condition; a candidate that would pass is NOT promoted"
+secondary_analyses = ["point accuracy against point persistence", "transaction-cost component: medians inside [bid, ask], losses beyond the half-spread", "availability and fallback shares per method", "cost", "SPY dividends lost to the declaration rule inside the holdout: if any, the development sensitivity rule applied as a separate secondary family"]
+
+[thresholds]
+alpha = 0.05
+min_effective_dates = 250        # acceptance protocol §4; below it a comparison is flagged underpowered
+economic_relative = 0.10
+economic_absolute_half_spreads = 0.25
+coverage80 = [0.75, 0.85]
+pit_decile = [0.05, 0.15]
+bad_status_share = 0.01
+
+[outcomes]
+HB1_supported = "Holm-rejected with the deployed configuration better at h = 1, and not Holm-rejected in the other direction at h = 5"
+HB1_contradicted = "Holm-rejected with the deployed configuration worse at h = 1 or h = 5"
+HB1_not_established = "otherwise; with fewer than 250 effective dates also flagged underpowered"
+platform_consequence = "none automatic: the holdout never switches, promotes or retunes a model; a CONTRADICTED or calibration failure is published as a limitation, and any change needs a new prospective registration on data not including this holdout"
+
+[reporting]
+success_criteria = [
+  "VALIDITY: every mandatory check RAN and PASSED at both horizons: L1/L2/L6 leakage at the two registered holdout origins, the ML audit of every evaluated fold and at those origins, complete HB1 and HB2 families, the selection evidence counters, every target inside the coverage",
+  "every hypothesis is reported with its two-sided DM p-value, matched targets, dates, effective dates and Holm-adjusted p-value whatever the outcome; untestable members stay in their family with p = 1",
+  "the deployed configuration is reported as the development selection; a benchmark fallback is labelled a benchmark; nothing is promoted on holdout evidence",
+]
+failure_criteria = [
+  "INVALID: a mandatory check did not run or failed; the result is recorded and preserved as INVALID with no performance number, and the holdout is not evaluated again",
+  "INCOMPLETE: an execution that cannot finish under its started binding is closed as INCOMPLETE and preserved; it is never re-run",
+  "any retuning, re-selection or change after the freeze refuses the opening; a failed holdout is reported, never followed by retuning on the holdout",
+]
+shareable = "aggregates only (tests, criteria, counts); never rows, dates of individual targets, prices or the registry"
