@@ -397,16 +397,20 @@ corresponding primary test, and the same Holm decision. Only the Holm-adjusted p
 differ, because the sensitivity family has 16 members rather than 32.
 
 **Why no row was removed.** The excluded origins are the union of the three windows
-[E − L − H, E]. Going from h = 1 to h = 5 adds exactly 4 sessions (364 → 368). Three
-separate windows would add 4 each (12 in total), so the three windows overlap into **one
-contiguous span** that ends at the last lost ex-date. Evaluated origins begin at session 756,
-the first session of 2018. That is the end of the 756-session initial window
+[max(0, E − L − H), E] (`sensitivity.excluded_origins`). Evaluated origins begin at session
+756, the first session of 2018. That is the end of the 756-session initial window
 (`[splits]` in `configs/real/protocol.toml`).
 
-Evaluated h = 1 dates have on average 27 SPY targets, and only 12 origins are empty, so any
-overlap with the evaluated origins would have removed rows. Since none were removed, **the
-whole span, and so all three lost ex-dates, lies in 2015–2017, inside the initial training
-window.** The row label used by the exclusion is the protocol's underlying key `SPY`
+**Correction.** An earlier version of this section inferred, from the 4-session growth
+between h = 1 and h = 5, that the three windows overlap into one contiguous span. That
+inference was wrong: the windows are **not** contiguous. A window clipped at the first
+development session, or one whose lower end falls inside another window, gains no sessions
+as H grows, so the growth does not imply contiguity.
+
+The owner's private local check (counts and yes/no answers only) confirmed the following.
+Every excluded session precedes session 756. No evaluated origin and no evaluated SPY row
+lies inside any window. So **all three lost ex-dates lie in 2015–2017, inside the initial
+training window.** The row label used by the exclusion is the protocol's underlying key `SPY`
 (`forecast_eval` rows: `"u": c.underlying`), so a label mismatch is not the cause.
 
 **What this means:**
@@ -419,8 +423,8 @@ window.** The row label used by the exclusion is the protocol's underlying key `
   ML features. Option observations in those years used projected rather than declared
   amounts for the missing dividends. Readiness assessed both effects as small and local
   (`docs/phase10/memory-hotfix-10a.md`), but no Phase 10A analysis measures them.
-- The deduction rests on the aggregates and the code. §8 gives a local command that
-  confirms it from the private files, printing session indices and counts only.
+- The placement of the windows was confirmed by the owner's private local check, which
+  printed counts and yes/no answers only (§8).
 
 ### 3.10 Availability, numerical behaviour and cost
 
@@ -507,8 +511,9 @@ for eid, H in (("REAL-10A-DEV2-H1", 1), ("REAL-10A-DEV2-H5", 5)):
 PY
 ```
 
-The expected output is a span ending before the first evaluated origin (at or after 756), and 0 SPY
-rows inside it. If `results.json` is not in the newest folder, point `run` at the VALID
+The expected output is excluded sessions that all end before the first evaluated origin (at or
+after 756), and 0 SPY rows inside them. (Confirmed: the owner ran an equivalent counts-only
+check; the excluded sessions are not contiguous, and all precede session 756.) If `results.json` is not in the newest folder, point `run` at the VALID
 run's folder.
 
 **(b) S3/S4 losses beyond the half-spread, and both power rules.** Run the merged
