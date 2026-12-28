@@ -78,6 +78,7 @@ __all__ = [
     "SealedHoldout",
     "assert_period_unopened",
     "classify_hb1",
+    "classify_sensitivity_power",
     "frozen_selection",
     "holdout_family",
     "leakage_origins",
@@ -85,6 +86,7 @@ __all__ = [
     "plan_from_manifests",
     "power_of",
     "secondary_analyses",
+    "sensitivity_kept_rows",
     "sensitivity_spec",
     "unsealed_protocol",
 ]
@@ -1067,15 +1069,12 @@ def evaluate_holdout(
     )
     for H in HORIZONS:  # the sensitivity tests get the same power classification
         sv = secondary[f"h{H}"]["S6_spy_dividend_sensitivity"]
-        for x in sv.get("tests", []):
-            x |= power_of(
-                x,
+        if sv.get("tests"):
+            classify_sensitivity_power(
+                sv["tests"],
+                sensitivity_kept_rows(runs[H]["rows"], sensitivity or {}, days or [], H),
                 H=H,
                 origin_step=cfg.origin_step,
-                family_size=int(x.get("family_size") or len(sv["tests"])),
-                benchmark_mean=_matched_benchmark_mean(
-                    runs[H]["rows"], x["candidate"], x["benchmark"], x["style"]
-                ),
             )
     need = ("S1_calibration", "S2_availability", "S3_point_accuracy", "S4_transaction_cost")
     checks_ran["secondary_analyses_complete"] = all(
@@ -1317,6 +1316,41 @@ SHARE_TEST_KEYS = (
     "economic_threshold",
     "powered",
 )
+
+
+def sensitivity_kept_rows(
+    rows: Sequence[Mapping[str, Any]], spec: Mapping[str, Any], days: Sequence[date], H: int
+) -> list[Mapping[str, Any]]:
+    """The rows an S6 comparison is computed on: ``run_sensitivity``'s own filter (the
+    underlying's rows at the excluded origins removed), unchanged."""
+    from amopt.validation.sensitivity import excluded_origins
+
+    drop = excluded_origins(spec, days, H)
+    u = spec["underlying"]
+    return [r for r in rows if not (r.get("u") == u and r["t"] in drop)]
+
+
+def classify_sensitivity_power(
+    tests: list[dict[str, Any]],
+    kept: Sequence[Mapping[str, Any]],
+    *,
+    H: int,
+    origin_step: int,
+) -> None:
+    """The registered power classification of the S6 tests, in place. The economic threshold's
+    benchmark mean comes from the SAME filtered, genuinely matched rows as the sensitivity
+    comparison (``kept``), with the registered date-level weighting; the primary tests keep
+    theirs from the unfiltered rows."""
+    for x in tests:
+        x |= power_of(
+            x,
+            H=H,
+            origin_step=origin_step,
+            family_size=int(x.get("family_size") or len(tests)),
+            benchmark_mean=_matched_benchmark_mean(
+                kept, x["candidate"], x["benchmark"], x["style"]
+            ),
+        )
 
 
 def _share_secondary(sec: Mapping[str, Any]) -> dict[str, Any]:
