@@ -572,3 +572,90 @@ def test_f5_the_lock_is_released_when_its_holder_dies(tmp_path: Path) -> None:
     p.communicate(timeout=60)
     with hb.HoldoutMutex(reg), hb.HoldoutMutex(reg):  # free again, and re-entrant in-process
         pass
+
+
+# ------------------------------------------------------------------ S6 economic threshold
+def _s6_rows(excluded_bench: float) -> tuple[list[dict[str, Any]], list[date], dict[str, Any]]:
+    """Synthetic rows: SPY (american) and SPX (european) at 60 origins; the SPY rows inside
+    the lost dividend's window get benchmark CRPS ``excluded_bench``, every other row 10."""
+    from datetime import timedelta
+
+    from amopt.forecasting.methods import GENUINE
+
+    days = [date(2024, 1, 1) + timedelta(days=i) for i in range(60)]
+    spec = {
+        "id": "S",
+        "underlying": "SPY",
+        "style": "american",
+        "lost_ex_dates": [days[30].isoformat()],
+        "declaration_lead_sessions": 5,
+    }
+    rows = []
+    for t in range(60):
+        for u, st in (("SPY", "american"), ("SPX", "european")):
+            b = excluded_bench if (u == "SPY" and 24 <= t <= 30) else 10.0
+            rows.append(
+                {
+                    "t": t,
+                    "u": u,
+                    "style": st,
+                    "status": {"cand": GENUINE, "bench": GENUINE},
+                    "cand": {"crps": b - 1.0},
+                    "bench": {"crps": b},
+                }
+            )
+    return rows, days, spec
+
+
+def _s6_test() -> dict[str, Any]:
+    return {
+        "hypothesis": "P1",
+        "candidate": "cand",
+        "benchmark": "bench",
+        "style": "american",
+        "n_dates": 60,
+        "n_eff_dates": 60.0,
+        "mean_diff": -1.0,
+        "stat": -5.0,
+        "p": 1e-6,
+        "family_size": 1,
+    }
+
+
+def test_s6_threshold_uses_the_filtered_matched_rows() -> None:
+    """Reproduction (before the fix): the S6 benchmark mean came from the unfiltered rows,
+    20.5 here, so the threshold was 2.05 instead of 1.0."""
+    rows, days, spec = _s6_rows(excluded_bench=100.0)
+    kept = hb.sensitivity_kept_rows(rows, spec, days, 1)
+    assert len(rows) - len(kept) == 7  # the SPY rows of origins 24..30 are excluded
+    full = hb._matched_benchmark_mean(rows, "cand", "bench", "american")
+    filt = hb._matched_benchmark_mean(kept, "cand", "bench", "american")
+    assert (round(full, 6), round(filt, 6)) == (20.5, 10.0)  # excluding changes the mean
+    tests = [_s6_test()]
+    hb.classify_sensitivity_power(tests, kept, H=1, origin_step=1)
+    assert tests[0]["economic_threshold"] == pytest.approx(1.0)  # 10% of the filtered 10.0
+    assert tests[0]["economic_threshold"] != pytest.approx(max(0.25, 0.1 * full))
+
+
+def test_s6_threshold_is_unchanged_when_no_row_is_removed() -> None:
+    rows, days, spec = _s6_rows(excluded_bench=100.0)
+    spec = {**spec, "lost_ex_dates": [days[0].isoformat()]}  # window before every row's origin
+    spec["declaration_lead_sessions"] = 0
+    rows = [r for r in rows if r["t"] > 0]  # no evaluated row at the excluded origin
+    kept = hb.sensitivity_kept_rows(rows, spec, days, 1)
+    assert len(kept) == len(rows)
+    tests = [_s6_test()]
+    hb.classify_sensitivity_power(tests, kept, H=1, origin_step=1)
+    full = hb._matched_benchmark_mean(rows, "cand", "bench", "american")
+    assert tests[0]["economic_threshold"] == pytest.approx(max(0.25, 0.1 * full))
+
+
+def test_s6_filter_is_the_sensitivity_analysis_own_filter() -> None:
+    """The rows used for the threshold are exactly run_sensitivity's (its rows_kept)."""
+    from amopt.validation.sensitivity import run_sensitivity
+
+    rows, days, spec = _s6_rows(excluded_bench=100.0)
+    got = run_sensitivity(
+        {"rows": rows}, spec, [("P1", "cand", "bench")], days=days, H=1, origin_step=1
+    )
+    assert got["rows_kept"] == len(hb.sensitivity_kept_rows(rows, spec, days, 1))

@@ -251,3 +251,41 @@ F5d torn line: TamperError "the registry's last entry is incomplete (an interrup
 In the F2 "after" line, h = 1 also reads as underpowered because the reproduction's stub
 test carried no power fields. Real tests get them from `power_of`. The F3 reproduction was
 a source-text search, so the behaviour is established by the tests listed under F3.
+
+## S6. The sensitivity threshold used the unfiltered rows: confirmed
+
+**Defect.** `evaluate_holdout` classified the power of each S6 (SPY dividend sensitivity)
+test with `_matched_benchmark_mean(runs[H]["rows"], ...)`, the mean over **all** rows. The
+sensitivity test itself runs on the rows that remain after the lost-dividend windows are
+excluded. When the exclusion removes rows, the economic threshold
+(max(0.25, 0.10 × benchmark matched mean)) then came from a different sample than the test.
+
+**Reproduction (synthetic, before the fix).** Seven SPY rows with a large benchmark loss
+fall inside a lost-dividend window:
+
+```text
+S6 power uses the unfiltered rows: True
+excluded SPY rows: 7
+benchmark mean unfiltered 20.500, filtered 10.000
+economic threshold used 2.050, should be 1.000
+```
+
+After the fix the same script prints `S6 power uses the unfiltered rows: False`.
+
+**Fixed (S6 only).**
+- `sensitivity_kept_rows(rows, spec, days, H)` applies the sensitivity analysis's own
+  exclusion (`excluded_origins`, the same row filter as `run_sensitivity`).
+- `classify_sensitivity_power` computes each test's benchmark mean from those kept,
+  genuinely matched rows (`_matched_benchmark_mean`, unchanged), then applies the unchanged
+  `power_of` rule. The weighting and the threshold rule are unchanged.
+- The primary HB1/HB2 classification, the thresholds and the registered criteria are
+  unchanged.
+
+**Tests (`test_phase10b_corrective.py`):**
+- `test_s6_threshold_uses_the_filtered_matched_rows`: exclusion changes the mean (20.5 to
+  10.0) and the threshold (2.05 to 1.0);
+- `test_s6_threshold_is_unchanged_when_no_row_is_removed`;
+- `test_s6_filter_is_the_sensitivity_analysis_own_filter`: the kept rows equal
+  `run_sensitivity`'s kept rows.
+
+All figures above are synthetic.
